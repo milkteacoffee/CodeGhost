@@ -4,6 +4,62 @@ pub const MAX_COLUMNS: usize = 64;
 pub const MAX_FIELD_BYTES: usize = 8192;
 pub const MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 
+/// Apply a two-record recipe (exact source header, ordered output subset).
+/// Fails before returning any rows if the schema or a record has changed width.
+pub fn project(
+    mut rows: Vec<Vec<String>>,
+    rule: &[Vec<String>],
+) -> Result<Vec<Vec<String>>, String> {
+    let [source, selected] = rule else {
+        return Err("Column rule requires exactly two records".into());
+    };
+    for names in [source, selected] {
+        if names.is_empty()
+            || names.len() > MAX_COLUMNS
+            || names
+                .iter()
+                .enumerate()
+                .any(|(i, name)| name.trim().is_empty() || names[..i].contains(name))
+        {
+            return Err("Column names must be nonempty and unique".into());
+        }
+    }
+    let header = rows.first().ok_or("Missing header")?;
+    if source != header {
+        let index = source
+            .iter()
+            .zip(header)
+            .position(|(a, b)| a != b)
+            .unwrap_or(source.len().min(header.len()));
+        return Err(format!(
+            "Header changed at column {}. Check the rule before reuse",
+            index + 1
+        ));
+    }
+    let columns = selected
+        .iter()
+        .map(|name| {
+            source
+                .iter()
+                .position(|s| s == name)
+                .ok_or("Unknown output column")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    for (i, row) in rows.iter_mut().enumerate() {
+        if row.len() != source.len() {
+            return Err(format!(
+                "Column count differs from header at record {}",
+                i + 1
+            ));
+        }
+        *row = columns
+            .iter()
+            .map(|&index| std::mem::take(&mut row[index]))
+            .collect();
+    }
+    Ok(rows)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum Delimiter {
     Comma,

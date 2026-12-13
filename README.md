@@ -19,6 +19,20 @@ cargo run --locked --offline -- examples/orders.csv
 
 命令行输入上限 12 MiB，输出上限 4 MiB。首行为标题，最多 20,000 条数据、64 列，每个字段最多 8,192 个 UTF-8 字节。拒绝空白记录、无效引号和不一致的列数。字段内容按原值保留，表格软件可能执行公式，请谨慎打开不可信输入。
 
+## 每月复用列规则
+
+用文本编辑器保存两条 CSV 记录。第一条写完整输入表头，第二条按输出顺序写要保留的列。示例 [columns.csv](examples/columns.csv) 按商品、编号的顺序导出两列，省略数量。规则上限 64 KiB，三个文件使用相同分隔符。列名按原文精确匹配，空白或重复名称会被拒绝。
+
+先用事先准备的预期文件检查两个批次，再输出下一批结果。
+
+```sh
+cargo run --locked --offline -- examples/orders.csv --columns examples/columns.csv --expect examples/expected.csv
+cargo run --locked --offline -- examples/next.csv --columns examples/columns.csv --expect examples/next-expected.csv
+cargo run --locked --offline -- examples/next.csv --columns examples/columns.csv
+```
+
+`--expect` 逐记录核对字段、顺序和记录总数，忽略文件头 BOM、等价引号和记录分隔符差异，保留字段内换行。此模式不向标准输出写数据，成功退出码为 0。请独立准备预期，避免用本次输出验证自己。缺列、新列或换序都会停止执行，请先检查新表头，另存规则并重验。原始输入和规则不会被修改。
+
 ## English
 
 CodeGhost CSV is a standalone Rust library and command-line tool for UTF-8 delimited files. The desktop agent is developed separately. Run the commands above with stable Rust. The CLI checks row widths and writes normalized CSV to stdout, preserving field values. It does not neutralize spreadsheet formulas.
@@ -31,5 +45,7 @@ let bytes = encode(&rows, Delimiter::Comma).unwrap();
 ```
 
 The library allows ragged rows. The CLI additionally requires each record to match the header width. Input limits for the CLI are 12 MiB, 20,000 data records plus a header, 64 fields per row and 8,192 bytes per field. Encoded output is limited to 4 MiB.
+
+Use `--columns examples/columns.csv` for a repeatable projection. The rule contains exactly two CSV records, the exact input header and an ordered subset of its names. Use the same delimiter throughout. Header changes, blank or duplicate names and rules over 64 KiB fail. Add `--expect examples/expected.csv` to compare parsed records against an independently prepared reference. Verification emits no CSV and exits with a nonzero status on mismatch. See the two batches above.
 
 Contributions are welcome. Include a synthetic example and a regression test. Keep confidential data out of issues and pull requests. Apache-2.0 applies to the code here. The license grants no rights to present a fork as an official CodeGhost release.
