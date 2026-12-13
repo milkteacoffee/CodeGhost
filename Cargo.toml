@@ -1,0 +1,7 @@
+[package]
+name = "codeghost-csv"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Bounded UTF-8 CSV parsing and normalization"
+repository = "https://github.com/milkteacoffee/CodeGhost"
