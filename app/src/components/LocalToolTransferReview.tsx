@@ -7,7 +7,11 @@ export function LocalToolTransferReview({view,controller,disabled}: {view: Trans
   const [pending, setPending] = useState(false);
   const [bindings,setBindings] = useState<string[]>([]); const review = view.review; if (!review) return null;
   return <section className="local-tool-section"><h2>2 · 逐项审阅规则、来源与数据</h2><p className="local-tool-warning">{review.warning}</p>
-    <p>源版本 v{review.package.version} · 高水位 {review.package.highWatermark} · {review.package.cases.length} 案例 · 已包含 {review.package.blobs.filter(blob => blob.content !== null).length}/{review.package.blobs.length} 份不同内容。</p>
+    <p>源版本 v{review.package.version} · 历史最高 v{review.package.highWatermark} · {review.package.cases.length} 案例 · 已包含 {review.package.blobs.filter(blob => blob.content !== null).length}/{review.package.blobs.length} 份不同内容。</p>
+    <p>开放包 v{review.package.schemaVersion} · {review.package.engine} · 独立运行 Node 22 / 24</p>
+    {review.package.version < review.package.highWatermark && <p className="local-tool-warning" role="status">
+      历史快照 v{review.package.version}，不含后续版本的规则和案例。{view.mode === 'import' && '本机重验后可登记为独立副本。'}
+    </p>}
     {view.mode === 'export' && <><label>工具/样本许可声明<Select value={license} disabled={disabled} onChange={event => { setLicense(event.target.value); setConfirmed(''); setPending(true); }}><option>UNLICENSED</option><option>CC0-1.0</option><option>MIT</option></Select></label><p>默认不带任何 CSV 字节；案例标签、规则值、修订原因仍保留，请自行脱敏并检查。选中一例即包含该例输入、正确期望与旧期望。</p>
       {review.package.cases.map(item => <label key={item.id} className="local-tool-check"><input type="checkbox" disabled={disabled} checked={cases.includes(item.id)} onChange={event => {setConfirmed('');setPending(true);setCases(previous => event.target.checked ? [...previous,item.id] : previous.filter(id => id !== item.id));}} />包含获准案例：{item.label}（{item.role}）</label>)}
       <label className="local-tool-check"><input type="checkbox" checked={privacy} disabled={disabled} onChange={event => {setPrivacy(event.target.checked);setConfirmed('');}} />我有权导出并已审阅隐私和许可；自行脱敏不等于绝对匿名。</label>

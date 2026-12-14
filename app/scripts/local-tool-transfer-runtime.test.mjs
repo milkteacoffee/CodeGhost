@@ -35,6 +35,16 @@ test('strict JSON rejects duplicate, malformed, deep, surrogate and trailing dat
   assert.deepEqual([...strictParse('[true,false,null,-1.5e2,"quote"]')],[true,false,null,-150,'quote']);assert.equal(strictParse('{"a":[],"b":{}}').a.length,0);
   for(const value of ['{"a":1,"a":2}','{"a" 1}','[1,]','{"x":}','"unfinished','0 trailing','{a:1}','[[[','[0 1]','"\\ud800"','['.repeat(65)+']'.repeat(65)])assert.throws(()=>strictParse(value),value);
 });
+test('portable compatibility errors name the expected contract without echoing input', () => {
+  for (const [field, expected] of [['format', /codeghost-open-tool-v1/], ['engine', /csv-rules-v1/], ['runtime', /Node 22/]]) {
+    const value = samplePackage();
+    value[field] = 'fixture-private';
+    assert.throws(() => validatePackage(value), error => expected.test(error.message) && !error.message.includes('fixture-private'));
+  }
+  const value = samplePackage();
+  value.contract.schemaVersion = 2;
+  assert.throws(() => validatePackage(value), /contract version 1/);
+});
 test('format validator covers unknown versions paths data tamper lineage and case protection',()=>{
   const base=samplePackage();assert.equal(validatePackage(base),base);assert.equal(validateContract(base.contract),base.contract);
   const changes=[item=>item.script='evil',item=>item.schemaVersion=2,item=>item.engine='js',item=>item.runtime='install',item=>item.license='unknown',item=>item.sourceId='x',item=>item.version=0,item=>item.highWatermark=100,

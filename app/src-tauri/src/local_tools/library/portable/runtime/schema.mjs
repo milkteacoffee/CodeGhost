@@ -65,7 +65,11 @@ export function references(caseItem) {
 }
 export function validatePackage(packageItem) {
   keys(packageItem,['schemaVersion','format','engine','runtime','license','sourceId','version','highWatermark','contract','lineage','cases','blobs']);
-  ensure(packageItem.schemaVersion === spec.schemaVersion && packageItem.format === spec.format && packageItem.engine === spec.engine && packageItem.runtime === spec.runtime,'Unsupported format/engine/runtime');
+  ensure(packageItem.schemaVersion === spec.schemaVersion && packageItem.format === spec.format,
+    'Unsupported package format. Re-export as codeghost-open-tool-v1 or upgrade the receiving runtime.');
+  ensure(packageItem.engine === spec.engine && packageItem.contract?.schemaVersion === 1,
+    'Unsupported rule engine or contract. Expected csv-rules-v1 and contract version 1.');
+  ensure(packageItem.runtime === spec.runtime, 'Unsupported runtime declaration. Expected Node 22 or 24 built-ins v1.');
   ensure(spec.licenses.includes(packageItem.license) && digest(packageItem.sourceId) && Number.isInteger(packageItem.version) && packageItem.version >= 1 && packageItem.version <= packageItem.highWatermark && packageItem.highWatermark <= spec.versions && Number.isInteger(packageItem.highWatermark),'License/version');
   validateContract(packageItem.contract);
   ensure(Array.isArray(packageItem.blobs) && packageItem.blobs.length >= 1 && packageItem.blobs.length <= spec.blobs,'Blob limit');

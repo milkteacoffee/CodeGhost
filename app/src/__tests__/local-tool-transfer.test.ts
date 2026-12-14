@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
+import './ssr-css-loader';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createLocalToolTransfer } from '../api/localToolTransfer';
 import { isConversationSidebarAvailable } from '../api/firstConversation';
 import { transferFixture, transferView, deferred } from './local-tool-transfer.fixture';
+test('迁移审阅列明运行要求，较早快照独立标记且不声称恢复历史载荷', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { LocalToolTransferReview } = await import('../components/LocalToolTransferReview');
+  const { controller } = transferFixture('import');
+  const view = transferView('import');
+  const render = () => renderToStaticMarkup(createElement(LocalToolTransferReview, { view, controller, disabled: false }));
+  const history = render();
+  assert.match(history, /csv-rules-v1/);
+  assert.match(history, /Node 22 \/ 24/);
+  assert.match(history, /历史快照 v2/);
+  assert.match(history, /不可恢复\/执行/);
+  view.review!.package.highWatermark = view.review!.package.version;
+  assert.doesNotMatch(render(), /历史快照 v/);
+});
 test('inactive imported versions cannot enter the W-only physical purge UI',async()=>{
   const { createElement }=await import('react');const { renderToStaticMarkup }=await import('react-dom/server');
   const { LocalToolMaintenanceVersions }=await import('../components/LocalToolMaintenanceVersions');

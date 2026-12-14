@@ -4,6 +4,25 @@ use super::super::tests::fixture;
 use crate::local_tools::{contract::*, files};
 
 #[test]
+fn incompatible_portable_inputs_explain_the_required_version_without_echoing_data() {
+    let fixture = fixture();
+    let valid = serde_json::to_value(package(&fixture, false)).unwrap();
+    for (pointer, value, expected) in [
+        ("/schemaVersion", serde_json::json!(2), "codeghost-open-tool-v1"),
+        ("/format", serde_json::json!("fixture-private"), "codeghost-open-tool-v1"),
+        ("/contract/schemaVersion", serde_json::json!(2), "csv-rules-v1"),
+        ("/engine", serde_json::json!("fixture-private"), "csv-rules-v1"),
+        ("/runtime", serde_json::json!("fixture-private"), "Node 22"),
+        ("/license", serde_json::json!("fixture-private"), "许可"),
+        ("/highWatermark", serde_json::json!(100), "版本序列"),
+    ] {
+        let mut invalid = valid.clone();
+        *invalid.pointer_mut(pointer).unwrap() = value;
+        let error = format::parse(&serde_json::to_vec(&invalid).unwrap()).unwrap_err();
+        assert!(error.contains(expected) && !error.contains("fixture-private"), "{pointer}: {error}");
+    }
+}
+#[test]
 fn unknown_fields_executables_paths_digests_and_engine_are_rejected() {
     let fixture = fixture(); let source = package(&fixture, true); let base = serde_json::to_value(&source).unwrap();
     for (pointer, value) in [("/engine", serde_json::json!("javascript")), ("/schemaVersion", serde_json::json!(2)),

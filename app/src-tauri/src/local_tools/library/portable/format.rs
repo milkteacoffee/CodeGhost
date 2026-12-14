@@ -17,11 +17,21 @@ pub fn parse(bytes: &[u8]) -> Result<Package, String> {
     validate(&package)?; Ok(package)
 }
 pub fn validate(package: &Package) -> Result<(), String> {
+    if package.schema_version != 1 || package.format != "codeghost-open-tool-v1" {
+        return Err("开放包格式不兼容。本机支持 codeghost-open-tool-v1，请从来源设备重新导出兼容包或升级接收端。".into());
+    }
+    if package.engine != "csv-rules-v1" || package.contract.schema_version != 1 {
+        return Err("CSV 规则引擎或规则版本不兼容。本机支持 csv-rules-v1 和规则版本 1，未转换或执行。".into());
+    }
+    if package.runtime != "node-22-or-24-builtins-v1" {
+        return Err("独立运行环境声明不兼容。仅接受 Node 22 或 24 内置模块版本 1，未安装依赖。".into());
+    }
     package.contract.validate()?;
-    if package.schema_version != 1 || package.format != "codeghost-open-tool-v1" || package.engine != "csv-rules-v1"
-        || package.runtime != "node-22-or-24-builtins-v1" || !["UNLICENSED", "CC0-1.0", "MIT"].contains(&package.license.as_str())
-        || !digest(&package.source_id) || !(1..=99).contains(&package.version) || package.high_watermark < package.version || package.high_watermark > 99 {
-        return Err("开放格式、引擎、依赖、许可或版本不兼容，不能降级执行".into());
+    if !["UNLICENSED", "CC0-1.0", "MIT"].contains(&package.license.as_str()) {
+        return Err("开放包许可声明不受支持，请在来源设备核对许可。".into());
+    }
+    if !digest(&package.source_id) || !(1..=99).contains(&package.version) || package.high_watermark < package.version || package.high_watermark > 99 {
+        return Err("来源标识或版本序列无效，请核对原始导出包。".into());
     }
     if package.cases.len() < 2 || package.cases.len() > 16 || package.blobs.is_empty() || package.blobs.len() > 224 {
         return Err("开放案例/内容数量不受支持".into());
