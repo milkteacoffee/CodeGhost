@@ -71,19 +71,61 @@ function endpoint(route:CacheRoute):URL {
   if(value.protocol!=='https:' || value.username || value.password || value.search || value.hash)throw new Error('CACHE_ROUTE_UNVERIFIABLE');
   return value;
 }
+// 精确匹配官方请求地址和在线模型名。未证实可写的型号仅观察服务回执。
+const contracts = new Map<string,Map<string,CacheProfileId>>();
+function register(protocol:CacheProtocol, url:string, profile:CacheProfileId, models:string[]) {
+  const key=protocol+' '+url;
+  const entries=contracts.get(key)??new Map<string,CacheProfileId>();
+  for(const model of models) entries.set(model,profile);
+  contracts.set(key,entries);
+}
+const legacy=['gpt-5','gpt-5-mini','gpt-5-nano','gpt-5.1','gpt-5.2','gpt-5.4','gpt-5.4-mini','gpt-5.4-nano','gpt-5.5','gpt-4.1','gpt-4.1-mini','gpt-4.1-nano','gpt-4o','gpt-4o-mini','o3','o3-mini','o4-mini',
+  'gpt-4.1-2025-04-14','gpt-4o-2024-11-20','gpt-5-2025-08-07'];
+const responses='https://api.openai.com/v1/responses';
+const completions='https://api.openai.com/v1/chat/completions';
+register('responses',responses,'openai-legacy',[...legacy,'gpt-5-codex','gpt-5.1-codex','gpt-5.2-codex','gpt-5.3-codex','gpt-5.4-pro','gpt-5.5-pro']);
+register('openai',completions,'openai-legacy',legacy);
+register('responses',responses,'openai-modern',['gpt-5.6','gpt-5.6-pro']);
+register('openai',completions,'openai-modern',['gpt-5.6']);
+register('anthropic','https://api.anthropic.com/v1/messages','anthropic-system',[
+  'claude-opus-4-1','claude-opus-4-1-20250805','claude-sonnet-4-5','claude-sonnet-4-5-20250929',
+  'claude-opus-4-5','claude-haiku-4-5','claude-haiku-4-5-20251001','claude-sonnet-4-6','claude-opus-4-6','claude-sonnet-5-5','claude-opus-5-5']);
+const geminiModels=['gemini-2.0-flash','gemini-2.5-flash','gemini-2.5-pro','gemini-2.5-flash-lite','gemini-3-pro-preview','gemini-3-flash-preview','gemini-3.1-pro-preview'];
+register('gemini','https://generativelanguage.googleapis.com/v1beta/models','automatic',geminiModels);
+register('openai','https://generativelanguage.googleapis.com/v1beta/openai/chat/completions','automatic',geminiModels);
+for(const base of ['https://api.deepseek.com','https://api.deepseek.com/v1'])
+  register('openai',base+'/chat/completions','automatic',['deepseek-chat','deepseek-reasoner','deepseek-v4-flash','deepseek-v4-pro']);
+register('openai','https://api.moonshot.cn/v1/chat/completions','automatic',['kimi-k2-0711-preview','kimi-k1.5','kimi-k2.5','kimi-k2-thinking']);
+register('openai','https://api.moonshot.cn/v1/chat/completions','kimi-chat',['kimi-k3']);
+register('anthropic','https://api.moonshot.cn/anthropic/v1/messages','kimi-messages',['kimi-k3']);
+register('openai','https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions','automatic',
+  ['qwen3.7-plus','qwen3.6-plus','qwen3.5-plus','kimi-k2.5','glm-5','MiniMax-M2.5','qwen3-max-2026-01-23','qwen3-coder-next','glm-4.7']);
+register('openai','https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions','qwen-system',['qwen3-coder-plus','qwen-plus','qwen-max']);
+register('openai','https://open.bigmodel.cn/api/paas/v4/chat/completions','automatic',['glm-4.6','glm-4-air','codegeex-4','glm-4.7','glm-5']);
+register('openai','https://ark.cn-beijing.volces.com/api/v3/chat/completions','automatic',['doubao-pro','doubao-seed-code']);
+register('openai','https://api.minimax.chat/v1/text/chatcompletion_v2','automatic',['MiniMax-Text-01','abab6.5s-chat']);
+register('openai','https://qianfan.baidubce.com/v2/chat/completions','automatic',['ernie-4.5-turbo', 'ernie-lite-pro-128k']);
+register('openai','https://api.hunyuan.cloud.tencent.com/v1/chat/completions','automatic',['hunyuan-turbo', 'hunyuan-pro']);
+register('openai','https://spark-api-open.xf-yun.com/v1/chat/completions','automatic',['generalv3.5', 'max-32k', '4.0Ultra']);
+register('openai','https://api.lingyiwanwu.com/v1/chat/completions','automatic',['yi-large', 'yi-lightning']);
+register('openai','https://api.baichuan-ai.com/v1/chat/completions','automatic',['Baichuan4-Turbo', 'Baichuan4-Air']);
+const officialHosts=new Set([...contracts.keys()].map(key=>new URL(key.split(' ')[1]).hostname));
+
 export function resolveModelCacheProfile(route:CacheRoute,requested:CacheProfileId|'auto'='auto'):CacheProfile|undefined {
-  if(requested!=='auto')return CACHE_PROFILES.find(profile=>profile.id===requested && profile.protocols.includes(route.protocol));
   let uri:URL;try{uri=endpoint(route);}catch{return;}
-  const suffix=route.protocol==='openai'?'/chat/completions':route.protocol==='responses'?'/responses':route.protocol==='gemini'?'/models':'/messages';
-  if(!uri.pathname.endsWith(suffix))return;
-  const model=route.apiModel.replace(/-(?:\d{4}-\d{2}-\d{2}|\d{8})$/,'');
-  let id:CacheProfileId|undefined;
-  if(uri.hostname==='api.openai.com') {
-    if(['gpt-5.6','gpt-5.6-pro'].includes(model))id='openai-modern';
-    else if(['gpt-5','gpt-5-mini','gpt-5-nano','gpt-5.1','gpt-5.2','gpt-5.2-codex','gpt-5.3-codex','gpt-5.4','gpt-5.4-pro','gpt-5.5','gpt-5.5-pro','gpt-4.1','gpt-4.1-mini','gpt-4.1-nano','gpt-4o','gpt-4o-mini','o3','o3-mini','o4-mini'].includes(model))id='openai-legacy';
-  } else if(uri.hostname==='api.anthropic.com' && ['claude-sonnet-4-5','claude-opus-4-5','claude-haiku-4-5','claude-sonnet-4-6','claude-opus-4-6','claude-sonnet-5-5','claude-opus-5-5'].includes(model))id='anthropic-system';
-  else if(uri.hostname==='api.deepseek.com' && ['deepseek-chat','deepseek-reasoner'].includes(model))id='automatic';
-  else if(uri.hostname==='generativelanguage.googleapis.com'&&route.protocol==='gemini'&&/^gemini-/.test(model))id='automatic';
+  if(!route.apiModel || route.apiModel.trim()!==route.apiModel || route.endpoint!==uri.href || /[?#]/.test(route.endpoint))return;
+  const model=route.apiModel;
+  let id=contracts.get(route.protocol+' '+uri.href)?.get(model);
+  if(requested!=='auto') {
+    if(officialHosts.has(uri.hostname.replace(/\.$/,''))) {
+      if(!id || (requested!==id && requested!=='automatic'
+        && !(id==='openai-modern' && route.protocol==='responses' && requested==='openai-explicit')))return;
+    } else {
+      const suffix={openai:'/chat/completions',responses:'/responses',anthropic:'/messages',gemini:'/models'}[route.protocol];
+      if(!uri.pathname.endsWith(suffix))return;
+    }
+    id=requested;
+  }
   const profile=CACHE_PROFILES.find(profile=>profile.id===id && profile.protocols.includes(route.protocol));
   const minimum:Record<string,number>={'claude-sonnet-4-6':1024,'claude-opus-4-6':4096,'claude-haiku-4-5':4096,'claude-sonnet-5-5':512,'claude-opus-5-5':512};
   return profile?{...profile,...(minimum[model]?{minimumPrefixTokens:minimum[model]}:{})}:undefined;
@@ -156,6 +198,7 @@ export async function projectModelCacheRequest(input:{route:CacheRoute;policy:un
     const binding=await modelCacheRouteBinding(route,profile,policy.ttl,pricing);
     if(binding!==policy.routeBinding)return unchanged('route-binding-changed');
     if(policy.profile!==undefined && policy.profile!=='auto' && !policy.gatewayConfirmed)return unchanged('gateway-confirmation-required');
+    if(request.model!==route.apiModel)return unchanged('model-mismatch');
     const result=structuredClone(request),parameters:string[]=[];
     if(profile.id==='openai-legacy' || profile.id==='openai-modern' || profile.id==='openai-explicit') {
       const system=request.instructions??request.system??(Array.isArray(request.messages)?request.messages.filter(item=>object(item).role==='system'):[]);
@@ -183,7 +226,7 @@ export async function projectModelCacheRequest(input:{route:CacheRoute;policy:un
 
 export function restoreCachePolicyAudit(raw:unknown):CachePolicyAudit|undefined {
   const value=object(raw),profile=CACHE_PROFILES.find(item=>item.id===value.profile);
-  const reasons=['policy-invalid','profile-unknown','profile-expired','clock-unavailable','service-automatic','namespace-required','ttl-unsupported','existing-controls','write-consent-or-pricing-required','route-binding-changed','gateway-confirmation-required','stable-prefix-too-large','no-static-system','route-or-hash-unavailable','circuit-open','circuit-state-unavailable',
+  const reasons=['policy-invalid','model-mismatch','profile-unknown','profile-expired','clock-unavailable','service-automatic','namespace-required','ttl-unsupported','existing-controls','write-consent-or-pricing-required','route-binding-changed','gateway-confirmation-required','stable-prefix-too-large','no-static-system','route-or-hash-unavailable','circuit-open','circuit-state-unavailable',
     'guard-baseline-expired','guard-cost','guard-latency','guard-unknown-coverage','guard-response-quality','guard-state-unavailable',
     'guard-task-validation','guard-task-evidence','guard-task-state-unavailable'];
   const validParameter=(item:unknown)=>typeof item==='string'&&item.length<=128&&/^(?:prompt_cache_key|prompt_cache_options|cache_control|system\.\d+\.cache_control|messages\.\d+\.content\.\d+\.cache_control|instructions\.0\.content\.0\.prompt_cache_breakpoint)$/.test(item);

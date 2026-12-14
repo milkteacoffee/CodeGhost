@@ -7,6 +7,7 @@ const calls: Array<{ name: string; args: any }> = [];
 const processCalls = () => calls.filter(call => ['process_write_stdin', 'resize_process', 'stop_process'].includes(call.name));
 Object.assign(globalThis, { window: { __CODEGHOST_TEST__: true, __TAURI_INTERNALS__: {
   invoke: async (name: string, args: any) => {
+    if (name === 'prepare_process_action') return '1'.repeat(64); if (name === 'discard_process_action') return;
     calls.push({ name, args });
     return { id: 'process-access-test', pid: 72, running: name !== 'stop_process', exit_code: null,
       stdout: '', stderr: '', pty: true, rows: 24, cols: 80 };

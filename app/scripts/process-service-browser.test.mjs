@@ -40,6 +40,7 @@ try {
       cancels: 0, pending: new Map(), release: null, releaseLog: null, releaseOpen: null, log: 'Local: http://127.0.0.1:4321/\n' };
     window.__serviceMock = mock;
     window.__TAURI_INTERNALS__.invoke = async (command, args = {}) => {
+      if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
       if (command === 'start_process') {
         const value = { id: 'process-' + ++mock.next, pid: 1000 + mock.next, running: true, exit_code: null,
           stdout: mock.log, stderr: '', pty: false, rows: null, cols: null };

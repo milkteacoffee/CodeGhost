@@ -35,6 +35,7 @@ console.log('PASS 正常追加、等长/增长滚动、缩短、全文中间差�
 // 生产工具入口 + 离线原生桥：不启动任何真实进程。
 let current = base; let invokes = 0;
 const invoke = async (command, args) => {
+  if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
   if (command === 'start_process') return structuredClone(base);
   assert.equal(command, 'process_status'); assert.equal(args.processId, base.id); invokes++;
   return structuredClone(current);

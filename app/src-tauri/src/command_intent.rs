@@ -79,7 +79,7 @@ fn snapshot(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool
 pub fn prepare(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool, req: Request) -> Result<Prepared,String> {
     let state = snapshot(store, &workspace.for_execution(req.execution_mode), sandbox, &req)?;
     let mut environment = match &state.backend {
-        ShellBackend::Local {} if state.sandboxed => "本机 · 项目沙箱".to_owned(),
+        ShellBackend::Local {} if state.sandboxed => "本机 · 项目沙箱 · 网络未隔离".to_owned(),
         ShellBackend::Local {} => "本机 · 无沙箱隔离".to_owned(),
         ShellBackend::Container { engine, image, .. } => format!("{engine:?} · 无网络 · {image}"),
     };

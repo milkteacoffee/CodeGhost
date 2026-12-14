@@ -41,6 +41,7 @@ try {
       taskStops: 0, failInstall: true, installs: 0, read: false, startExited: false };
     window.__backgroundMock = mock;
     window.__TAURI_INTERNALS__.invoke = async (command, args = {}) => {
+      if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
       mock.calls.push(command);
       if (command === 'start_process') {
         const id = 'process-' + mock.next++;

@@ -1,4 +1,5 @@
 import { invokeNativeOperation } from './nativeOperation';
+import { invoke } from '@tauri-apps/api/core';
 import type { NativeExecutionMode } from '../data/types';
 import { backgroundWork } from './backgroundWork';
 import { processOutputDelta, validateProcessOutputCursor, type ProcessOutputCursor, type ProcessOutputDelta } from './processOutput';
@@ -117,11 +118,33 @@ function reconcile(snapshot: ProcessStatus): void {
   });
 }
 
-export async function startProcess(cmd: string, args: string[] = [], cwd?: string, pty = false, rows?: number, cols?: number, workspacePath?: string, signal?: AbortSignal, executionMode?: NativeExecutionMode): Promise<ProcessSnapshot> {
+const kinds: Record<string, string> = { start_process: 'start', process_write_stdin: 'input', resize_process: 'resize' };
+
+export async function prepareProcessAction(command: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
+  const { executionMode, ...parameters } = args;
+  const ticket = await invoke<string>('prepare_process_action', { executionMode, action: { kind: kinds[command], ...parameters } });
+  if (typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket)) throw new Error('进程凭据无效，操作未执行');
+  if (signal?.aborted) { await discardProcessAction(ticket); signal.throwIfAborted(); }
+  return ticket;
+}
+
+export async function discardProcessAction(ticket: string) {
+  await invoke('discard_process_action', { ticket }).catch(() => undefined);
+}
+
+async function invokeAction(command: string, args: Record<string, unknown>, signal?: AbortSignal, prepared?: string) {
+  if (!kinds[command]) return invokeNativeOperation<ProcessSnapshot>(command, args, signal);
+  const actionTicket = prepared ?? await prepareProcessAction(command, args, signal);
+  try { return await invokeNativeOperation<ProcessSnapshot>(command, { ...args, actionTicket }, signal); }
+  finally { if (!prepared) await discardProcessAction(actionTicket); }
+}
+
+export async function startProcess(cmd: string, args: string[] = [], cwd?: string, pty = false, rows?: number, cols?: number, workspacePath?: string, signal?: AbortSignal, executionMode?: NativeExecutionMode, prepared?: string): Promise<ProcessSnapshot> {
   const controller = new AbortController();
   const finish = backgroundWork.begin({ kind: 'process-start', title: '启动后台进程', workspacePath: workspacePath || '' }, () => controller.abort());
   try {
-  const snapshot = await invokeNativeOperation<ProcessSnapshot>('start_process', { cmd, args, cwd, pty, rows, cols, workspacePath, executionMode }, signal ? AbortSignal.any([signal, controller.signal]) : controller.signal);
+  const snapshot = await invokeAction('start_process', { cmd, args, cwd, pty, rows, cols, workspacePath, executionMode }, signal ? AbortSignal.any([signal, controller.signal]) : controller.signal, prepared);
   if (workspacePath && snapshot.id && Number.isInteger(snapshot.pid) && snapshot.pid > 0 && typeof snapshot.running === 'boolean') {
     const handle = crypto.randomUUID();
     liveProcesses.set(handle, { id: snapshot.id, pid: snapshot.pid, workspace: workspacePath, exited: !snapshot.running, exitCode: snapshot.exit_code,
@@ -194,9 +217,9 @@ export function getProcessStatus(processId: string): Promise<ProcessSnapshot> {
   return invokeProcessSnapshot('process_status', processId);
 }
 
-async function invokeProcessSnapshot(command: string, processId: string, args: Record<string, unknown> = {}, signal?: AbortSignal): Promise<ProcessSnapshot> {
+async function invokeProcessSnapshot(command: string, processId: string, args: Record<string, unknown> = {}, signal?: AbortSignal, prepared?: string): Promise<ProcessSnapshot> {
   const handle = handlesById.get(processId);
-  const snapshot = await invokeNativeOperation<ProcessSnapshot>(command, { ...args, processId }, signal);
+  const snapshot = await invokeAction(command, { ...args, processId }, signal, prepared);
   if (observeProcess(processId, handle, snapshot)) {
     if (command === 'stop_process' && !snapshot.running && registryLoaded) {
       registry = updateRegistryEntry(registry, processId, sessionId, { status: 'stopped', endedAt: Date.now() });
@@ -215,12 +238,12 @@ export function stopProcess(processId: string): Promise<ProcessSnapshot> {
   return invokeProcessSnapshot('stop_process', processId);
 }
 
-export function writeProcessInput(processId: string, input: string, appendNewline = true, signal?: AbortSignal, executionMode?: NativeExecutionMode): Promise<ProcessSnapshot> {
-  return invokeProcessSnapshot('process_write_stdin', processId, { input, appendNewline, executionMode }, signal);
+export function writeProcessInput(processId: string, input: string, appendNewline = true, signal?: AbortSignal, executionMode?: NativeExecutionMode, prepared?: string): Promise<ProcessSnapshot> {
+  return invokeProcessSnapshot('process_write_stdin', processId, { input, appendNewline, executionMode }, signal, prepared);
 }
 
-export function resizeProcess(processId: string, rows: number, cols: number, signal?: AbortSignal, executionMode?: NativeExecutionMode): Promise<ProcessSnapshot> {
-  return invokeProcessSnapshot('resize_process', processId, { rows, cols, executionMode }, signal);
+export function resizeProcess(processId: string, rows: number, cols: number, signal?: AbortSignal, executionMode?: NativeExecutionMode, prepared?: string): Promise<ProcessSnapshot> {
+  return invokeProcessSnapshot('resize_process', processId, { rows, cols, executionMode }, signal, prepared);
 }
 
 export { registryReport, staleProcessNotice };

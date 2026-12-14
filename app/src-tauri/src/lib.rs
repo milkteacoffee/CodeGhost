@@ -93,6 +93,7 @@ mod command_cancellation;
 #[cfg(windows)]
 mod command_job;
 mod processes;
+mod process_intent;
 mod process_service;
 #[cfg(test)]
 mod process_service_ipc_tests;
@@ -1174,6 +1175,8 @@ pub fn run() {
             checkpoint::restore_checkpoint,
             checkpoint::drop_checkpoint,
             processes::start_process,
+            process_intent::prepare_process_action,
+            process_intent::discard_process_action,
             external_agents::external_agent,
             processes::process_status,
             processes::process_status_summaries,

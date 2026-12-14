@@ -5,10 +5,8 @@ use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE},
     System::{
         Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, THREADENTRY32, TH32CS_SNAPTHREAD},
-        JobObjects::{CreateJobObjectW, SetInformationJobObject, AssignProcessToJobObject,
-            QueryInformationJobObject, TerminateJobObject, JobObjectBasicAccountingInformation,
-            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JobObjectExtendedLimitInformation,
-            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE},
+        JobObjects::{AssignProcessToJobObject, QueryInformationJobObject, TerminateJobObject,
+            JobObjectBasicAccountingInformation, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION},
         Threading::{OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME},
     },
 };
@@ -44,11 +42,29 @@ impl CommandJob {
     }
 
     fn new() -> Result<Self, String> {
+        Self::configured(false)
+    }
+
+    fn configured(sandbox: bool) -> Result<Self, String> {
+        use windows_sys::Win32::System::JobObjects::*;
         let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if handle.is_null() { return Err(os_error("无法创建命令进程组")); }
         let job = Self(handle);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if sandbox {
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_JOB_MEMORY;
+            limits.BasicLimitInformation.ActiveProcessLimit = 128;
+            limits.JobMemoryLimit = 512 * 1024 * 1024;
+            let cores = std::thread::available_parallelism().map_err(|_| "无法确定沙箱 CPU 配额")?.get();
+            let mut cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION::default();
+            cpu.ControlFlags = JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP;
+            cpu.Anonymous.CpuRate = (20_000 / cores).clamp(1, 10_000) as u32;
+            if unsafe { SetInformationJobObject(handle, JobObjectCpuRateControlInformation,
+                &cpu as *const _ as _, std::mem::size_of_val(&cpu) as u32) } == 0 {
+                return Err(os_error("无法配置沙箱 CPU 上限"));
+            }
+        }
         if unsafe { SetInformationJobObject(handle, JobObjectExtendedLimitInformation,
             &limits as *const _ as _, std::mem::size_of_val(&limits) as u32) } == 0 {
             return Err(os_error("无法配置命令进程组"));
@@ -58,7 +74,7 @@ impl CommandJob {
 
     /// Bind a process created suspended by a native launcher before any user code runs.
     pub(crate) fn attach_suspended_handle(process: HANDLE) -> Result<Self, String> {
-        let job = Self::new()?;
+        let job = Self::configured(true)?;
         if unsafe { AssignProcessToJobObject(job.0, process) } == 0 {
             return Err(os_error("无法绑定沙箱命令进程组"));
         }
@@ -130,6 +146,24 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
     use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+
+    #[test]
+    fn sandbox_limits_are_enforced_by_the_kernel() {
+        use windows_sys::Win32::System::JobObjects::*;
+        let job = CommandJob::configured(true).unwrap();
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        let mut cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION::default();
+        unsafe {
+            assert_ne!(QueryInformationJobObject(job.0, JobObjectExtendedLimitInformation,
+                &mut limits as *mut _ as _, std::mem::size_of_val(&limits) as u32, std::ptr::null_mut()), 0);
+            assert_ne!(QueryInformationJobObject(job.0, JobObjectCpuRateControlInformation,
+                &mut cpu as *mut _ as _, std::mem::size_of_val(&cpu) as u32, std::ptr::null_mut()), 0);
+            assert!((1..=10_000).contains(&cpu.Anonymous.CpuRate));
+        }
+        assert_eq!(limits.JobMemoryLimit, 512 * 1024 * 1024);
+        assert_eq!(limits.BasicLimitInformation.ActiveProcessLimit, 128);
+        assert_ne!(cpu.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP, 0);
+    }
 
     #[test]
     fn failed_tree_termination_is_an_explicit_error() {

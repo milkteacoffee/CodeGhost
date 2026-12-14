@@ -25,6 +25,7 @@ const clipboard = { writeText: async (url: string) => {
   copied.push(url);
 } };
 Object.assign(globalThis, { window: { __TAURI_INTERNALS__: { invoke: async (command: string) => {
+  if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
   calls.push(command);
   if (command === 'persistent_kv_set') return;
   if (command === 'start_process') return { ...snapshot };

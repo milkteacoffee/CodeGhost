@@ -23,6 +23,7 @@ import { createToolFormatRecovery, type ToolFormatRecoveryEvent } from './toolFo
 import type { RequestObservation } from './requestObservation';
 import { commandApprovalSummary, prepareToolCommand, prepareToolMcp, type ToolMcpPlan, type ToolCommandPlan, describeTool, executeTool, isHighRiskTool, isMutatingCall, isReadOnlyCall, type ToolCall, type ToolResult } from './tools';
 import { discardCommand } from './terminal';
+import { prepareProcessAction, discardProcessAction } from './processes';
 import { approveKnowledgeWrite, prepareKnowledgeWrite, type KnowledgeWritePlan } from './knowledge';
 import type { PowerLevel, PlanBlock } from '../data/types';
 import { AGENT_TOOL_DEFINITIONS } from './toolSchemas';
@@ -2149,8 +2150,22 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       const policyAllows = evaluatePolicy(permissionPolicy, callShape(call.name, call.arguments)).decision === 'allow';
       let pushApproval: BoundPushPlan | undefined;
       let mcpApproval: ToolMcpPlan | undefined;
+      let processTicket: string | undefined;
       let commandApproval: ToolCommandPlan | undefined;
       try {
+      if (['start_process', 'process_write_stdin', 'resize_process'].includes(call.name)) {
+        const a = call.arguments;
+        const parameters = call.name === 'start_process'
+          ? { cmd: a.cmd, args: a.args || [], cwd: a.cwd || args.workspacePath, pty: a.pty ?? false, rows: a.rows, cols: a.cols, workspacePath: args.workspacePath }
+          : call.name === 'resize_process' ? { processId: a.process_id, rows: a.rows, cols: a.cols }
+            : { processId: a.process_id, input: a.input, appendNewline: a.append_newline ?? true };
+        try { processTicket = await prepareProcessAction(call.name, { ...parameters, executionMode }, signal); }
+        catch (error) {
+          signal?.throwIfAborted();
+          const blocked = { success: false, changed: false, error: String(error) };
+          toolResults.push(blocked); onToolCall(call, blocked); continue;
+        }
+      }
       if (call.name === 'mcp_call_tool') {
         try {
           mcpApproval = await prepareToolMcp(call, { workspacePath: args.workspacePath, sessionId: args.sessionId, signal });
@@ -2290,6 +2305,8 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       }
 
       if (commandApproval && commandApproval.identity !== mandatoryApprovalIdentity(call)
+        || ['start_process', 'process_write_stdin', 'resize_process', 'stop_process', 'delete_file', 'remove_empty_dir', 'write_file', 'replace_text', 'create_dir', 'write_binary_file'].includes(call.name)
+          && originalApprovalIdentity !== mandatoryApprovalIdentity(call)
         || mcpApproval && mcpApproval.identity !== mandatoryApprovalIdentity(call)
         || !mandatoryApprovalStillValid(call, approvedMandatoryIdentity, mandatoryApproval || !!shellOperationApprovalReason(call, args.workspacePath))) {
         rejectedCalls++;
@@ -2461,7 +2478,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             } };
           result = await executeMcpCodeMode(call.arguments.script, context);
           codeModeRemainingCalls = context.remaining;
-        } else result = await executeTool(call, { onActionPrompt: args.onActionPrompt, executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal, toolResultCache, generationApproval: generationPlan, knowledgeApproval: knowledgePlan, onBatchProgress: args.onBatchProgress, preserveInterruptedReceipt, pushApproval, commandApproval, mcpApproval });
+        } else result = await executeTool(call, { onActionPrompt: args.onActionPrompt, executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal, toolResultCache, generationApproval: generationPlan, knowledgeApproval: knowledgePlan, onBatchProgress: args.onBatchProgress, preserveInterruptedReceipt, pushApproval, commandApproval, mcpApproval, processTicket });
       }
       if (isMutatingCall(call) && call.name !== 'exec_command' && result.changed !== false) {
         planProgress?.invalidateAffected(isGuardedEdit(call, activeStep) ? [call.arguments.path] : undefined);
@@ -2538,6 +2555,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       } finally {
         if (pushApproval) await discardBoundPush(pushApproval);
         if (mcpApproval) await discardMcpCall(mcpApproval.intent);
+        if (processTicket) await discardProcessAction(processTicket);
         if (commandApproval) await discardCommand(commandApproval.intent);
       }
     }

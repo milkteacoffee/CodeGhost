@@ -14,7 +14,27 @@ use crate::workspace::WorkspaceState;
 
 const MAX_CAPTURE_BYTES: usize = 512 * 1024;
 
+struct ProcessDirectory(std::path::PathBuf, same_file::Handle);
+
+impl ProcessDirectory {
+    fn open(path: &std::path::Path) -> Result<Self, String> {
+        let path = path.canonicalize().map_err(|_| "无法确认进程工作目录")?;
+        let handle = same_file::Handle::from_path(&path).map_err(|_| "无法固定进程工作目录")?;
+        Ok(Self(path, handle))
+    }
+
+    fn check(&self, workspace: &WorkspaceState, mode: Option<crate::execution_mode::ExecutionMode>) -> Result<(), String> {
+        let root = workspace.for_execution(mode).root()?.canonicalize().map_err(|_| "无法确认项目目录")?;
+        let current = Self::open(&self.0)?;
+        if !current.0.starts_with(root) || current.1 != self.1 {
+            return Err("目标进程不属于当前项目或工作目录已替换".into());
+        }
+        Ok(())
+    }
+}
+
 struct ManagedProcess {
+    directory: ProcessDirectory,
     child: Child,
     #[cfg(windows)]
     job: Option<crate::command_job::CommandJob>,
@@ -45,6 +65,7 @@ impl Drop for ManagedProcess {
 }
 
 struct ManagedPty {
+    directory: ProcessDirectory,
     child: Box<dyn portable_pty::Child + Send + Sync>,
     #[cfg(windows)]
     job: Option<crate::command_job::CommandJob>,
@@ -78,6 +99,7 @@ impl Drop for ManagedPty {
 
 #[derive(Default)]
 pub struct ProcessState {
+    pub(crate) actions: crate::process_intent::Registry,
     next_id: AtomicU64,
     processes: Mutex<HashMap<String, ManagedProcess>>,
     ptys: Mutex<HashMap<String, ManagedPty>>,
@@ -161,7 +183,11 @@ pub fn start_process(
     cols: Option<u16>,
     workspace_path: Option<String>,
     execution_mode: Option<crate::execution_mode::ExecutionMode>,
+    action_ticket: String,
 ) -> Result<ProcessSnapshot, String> {
+    state.actions.consume(&workspace, &action_ticket, execution_mode,
+        crate::process_intent::Action::Start { cmd: cmd.clone(), args: args.clone(), cwd: cwd.clone(),
+            pty, rows, cols, workspace_path: workspace_path.clone() })?;
     let workspace = workspace.for_execution(execution_mode);
     if workspace.is_read_only() { return Err("计划只读模式禁止启动进程".into()); }
     if sandbox.enabled() && workspace.commands_require_sandbox() {
@@ -192,6 +218,7 @@ pub(crate) fn start_managed_process(state: &ProcessState, resources: &ResourceSt
 pub(crate) type CaptureObserver = Arc<dyn Fn(&[u8], bool, bool) + Send + Sync>;
 pub(crate) fn start_managed_process_observed(state: &ProcessState, resources: &ResourceState, cmd: &str,
     args: Vec<String>, working_dir: std::path::PathBuf, observer: Option<CaptureObserver>) -> Result<ProcessSnapshot, String> {
+    let directory = ProcessDirectory::open(&working_dir)?;
     let mut command = background_command(cmd);
     command
         .args(args)
@@ -232,6 +259,7 @@ pub(crate) fn start_managed_process_observed(state: &ProcessState, resources: &R
         .insert(
             id.clone(),
             ManagedProcess {
+                directory,
                 child,
                 #[cfg(windows)]
                 job: Some(job),
@@ -308,6 +336,7 @@ fn create_pty_process(
     command.env_clear();
     for (key, value) in crate::child_environment::inherited() { command.env(key, value); }
     command.args(arguments);
+    let directory = ProcessDirectory::open(&working_dir)?;
     command.cwd(working_dir);
     #[cfg(windows)]
     command.set_start_suspended(true);
@@ -345,6 +374,7 @@ fn create_pty_process(
     let output = Arc::new(Mutex::new(Vec::new()));
     capture_pipe(reader, Arc::clone(&output));
     Ok(ManagedPty {
+        directory,
         child,
         #[cfg(windows)]
         job: Some(job),
@@ -365,7 +395,10 @@ pub fn process_write_stdin(
     input: String,
     append_newline: Option<bool>,
     execution_mode: Option<crate::execution_mode::ExecutionMode>,
+    action_ticket: String,
 ) -> Result<ProcessSnapshot, String> {
+    state.actions.consume(&workspace, &action_ticket, execution_mode,
+        crate::process_intent::Action::Input { process_id: process_id.clone(), input: input.clone(), append_newline })?;
     validate_process_input_access(&workspace, execution_mode)?;
     if input.len() > 64 * 1024 {
         return Err("单次进程输入不能超过 64 KiB".to_string());
@@ -376,6 +409,7 @@ pub fn process_write_stdin(
             .lock()
             .map_err(|_| "PTY 管理器已锁定".to_string())?;
         if let Some(pty) = ptys.get_mut(&process_id) {
+            pty.directory.check(&workspace, execution_mode)?;
             if pty
                 .child
                 .try_wait()
@@ -405,6 +439,7 @@ pub fn process_write_stdin(
     let process = processes
         .get_mut(&process_id)
         .ok_or_else(|| "找不到该托管进程".to_string())?;
+    process.directory.check(&workspace, execution_mode)?;
     if process
         .child
         .try_wait()
@@ -514,7 +549,10 @@ pub fn resize_process(
     rows: u16,
     cols: u16,
     execution_mode: Option<crate::execution_mode::ExecutionMode>,
+    action_ticket: String,
 ) -> Result<ProcessSnapshot, String> {
+    state.actions.consume(&workspace, &action_ticket, execution_mode,
+        crate::process_intent::Action::Resize { process_id: process_id.clone(), rows, cols })?;
     validate_process_input_access(&workspace, execution_mode)?;
     let rows = rows.clamp(2, 500);
     let cols = cols.clamp(10, 1000);
@@ -525,6 +563,7 @@ pub fn resize_process(
     let pty = ptys
         .get_mut(&process_id)
         .ok_or_else(|| "该进程不是可调整尺寸的 PTY 会话".to_string())?;
+    pty.directory.check(&workspace, execution_mode)?;
     pty.master
         .resize(PtySize {
             rows,
@@ -649,6 +688,15 @@ fn buffer_text(buffer: &Arc<Mutex<Vec<u8>>>) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn process_intent_rejects_a_different_project() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let dir = super::ProcessDirectory::open(first.path()).unwrap();
+        dir.check(&crate::workspace::WorkspaceState::new(first.path().into()), None).unwrap();
+        assert!(dir.check(&crate::workspace::WorkspaceState::new(second.path().into()), None).is_err());
+    }
+
+    #[test]
     fn agent_process_input_requires_active_machine_grant() {
         use crate::{execution_mode::ExecutionMode, run_access::RunAccessRequest, workspace::WorkspaceState};
         let root = tempfile::tempdir().unwrap();
@@ -702,7 +750,7 @@ mod tests {
             let result = BufReader::new(stdout).read_line(&mut line).map(|_| line.trim().to_string());
             let _ = sender.send(result);
         });
-        state.processes.lock().unwrap().insert("service".into(), ManagedProcess { child, job: Some(job), stdin: None,
+        state.processes.lock().unwrap().insert("service".into(), ManagedProcess { directory: super::ProcessDirectory::open(std::path::Path::new(".")).unwrap(), child, job: Some(job), stdin: None,
             stdout: Arc::new(Mutex::new(Vec::new())), stderr: Arc::new(Mutex::new(Vec::new())) });
         let url = receiver.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
         tauri::async_runtime::block_on(async {
@@ -754,7 +802,7 @@ mod tests {
         command.args(["-e", "setTimeout(()=>process.exit(7),300)"]);
         let (child, job) = crate::command_job::CommandJob::spawn(&mut command, |child| resources.attach_child(child)).unwrap();
         let stdout = Arc::new(Mutex::new(vec![b'x'; MAX_CAPTURE_BYTES]));
-        let process = ManagedProcess { child, job: Some(job), stdin: None, stdout: stdout.clone(), stderr: Arc::new(Mutex::new(Vec::new())) };
+        let process = ManagedProcess { directory: super::ProcessDirectory::open(std::path::Path::new(".")).unwrap(), child, job: Some(job), stdin: None, stdout: stdout.clone(), stderr: Arc::new(Mutex::new(Vec::new())) };
         state.processes.lock().unwrap().insert("normal".into(), process);
         let pty = create_pty_process(&resources, "node.exe", vec!["-e".into(), "setInterval(()=>{},1000)".into()],
             std::env::current_dir().unwrap(), 24, 80).unwrap();
@@ -798,6 +846,7 @@ mod tests {
             let (mut child, job) = crate::command_job::CommandJob::spawn(&mut command, |c| resources.attach_child(c)).unwrap();
             let pipe = child.stdout.take().unwrap();
             let mut process = ManagedProcess {
+                directory: super::ProcessDirectory::open(std::path::Path::new(".")).unwrap(),
                 child, job: Some(job), stdin: None,
                 stdout: Arc::new(Mutex::new(Vec::new())), stderr: Arc::new(Mutex::new(Vec::new())),
             };

@@ -31,7 +31,7 @@ try {
     window.activities=await import('/src/api/agentActivity.ts');
     window.mock={id:'pty-123',pid:12345,running:true,exit_code:null,stdout:'准备就绪\\n',stderr:'',pty:true,rows:24,cols:120};
     window.calls=[];window.failRead=false;window.delayInput=false;
-    window.__TAURI_INTERNALS__={invoke:async(name,args)=>{calls.push({name,args});if(name==='process_status'&&failRead)throw Error('模拟连接中断');if(name==='process_write_stdin'){if(delayInput)await new Promise(r=>window.releaseInput=r);mock.stdout+='收到：'+args.input+'\\n';}if(name==='stop_process'){mock.running=false;mock.exit_code=0;mock.stdout+='进程停止\\n';}return {...mock};}};
+    window.__TAURI_INTERNALS__={invoke:async(name,args)=>{if (name === 'prepare_process_action') return '1'.repeat(64); if (name === 'discard_process_action') return;calls.push({name,args});if(name==='process_status'&&failRead)throw Error('模拟连接中断');if(name==='process_write_stdin'){if(delayInput)await new Promise(r=>window.releaseInput=r);mock.stdout+='收到：'+args.input+'\\n';}if(name==='stop_process'){mock.running=false;mock.exit_code=0;mock.stdout+='进程停止\\n';}return {...mock};}};
     const tool={name:'start_process',arguments:{cmd:'fixture',pty:true}};
     let activity;const trace=activities.createActivityStore().begin('work:terminal','D:/fixture',a=>activity=a);
     trace.toolStarted(tool);const result=await api.startProcess('fixture',[],undefined,true,24,120,'D:/fixture');trace.toolFinished(tool,{success:true,result});

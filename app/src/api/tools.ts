@@ -253,6 +253,7 @@ type ToolExecutionContext = { onActionPrompt?: (prompt: ActionPrompt) => Promise
   preserveInterruptedReceipt?: boolean;
   pushApproval?: BoundPushPlan;
   mcpApproval?: ToolMcpPlan;
+  processTicket?: string;
   commandApproval?: ToolCommandPlan;
 };
 
@@ -676,7 +677,7 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
         return { success: true, result: await gitDiscardFile(tool.arguments.repo_path || workspacePath, tool.arguments.file_path, workspacePath, context.signal, executionMode) };
 
       case 'start_process':
-        return { success: true, result: await startProcess(tool.arguments.cmd, tool.arguments.args || [], tool.arguments.cwd || workspacePath, tool.arguments.pty ?? false, tool.arguments.rows, tool.arguments.cols, workspacePath, context.signal, executionMode) };
+        return { success: true, result: await startProcess(tool.arguments.cmd, tool.arguments.args || [], tool.arguments.cwd || workspacePath, tool.arguments.pty ?? false, tool.arguments.rows, tool.arguments.cols, workspacePath, context.signal, executionMode, context.processTicket) };
 
       case 'process_status': {
         const hasCursor = ['stdout_length', 'stderr_length', 'stdout_fingerprint', 'stderr_fingerprint'].some(key => tool.arguments[key] !== undefined);
@@ -701,12 +702,12 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
       case 'process_write_stdin':
         resolveLiveProcess(liveProcessHandle(tool.arguments.process_id) || '', workspacePath || '');
         return { success: true, result: await writeProcessInput(tool.arguments.process_id, tool.arguments.input,
-          tool.arguments.append_newline ?? true, context.signal, context.executionMode) };
+          tool.arguments.append_newline ?? true, context.signal, context.executionMode, context.processTicket) };
 
       case 'resize_process':
         resolveLiveProcess(liveProcessHandle(tool.arguments.process_id) || '', workspacePath || '');
         return { success: true, result: await resizeProcess(tool.arguments.process_id, tool.arguments.rows, tool.arguments.cols,
-          context.signal, context.executionMode) };
+          context.signal, context.executionMode, context.processTicket) };
 
       case 'stop_process':
         resolveLiveProcess(liveProcessHandle(tool.arguments.process_id) || '', workspacePath || '');

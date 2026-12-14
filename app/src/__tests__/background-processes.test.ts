@@ -17,6 +17,7 @@ let rejectStart = false;
 let releaseStart: (() => void) | undefined;
 Object.assign(globalThis, { window: { dispatchEvent: (event: Event) => { eventName = event.type; },
   __TAURI_INTERNALS__: { invoke: async (name: string) => {
+    if (name === 'prepare_process_action') return '1'.repeat(64); if (name === 'discard_process_action') return;
     calls.push(name);
     if (name === 'start_process') {
       if (rejectStart) { throw new Error('工作区未授权'); }
@@ -113,6 +114,8 @@ test('启动握手中的停止请求会交接到受控进程清理，失败不�
   snapshot.id = 'process-start-cancel'; snapshot.pid = 111; snapshot.running = true; snapshot.exit_code = null;
   holdStart = true;
   const pending = api.startProcess('node', [], undefined, false, undefined, undefined, 'D:/fixture');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.ok(releaseStart);
   const work = backgroundWork.getSnapshot().work[0];
   assert.equal(work.kind, 'process-start');
   backgroundWork.stop(work.id);

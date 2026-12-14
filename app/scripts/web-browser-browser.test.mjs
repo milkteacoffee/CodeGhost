@@ -56,6 +56,7 @@ try {
     const snapshot = () => ({ id: 'synthetic-preview', pid: 1234, running: fixture.running, exit_code: fixture.running ? null : 0,
       stdout: '', stderr: '', pty: false, rows: null, cols: null });
     const invoke = async (command, args = {}) => {
+      if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
       fixture.calls.push({ command, args });
       if (command === 'persistent_kv_migrate_secrets') return null;
       if (command === 'persistent_kv_list') return [...disk].map(([key, value]) => ({ key, value }));

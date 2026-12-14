@@ -11,6 +11,7 @@ const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
 (globalThis as any).window = {
   __TAURI_INTERNALS__: {
     invoke: async (command: string, args: Record<string, unknown>) => {
+      if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
       calls.push({ command, args });
       return response;
     },

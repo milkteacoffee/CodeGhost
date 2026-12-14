@@ -6,6 +6,8 @@ let rejectWrite = false;
 let release;
 const snapshot = { id: 'pty-guard', pid: 77, running: true, exit_code: null, stdout: '', stderr: '', pty: true, rows: 24, cols: 80 };
 globalThis.window = { __TAURI_INTERNALS__: { invoke: async name => {
+  if (name === 'prepare_process_action') return '1'.repeat(64);
+  if (name === 'discard_process_action') return;
   if (name === 'process_write_stdin') { writes++; if (rejectWrite) throw Error('write failed'); await new Promise(resolve => { release = resolve; }); }
   return { ...snapshot };
 } } };
@@ -33,6 +35,8 @@ const lifecycle = { ...snapshot, id: 'preview-lifecycle', pid: 88, pty: false };
 let delayedStatus;
 let deferStatus = false;
 window.__TAURI_INTERNALS__.invoke = async name => {
+  if (name === 'prepare_process_action') return '1'.repeat(64);
+  if (name === 'discard_process_action') return;
   if (name === 'process_status' && deferStatus) return new Promise(resolve => { delayedStatus = resolve; });
   return { ...lifecycle };
 };
@@ -55,6 +59,8 @@ window.__TAURI_INTERNALS__.invoke = async () => { throw Error('status unavailabl
 await assert.rejects(api.getProcessStatus(lifecycle.id), /status unavailable/);
 assert.equal(notifications, 1);
 window.__TAURI_INTERNALS__.invoke = async name => {
+  if (name === 'prepare_process_action') return '1'.repeat(64);
+  if (name === 'discard_process_action') return;
   if (name === 'process_status' && deferStatus) return new Promise(resolve => { delayedStatus = resolve; });
   return { ...lifecycle };
 };

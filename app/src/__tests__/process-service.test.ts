@@ -15,6 +15,7 @@ let failCancel = false;
 let failRefresh = false;
 const calls: string[] = [];
 Object.assign(globalThis, { window: { __TAURI_INTERNALS__: { invoke: async (command: string, args: any) => {
+  if (command === 'prepare_process_action') return '1'.repeat(64); if (command === 'discard_process_action') return;
   calls.push(command);
   if (command === 'cancel_command') { cancels++; if (failCancel) throw new Error('cancel failed'); return; }
   if (command === 'process_status_summaries') { if (failRefresh) throw new Error('refresh failed'); return [{ ...snapshot }]; }

@@ -81,6 +81,8 @@ fn lane(command: &str) -> Option<Lane> {
         "persist_tool_output" |
         "export_support_diagnostics" |
         "start_process" |
+        "prepare_process_action" |
+        "discard_process_action" |
         "process_write_stdin" |
         "resize_process" |
         "mcp_connect" |

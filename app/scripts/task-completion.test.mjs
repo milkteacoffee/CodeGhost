@@ -42,16 +42,16 @@ for (const patch of [{ latest: false }, { archived: true }, { busy: true }, { ha
   eq(canUndoTask({ ...allowed, ...patch }), false);
 }
 const lifecycleSnapshot = { id: 'preview-completion', pid: 81, running: true, exit_code: null, stdout: '', stderr: '', pty: false, rows: null, cols: null };
-globalThis.window = { __TAURI_INTERNALS__: { invoke: async (command, args) => {
+import { createPersistentKvFixture } from '../src/__tests__/persistent-kv-fixture.ts';
+globalThis.window = { __TAURI_INTERNALS__: { invoke: createPersistentKvFixture(async (command, args) => {
   if (command === 'history_request') {
     assert.equal(args.operation, 'facts_active');
     assert.equal(args.args.workspacePath, 'D:/project');
     return { items: [], snapshot: 'task-completion-fixture', nextOffset: null };
   }
   if (command === 'start_process' || command === 'process_status') return { ...lifecycleSnapshot };
-  if (command === 'persistent_kv_set') return;
   throw new Error(`Unexpected fixture native call: ${command}`);
-} } };
+}) } };
 const taskNativeFixture = window.__TAURI_INTERNALS__.invoke;
 await startProcess('fixture', [], undefined, false, undefined, undefined, 'D:/project');
 const activity = (...entries) => ({ t: 'activity', activity: { workspacePath: 'D:/project', entries } });
@@ -567,10 +567,13 @@ const actualFailedEvidence = renderToStaticMarkup(componentBox.renderEvidence({
 assert.match(actualFailedEvidence, /项目检查未通过/); assertions++;
 assert.doesNotMatch(actualFailedEvidence, /verification-evidence passed|检查结果未完整返回/); assertions++;
 
+await import('../src/__tests__/ssr-css-loader.ts');
+const { TaskResultDetails } = await import('../src/components/TaskResultDetails.tsx');
 const renderedArtifacts = [];
 const renderedFollowups = [];
 const renderBox = { exports: {}, require, taskVerification, taskNeedsDelivery, deliverySummary,
-  TaskResultDetails: props => props.children(props.message.artifacts ?? [], true),
+  TaskResultDetails: props => createElement('div', null,
+    createElement(TaskResultDetails, props), props.children(props.message.artifacts ?? [], true)),
   visibleResponse: text => text, ResponseMarkdown: ({ text }) => createElement('p', null, text),
   AssistantConclusion: props => createElement('div', null, props.children),
   TaskArtifacts: props => { renderedArtifacts.push(props); return createElement('section', {
@@ -591,7 +594,7 @@ vm.runInNewContext(renderCode + '\nglobalThis.render = renderMessage;', renderBo
 const renderResult = message => renderToStaticMarkup(renderBox.render(message, 1));
 for (const message of [uncheckedResult, pendingResult]) {
   const markup = renderResult(message);
-  assert.match(markup, /当前文件待验证/); assertions++;
+  assert.match(markup, /role="status">尚未验证/); assertions++;
   assert.match(markup, /<button[^>]*>准备检查<\/button>/); assertions++;
   assert.match(markup, new RegExp(`data-has-verification="${Boolean(message.verification)}"`)); assertions++;
 }
@@ -608,7 +611,7 @@ for (const t of ['text', 'agent']) {
     const message = { ...missingResult, t, verification };
     const markup = renderResult(message);
     assert.match(markup, /data-delivery-missing="true"/); assertions++;
-    if (verification?.status === 'failed') { assert.match(markup, /检查结果未完整返回/); assertions++; }
+    if (verification?.status === 'failed') { assert.match(markup, /验证未通过（详见执行详情）/); assertions++; }
     const props = renderedArtifacts.at(-1);
     eq(props.completion.deliveryReason, '合成补交禁用原因', '真实Chat传递实时补交原因');
     props.completion.onPrepareDelivery();
@@ -670,7 +673,11 @@ assert.ok(previewDeclaration);
 const openCode = ts.transpileModule(`${previewDeclaration}\n${openDeclaration}`, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.None } }).outputText;
 const openingSnapshot = { ...lifecycleSnapshot, id: 'preview-opening', pid: 91, running: true, exit_code: null };
 let statusReads = 0;
-window.__TAURI_INTERNALS__.invoke = async () => ({ ...openingSnapshot });
+window.__TAURI_INTERNALS__.invoke = async name => {
+  if (name === 'prepare_process_action') return '1'.repeat(64);
+  if (name === 'discard_process_action') return;
+  return { ...openingSnapshot };
+};
 await startProcess('fixture', [], undefined, false, undefined, undefined, 'D:/project');
 const openingProcess = { handle: liveProcessHandle(openingSnapshot.id), workspace: 'D:/project' };
 function openingFixture(patch = {}, primary) {

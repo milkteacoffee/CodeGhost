@@ -44,28 +44,28 @@ test('撤工具、改系统规则更新键；改连接、模型或费率使旧�
 });
 test('新版OpenAI按协议限定TTL，未确认写入成本和保留期限时不启用',async()=>{
   const modern={...route,apiModel:'gpt-5.6'},policy=await policyFor(modern,'auto','12h');
-  const result=await projectModelCacheRequest({route:modern,request,policy,pricing,now});
+  const result=await projectModelCacheRequest({route:modern,request:{...request,model:modern.apiModel},policy,pricing,now});
   assert.deepEqual(result.request.prompt_cache_options,{mode:'implicit',ttl:'12h'});
-  const denied=await projectModelCacheRequest({route:modern,request,policy:{...policy,writePricingApproved:false},pricing,now});assert.equal(denied.audit.reason,'write-consent-or-pricing-required');
+  const denied=await projectModelCacheRequest({route:modern,request:{...request,model:modern.apiModel},policy:{...policy,writePricingApproved:false},pricing,now});assert.equal(denied.audit.reason,'write-consent-or-pricing-required');
   const chat={...modern,protocol:'openai' as const,endpoint:'https://api.openai.com/v1/chat/completions'};
   const chatPolicy=await policyFor(chat,'auto','12h');assert.equal((await projectModelCacheRequest({route:chat,request,policy:chatPolicy,pricing,now})).audit.reason,'ttl-unsupported');
 });
 
 test('Responses显式断点只标记原系统指令，不把用户输入或工具正文设为持久前缀',async()=>{
   const target={...route,apiModel:'gpt-5.6'},policy=await policyFor(target,'openai-explicit','30m');
-  const result=await projectModelCacheRequest({route:target,request,policy,pricing,now});
+  const result=await projectModelCacheRequest({route:target,request:{...request,model:target.apiModel},policy,pricing,now});
   assert.equal(result.audit.state,'applied');assert.deepEqual(result.request.prompt_cache_options,{mode:'explicit',ttl:'30m'});
   assert.deepEqual(result.request.instructions,[{type:'message',role:'system',content:[{type:'input_text',text:request.instructions,prompt_cache_breakpoint:{mode:'explicit',ttl:'30m'}}]}]);
   assert.deepEqual(result.request.input,request.input);assert.equal(request.instructions,'synthetic stable rules');
   assert.ok(result.audit.parameters?.includes('instructions.0.content.0.prompt_cache_breakpoint'));
   const existing={...request,instructions:[{role:'system',content:[{type:'input_text',text:'caller',prompt_cache_breakpoint:{mode:'explicit'}}]}]};
   assert.equal((await projectModelCacheRequest({route:target,request:existing,policy,pricing,now})).audit.reason,'existing-controls');
-  assert.equal((await projectModelCacheRequest({route:target,request:{...request,instructions:''},policy,pricing,now})).audit.reason,'no-static-system');
+  assert.equal((await projectModelCacheRequest({route:target,request:{...request,model:target.apiModel,instructions:''},policy,pricing,now})).audit.reason,'no-static-system');
 });
 test('Claude只标记稳定系统块，消息、thinking和工具回执不移动',async()=>{
   const target={...route,protocol:'anthropic' as const,endpoint:'https://api.anthropic.com/v1/messages',apiModel:'claude-sonnet-4-6'};
   const policy=await policyFor(target,'auto','5m');
-  const input={system:'synthetic system',messages:[{role:'assistant',content:[{type:'thinking',thinking:'synthetic',signature:'synthetic-signature'}]},{role:'user',content:[{type:'tool_result',tool_use_id:'call',content:'result'}]}]};
+  const input={model:target.apiModel,system:'synthetic system',messages:[{role:'assistant',content:[{type:'thinking',thinking:'synthetic',signature:'synthetic-signature'}]},{role:'user',content:[{type:'tool_result',tool_use_id:'call',content:'result'}]}]};
   const result=await projectModelCacheRequest({route:target,request:input,policy,pricing,now});
   assert.deepEqual(result.request.system,[{type:'text',text:'synthetic system',cache_control:{type:'ephemeral',ttl:'5m'}}]);
   assert.deepEqual(result.request.messages,input.messages);assert.equal(input.system,'synthetic system');
@@ -73,11 +73,12 @@ test('Claude只标记稳定系统块，消息、thinking和工具回执不移动
 test('网关需逐档确认；Kimi只使用相应协议字段，百炼不继承原厂TTL',async()=>{
   const gateway={...route,endpoint:'https://gateway.example/v1/chat/completions',protocol:'openai' as const,apiModel:'tenant/kimi-k3'};
   const policy=await policyFor(gateway,'kimi-chat','5m');
-  const result=await projectModelCacheRequest({route:gateway,request:{messages:[{role:'system',content:'rules'}]},policy,pricing,now});
+  const result=await projectModelCacheRequest({route:gateway,request:{model:gateway.apiModel,messages:[{role:'system',content:'rules'}]},policy,pricing,now});
   assert.deepEqual(result.request.prompt_cache_options,{mode:'implicit',ttl:'5m'});assert.equal(result.request.cache_control,undefined);
   assert.equal((await projectModelCacheRequest({route:gateway,request,policy:{...policy,gatewayConfirmed:false},pricing,now})).audit.reason,'gateway-confirmation-required');
-  const qwen=await policyFor(gateway,'qwen-system');
-  const q=await projectModelCacheRequest({route:gateway,request:{messages:[{role:'system',content:'rules'}]},policy:qwen,pricing,now});
+  const qwenGateway={...gateway,apiModel:'tenant/qwen-plus'};
+  const qwen=await policyFor(qwenGateway,'qwen-system');
+  const q=await projectModelCacheRequest({route:qwenGateway,request:{model:qwenGateway.apiModel,messages:[{role:'system',content:'rules'}]},policy:qwen,pricing,now});
   assert.deepEqual((q.request.messages as Array<{content:unknown}>)[0].content,[{type:'text',text:'rules',cache_control:{type:'ephemeral'}}]);
 });
 test('已有控制不覆盖，工具Schema中同名属性不会被误当控制字段',async()=>{
@@ -93,4 +94,21 @@ test('过期资料、异常时钟、非法单价和路由变化均保留原请�
   assert.equal((await projectModelCacheRequest({route,request,policy,pricing,now:NaN})).audit.reason,'clock-unavailable');
   const changed={...route,endpoint:'https://other.example/v1/responses'};
   assert.equal((await projectModelCacheRequest({route:changed,request,policy,pricing,now})).audit.reason,'profile-unknown');
+});
+
+
+test('合同只匹配精确服务地址、模型和协议，错配时不修改请求',async()=>{
+  for(const endpoint of ['https://api.openai.com:8443/v1/responses','https://api.openai.com/x/v1/responses',
+    'https://api.openai.com/v1/responses?','https://api.openai.com/x/../v1/responses']){
+    assert.equal(resolveModelCacheProfile({...route,endpoint}),undefined);
+    assert.equal(resolveModelCacheProfile({...route,endpoint},'openai-legacy'),undefined);
+  }
+  assert.equal(resolveModelCacheProfile({...route,apiModel:'gpt-5.4-2099-01-01'}),undefined);
+  assert.equal(resolveModelCacheProfile({...route,apiModel:'gemini-future',protocol:'gemini',endpoint:'https://generativelanguage.googleapis.com/v1beta/models'}),undefined);
+  assert.equal(resolveModelCacheProfile({...route,protocol:'openai',apiModel:'deepseek-reasoner',endpoint:'https://api.deepseek.com/chat/completions'})?.id,'automatic');
+  assert.equal(resolveModelCacheProfile({...route,protocol:'openai',apiModel:'qwen-plus',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'})?.id,'qwen-system');
+  const wrong={...request,model:'gpt-5.6'};
+  const result=await projectModelCacheRequest({route,request:wrong,policy:await policyFor(),pricing,now});
+  assert.equal(result.request,wrong);
+  assert.equal(result.audit.reason,'model-mismatch');
 });

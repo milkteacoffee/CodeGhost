@@ -29,13 +29,22 @@ fn process_service_ipc_starts_checks_modified_project_and_stops_real_server() {
     let app = mock_builder().manage(crate::workspace::WorkspaceState::new(root.clone()))
         .manage(crate::processes::ProcessState::default()).manage(crate::system_resources::ResourceState::new())
         .manage(crate::command_cancellation::CommandState::default())
-        .invoke_handler(tauri::generate_handler![crate::processes::start_process, crate::processes::process_status,
+        .manage(crate::command_sandbox::CommandSandboxState::default())
+        .invoke_handler(tauri::generate_handler![crate::process_intent::prepare_process_action, crate::processes::start_process, crate::processes::process_status,
             crate::processes::stop_process, crate::process_service::check_process_service, crate::fs_tools::write_file])
         .build(mock_context(noop_assets())).unwrap();
     let window = WebviewWindowBuilder::new(&app, "service-ipc", Default::default()).build().unwrap();
     let foreign = tempfile::tempdir().unwrap();
-    assert!(invoke(&window, "start_process", json!({"cmd":"node","args":["server.cjs"],"cwd":foreign.path(),"workspacePath":root})).is_err());
-    let started = invoke(&window, "start_process", json!({"cmd":"node","args":["server.cjs"],"cwd":root,"workspacePath":root})).unwrap();
+    let mut input = json!({"cmd":"node","args":["server.cjs"],"cwd":root,"workspacePath":root});
+    assert!(invoke(&window, "start_process", input.clone()).is_err());
+    let mut action = input.clone();
+    action["kind"] = json!("start");
+    action["cwd"] = json!(foreign.path());
+    assert!(invoke(&window, "prepare_process_action", json!({"action":action})).is_err());
+    action["cwd"] = json!(root);
+    input["actionTicket"] = invoke(&window, "prepare_process_action", json!({"action":action})).unwrap();
+    let started = invoke(&window, "start_process", input.clone()).unwrap();
+    assert!(invoke(&window, "start_process", input).is_err());
     assert_eq!(started["running"], true);
     let deadline = Instant::now();
     let address = loop {
