@@ -1,0 +1,25 @@
+.run-progress-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 100%;
+  max-width: var(--chat-max);
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 20px;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+.run-progress-notice [role="status"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-progress-notice small { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-progress-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 50%; background: var(--accent); animation: run-progress-pulse 1.6s ease-in-out infinite; }
+.run-progress-notice[data-phase="waiting"] .run-progress-dot { background: var(--warning); animation: none; }
+@keyframes run-progress-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .run-progress-dot { animation: none; } }

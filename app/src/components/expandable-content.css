@@ -1,0 +1,9 @@
+.expandable-content { position: relative; min-width: 0; --fold-background: var(--canvas, #17181a); }
+.expandable-content .expandable-body { min-width: 0; max-height: var(--expanded-height, none); overflow: hidden; }
+.expandable-content[data-collapsed=true] > .expandable-body { max-height: 26.25em; overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 3.5em), transparent); }
+.expandable-content.expandable-code { --fold-background: var(--surface-1); font-size: var(--text-control, 13px); }
+.expandable-code[data-collapsed=true] > .expandable-body { max-height: calc(15 * 1.65em + 36px); }
+.expandable-content > .expandable-toggle { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 32px; margin-top: 4px; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); font: 12px/1.5 var(--font-ui, sans-serif); cursor: pointer; }
+.expandable-content > .expandable-toggle:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+.expandable-content > .expandable-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) { .expandable-body { transition: max-height .2s ease; } }

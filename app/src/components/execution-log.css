@@ -1,0 +1,20 @@
+.execution-log-settings { min-width: 0; margin: 16px 0; padding: 16px; border: 1px solid var(--hairline-2); border-radius: var(--r-md); background: var(--surface-2); }
+.execution-log-settings p { line-height: 1.7; font-size: var(--text-control); }
+.execution-log-health { color: var(--ink-2); }
+.execution-log-health.failed, .execution-log-error { color: var(--danger, #ed6a6a); }
+.execution-log-path { display: grid; gap: 8px; margin: 14px 0; color: var(--ink); font-size: var(--text-control); }
+.execution-log-path input { box-sizing: border-box; min-width: 0; width: 100%; padding: 9px 10px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); background: var(--surface-1); color: var(--ink); font: var(--text-control)/1.6 var(--font-ui); }
+.support-pane .execution-log-path input { border: 0; background: var(--surface-2); }
+.execution-log-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.execution-log-actions .btn { min-height: 36px; padding: 7px 12px; }
+.execution-log-actions .btn.primary { color: var(--content-link); }
+.execution-log-help { color: var(--ink-2); overflow-wrap: anywhere; }
+.execution-log-message { color: var(--content-link); overflow-wrap: anywhere; }
+.execution-log-settings :focus-visible { outline: 2px solid var(--content-link); outline-offset: 3px; }
+.execution-log-backdrop { position: fixed; inset: 0; z-index: 180; display: grid; place-items: center; padding: 32px; background: rgb(0 0 0 / .58); }
+.modal.execution-log-dialog { width: 720px; max-width: calc(100vw - 64px); max-height: calc(100vh - 64px); overflow-y: auto; color: var(--ink); }
+.execution-log-dialog .modal-head h2 { font-size: 18px; margin: 0; }
+.execution-log-dialog .modal-body > p { font-size: var(--text-control); line-height: 1.8; }
+.execution-log-notice { position: fixed; right: 16px; top: 58px; max-width: calc(100vw - 32px); box-sizing: border-box; z-index: 170; display: flex; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--danger, #ed6a6a); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink); font-size: var(--text-control); box-shadow: var(--shadow-float); }
+.execution-log-notice .btn { flex-shrink: 0; min-height: 30px; }
+.execution-log-notice .btn:focus-visible { outline: 2px solid var(--content-link); outline-offset: 2px; }

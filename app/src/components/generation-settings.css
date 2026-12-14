@@ -1,0 +1,25 @@
+.generation-settings .set-row { gap: 12px; flex-wrap: wrap; }
+.generation-settings label { display: flex; flex-direction: column; flex: 1 1 150px; gap: 7px; min-width: 0; font-size: var(--text-control); color: var(--ink-2); line-height: 1.6; }
+.generation-settings label.grow { flex: 1 1 200px; }
+.generation-settings input:not([type="checkbox"]),
+.generation-settings select,
+.generation-settings textarea { width: 100%; box-sizing: border-box; }
+.generation-settings input:not([type="checkbox"]),
+.generation-settings select,
+.generation-settings textarea { min-height: 32px; padding: 6px 9px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); color: var(--ink); background: var(--surface-2); font: var(--text-control)/1.5 var(--font-ui); }
+.generation-settings :is(input, select, textarea):focus-visible { outline: 2px solid var(--content-link); outline-offset: 2px; }
+.generation-settings :is(input, textarea)::placeholder { color: var(--ink-3); }
+.generation-settings :is(input, select, textarea):disabled { opacity: .6; }
+.generation-settings input[type="checkbox"] { accent-color: var(--content-link); }
+.generation-settings textarea { resize: vertical; min-height: 120px; }
+.generation-settings .hint { overflow-wrap: anywhere; }
+.generation-protocol-preview { display: block; padding: 10px 12px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); overflow-wrap: anywhere; font: var(--text-control)/1.7 var(--font-ui); }
+.mm-image-protocol { margin-top: 12px; padding: 12px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); }
+.generation-settings label:has(> input[type="checkbox"]) { flex-direction: row; align-items: flex-start; }
+.generation-settings input[type="checkbox"] { flex: none; margin-top: 4px; }
+.generation-settings .generation-actions { gap: 8px; }
+.generation-settings .generation-actions .btn { border: 1px solid var(--hairline-2); background: var(--surface-2); padding: 7px 12px; }
+.generation-settings .generation-actions .btn:first-child { color: var(--accent); }
+.generation-credential-picker { border: 1px solid var(--hairline-2); border-radius: var(--r-sm); margin: 14px 0; padding: 12px; min-width: 0; }
+.generation-credential-picker legend { padding: 0 6px; font-size: var(--text-control); }
+.generation-settings[data-simplified="true"][data-advanced="false"] .generation-advanced { display: none; }

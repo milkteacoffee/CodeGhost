@@ -1,0 +1,122 @@
+/* 工作台信息层级独立于强调色；次要文字也保留足够对比度，不用透明度压暗。 */
+#app[data-theme] {
+  --workbench-title: #e4e4e7;
+  --workbench-label: #d4d4d8;
+  --workbench-selected: #ffffff;
+  --workbench-secondary: #a1a1aa;
+  --workbench-added: #34d399;
+  --workbench-deleted: #f87171;
+  --conversation-warning-text: #fde68a;
+}
+#app[data-theme="light"] {
+  --workbench-title: #27272a;
+  --workbench-label: #3f3f46;
+  --workbench-selected: #18181b;
+  --workbench-secondary: #62626d;
+  --workbench-added: #03694b;
+  --workbench-deleted: #b91c1c;
+  --conversation-warning-text: #854d0e;
+}
+
+/* 正文、操作标签与验证提醒分别建立层级；不改写模型正文或隐藏失败。 */
+/* 正文及行内代码统一由 response-markdown.css 管理，避免覆盖语义颜色。 */
+#app[data-theme] :is(.assistant-process-summary, .development-process-toggle, .task-result-details > summary, .verification-evidence summary) {
+  color: var(--workbench-secondary); font-weight: 500;
+}
+#app[data-theme] .task-result-warning:not(.task-result-error) {
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--conversation-warning-text); border-left: 2px solid color-mix(in srgb, var(--warning) 65%, transparent);
+  font-size: var(--text-body); font-weight: 500;
+}
+
+#app[data-theme] .cg-workspace-navigation button,
+#app[data-theme] .sidebar .cg-conversation-tabs button {
+  color: var(--workbench-label);
+  font-weight: 500;
+}
+#app[data-theme] .cg-workspace-navigation button > .ic { color: inherit; }
+#app[data-theme] .cg-workspace-navigation button[aria-pressed="true"],
+#app[data-theme] .sidebar .cg-conversation-tabs button[aria-pressed="true"] {
+  color: var(--workbench-selected);
+}
+#app[data-theme] .sidebar .session-item { padding-block: 10px; }
+#app[data-theme] .sidebar .session-managed-row > .cg-tooltip { flex: 1; min-width: 0; }
+#app[data-theme] .sidebar .session-row-actions { position: absolute; right: 6px; bottom: 4px; pointer-events: none; }
+#app[data-theme] .sidebar .session-managed-row:is(:hover, :focus-within) .session-row-actions { pointer-events: auto; }
+#app[data-theme] .sidebar .session-managed-row:has(.session-row-actions):is(:hover, :focus-within) .s-col { padding-right: 68px; }
+#app[data-theme] .sidebar .s-title {
+  color: var(--workbench-label);
+  font-weight: 500;
+  line-height: 1.65;
+  opacity: 1;
+}
+#app[data-theme] .sidebar .session-item.active .s-title { color: var(--workbench-selected); }
+#app[data-theme] .sidebar .s-meta {
+  display: block;
+  margin-top: 4px;
+  color: var(--workbench-secondary);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
+#app[data-theme] .sidebar :is(.conversation-group-header, .grp-label) { margin-block: 8px 4px; }
+#app[data-theme] .sidebar :is(.conversation-group-create, .grp-label) {
+  color: var(--workbench-secondary);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  letter-spacing: .025em;
+  text-transform: uppercase;
+}
+#app[data-theme] .sidebar :is(.conversation-group-create > .ic, .conversation-group-count) { color: var(--workbench-secondary); }
+#app[data-theme] .sidebar .project-session-group > summary { color: var(--workbench-label); }
+#app[data-theme] .sidebar .session-search { color: var(--workbench-secondary); }
+#app[data-theme] .sidebar .session-search input::placeholder { color: var(--workbench-secondary); opacity: 1; }
+
+#app[data-theme] :is(.review-title, .review-tab, .right-panel-tabs > button) { color: var(--workbench-label); }
+#app[data-theme] :is(.review-tab.active, .right-panel-tabs > button[aria-selected="true"]) { color: var(--workbench-selected); }
+#app[data-theme] .review-file-basename {
+  color: var(--workbench-title);
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 1.6;
+}
+#app[data-theme] .review-file-directory {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  color: var(--workbench-secondary);
+  font-size: var(--text-caption);
+}
+#app[data-theme] .review-file-state { color: var(--workbench-secondary); }
+#app[data-theme] .review-file-delta.added {
+  color: var(--workbench-added);
+  background: color-mix(in srgb, var(--workbench-added) 10%, transparent);
+}
+#app[data-theme] .review-file-delta.deleted {
+  color: var(--workbench-deleted);
+  background: color-mix(in srgb, var(--workbench-deleted) 10%, transparent);
+}
+#app[data-theme] :is(.review-file-row, .task-change-open) { padding-block: 10px; }
+#app[data-theme] #chatInput::placeholder { color: var(--workbench-secondary); opacity: 1; }
+#app[data-theme] .composer .ctrl-bar .ctrl-project :is(.workspace-session, .branch-trigger) {
+  color: var(--workbench-label);
+  font-weight: 500;
+}
+#app[data-theme] .composer .ctrl-bar .ctrl-project :is(.workspace-session, .branch-trigger):hover:not(:disabled) { color: var(--workbench-selected); }
+
+#app[data-theme] :is(button, summary, [role="menuitem"]) { font-weight: 500; }
+#app[data-theme] #chatInput, #app[data-theme] #chatInput::placeholder { font-weight: 500; }
+#app[data-theme] .composer .ctrl-bar .ctrl-grp :is(.sel-model, .agent-select, .composer-execution-badge) { color: var(--workbench-label); font-weight: 500; }
+#app[data-theme] .quick-start-suggestions button {
+  color: var(--workbench-title);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  font-weight: 500;
+}
+#app[data-theme] .quick-start-suggestions button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+
+@media (forced-colors: active) {
+  #app[data-theme] { --workbench-title: CanvasText; --workbench-label: CanvasText; --workbench-secondary: CanvasText; --workbench-selected: HighlightText; --workbench-added: CanvasText; --workbench-deleted: CanvasText; }
+}

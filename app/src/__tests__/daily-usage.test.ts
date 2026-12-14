@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { dailyUsagePresentation, summarizeDailyUsage } from '../api/dailyUsage';
+import { appendUsage, type UsageLedger, type UsageEntry } from '../api/usageLedger';
+import { endpointStatsDay } from '../api/providerStats';
+const now = new Date(2026, 9, 19, 12).getTime(), day = endpointStatsDay(now);
+const empty: UsageLedger = { entries: [], omittedRequests: 0, expiredRequests: 0 };
+const row = (patch: Partial<UsageEntry> = {}): UsageEntry => ({ day, purpose: 'development', providerId: 'fixture', model: 'model', requests: 1,
+  failures: 0, cancelledRequests: 0, cost: 0.12, inputTokens: 100, outputTokens: 20,
+  unpricedRequests: 0, estimatedRequests: 0, sessionIds: [], ...patch });
+const before = JSON.stringify(empty);
+assert.equal(dailyUsagePresentation(empty, now).label, '今日暂无记录');
+const data = { ...empty, entries: [row(), row({ purpose: 'probe', cost: 0.003 }), row({ day: endpointStatsDay(now - 86400000), cost: 99 }), row({ day: endpointStatsDay(now + 86400000), cost: 99 })] };
+assert.equal(summarizeDailyUsage(data, now).cost, 0.123);
+assert.equal(summarizeDailyUsage(data, now).requests, 2);
+assert.equal(dailyUsagePresentation(data, now).label, '今日约 ¥0.1230');
+assert.equal(JSON.stringify(empty), before);
+assert.equal(dailyUsagePresentation({ ...empty, entries: [row({ cost: 0, unpricedRequests: 1 })] }, now).label, '今日金额待补全');
+const uncertain = dailyUsagePresentation({ ...empty, entries: [row({ requests: 2, unpricedRequests: 1, estimatedRequests: 1 })], omittedRequests: 9 }, now);
+assert.match(uncertain.note, /1次未定价.*1次用量估算.*记录有缺失/);
+assert.match(uncertain.description, /非厂商账单/);
+assert.match(uncertain.description, /点击查看用量和花费上限/);
+assert.match(uncertain.description, /容量淘汰 9 次/);
+assert.equal(dailyUsagePresentation({ ...empty, entries: [row({ cost: 0.00000001 })] }, now).label, '今日约 < ¥0.0001');
+assert.equal(dailyUsagePresentation({ ...empty, entries: [row({ cost: 0 })] }, now).label, '今日约 ¥0.0000');
+assert.throws(() => summarizeDailyUsage({ ...empty, entries: [row({ cost: NaN })] }, now), /损坏/);
+assert.throws(() => summarizeDailyUsage(data, NaN), /日期/);
+assert.throws(() => summarizeDailyUsage({ ...empty, entries: [row({ requests: Number.MAX_SAFE_INTEGER }), row({ purpose: 'probe' })] }, now), /安全范围/);
+assert.equal(summarizeDailyUsage(data, new Date(2026, 9, 20, 0, 0, 1).getTime()).cost, 99);
+const snapshot = JSON.stringify(data); dailyUsagePresentation(data, now); assert.equal(JSON.stringify(data), snapshot);
+const observed = appendUsage(empty, { providerId: 'fixture', model: 'observed', outcome: 'success', durationMs: 1, probe: true, usage: { inputTokens: 1000, outputTokens: 0 } }, 'chat', undefined, { inputPerMillion: 2, outputPerMillion: 4 }, now);
+assert.equal(summarizeDailyUsage(observed, now).cost, 0.002);
+console.log('daily-usage: 17 display summary checks passed');

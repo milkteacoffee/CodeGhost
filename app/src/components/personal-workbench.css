@@ -1,0 +1,43 @@
+.personal-workbench-mask { z-index: 160; padding: 28px; }
+.personal-workbench { width: min(900px, calc(100vw - 56px)); max-height: calc(100vh - 56px); overflow: auto;
+  background: var(--surface-1); color: var(--ink); border: 1px solid var(--hairline);
+  border-radius: 20px; padding: 28px; box-shadow: 0 24px 80px #0006; }
+.personal-workbench > header { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.personal-workbench h1 { font-size: 26px; margin: 4px 0 10px; }
+.personal-workbench h2 { font-size: 16px; margin: 0; }
+.personal-workbench p { line-height: 1.7; }
+.workbench-eyebrow, .personal-workbench footer, .personal-workbench .sub { color: var(--ink-3); font-size: 12px; }
+.personal-workbench-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr); gap: 18px; margin-top: 22px; }
+.workbench-card { min-width: 0; padding: 22px; border: 1px solid var(--hairline); border-radius: 14px; }
+.workbench-section-title { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.workbench-section-title > span { font-size: 12px; color: var(--ink-3); }
+.personal-workbench select { color: inherit; background: var(--canvas);
+  border: 1px solid var(--hairline); border-radius: 8px; padding: 9px 10px; }
+.workbench-todos { list-style: none; margin: 16px 0; padding: 0; }
+.workbench-todos li { margin: 12px 0; display: flex; gap: 8px; justify-content: space-between; align-items: flex-start; }
+.workbench-todos label { display: flex; gap: 10px; overflow-wrap: anywhere; min-width: 0; }
+.workbench-todos small { white-space: nowrap; font-size: 10px; color: var(--ink-3); }
+.workbench-todos .is-complete { text-decoration: line-through; opacity: .6; }
+.workbench-metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; margin: 26px 0 18px; }
+.workbench-metrics > div { display: grid; gap: 6px; }
+.workbench-metrics strong { font-size: 27px; overflow-wrap: anywhere; color: var(--accent); }
+.workbench-metrics span { font-size: 12px; color: var(--ink-3); }
+.workbench-months { display: grid; grid-template-columns: repeat(12,minmax(0,1fr)); gap: 7px; height: 100px; align-items: end; }
+.workbench-months > div { display: grid; gap: 6px; align-items: end; text-align: center; font-size: 10px; }
+.workbench-months span { display: block; background: var(--accent); border-radius: 4px 4px 1px 1px; min-width: 2px; }
+.workbench-empty { color: var(--ink-3); padding: 16px 0; }
+.workbench-holiday { margin: 16px 0; padding: 14px; border-left: 2px solid var(--accent); background: #8881; }
+.workbench-pet { float: right; width: 90px; height: 90px; margin: -8px -6px 8px 10px; }
+.workbench-pet svg { width: 100%; height: 100%; }
+.workbench-notification-toggle { display: flex; gap: 10px; align-items: center; margin-top: 18px; font-size: 13px; }
+.workbench-legacy { margin-top: 22px; border-top: 1px solid var(--hairline); padding-top: 16px; }
+.workbench-legacy summary { cursor: pointer; color: var(--ink-3); font-size: 13px; }
+.workbench-legacy .btn + .btn { margin-left: 10px; }
+.personal-workbench footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--hairline); line-height: 1.7; }
+.workbench-notice { position: fixed; z-index: 140; right: 26px; top: 66px; width: min(370px, calc(100vw - 52px));
+  padding: 18px; border: 1px solid var(--accent); border-radius: 14px;
+  color: var(--ink); background: var(--surface-1); box-shadow: 0 12px 40px #0004; }
+.workbench-notice p { font-size: 13px; line-height: 1.6; }
+.workbench-notice button { margin-right: 12px; padding: 5px 0; border: 0; background: none;
+  color: var(--accent); cursor: pointer; }
+@media (max-width: 1050px) { .personal-workbench-grid { grid-template-columns: minmax(0,1fr); } }

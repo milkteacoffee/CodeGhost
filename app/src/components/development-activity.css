@@ -1,0 +1,119 @@
+/* 双端共享纯文本轨迹：只留低对比导轨、紧凑行与按需详情，不给每次工具调用套卡片。 */
+.development-activity { min-width: 0; margin: 4px 0 8px; padding: 0; border: 0; background: transparent; color: var(--ink); contain: inline-size; --trajectory-rail: color-mix(in srgb, var(--ink) 12%, transparent); }
+.chat-message-list > .card { width: 100%; }
+.assistant-turn[data-live="true"] { content-visibility: visible; contain-intrinsic-size: none; }
+.assistant-turn .card { padding: 10px 0; background: transparent; border-radius: 0; }
+.assistant-turn .development-activity.embedded { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.development-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.development-title { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.development-title strong { color: var(--ink-2); font-weight: 500; }
+.development-status-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.development-status-badges:empty { display: none; }
+.development-status-badges > span { font-variant-numeric: tabular-nums; }
+.development-failure { color: color-mix(in srgb, var(--danger, var(--ink)) 65%, var(--ink)); }
+.development-warning { color: var(--conversation-warning-text, var(--ink-2)); }
+.development-heading button, .development-more { color: var(--ink-3); background: transparent; border: 0; border-radius: 0; padding: 3px 4px; font-size: var(--text-caption); }
+.development-heading button:hover, .development-more:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.development-heading .development-process-toggle { display: flex; flex-wrap: wrap; align-items: center; width: 100%; min-width: 0; min-height: 28px; gap: 4px 8px; border-radius: 0; padding: 3px 4px; text-align: left; cursor: pointer; font-size: var(--text-caption); }
+.development-toggle-chevron { flex: none; margin-left: auto; color: var(--ink-3); transition: transform .15s; }
+.development-activity[data-open="true"] .development-toggle-chevron { transform: rotate(180deg); }
+.development-elapsed, .development-entry-time { color: var(--ink-3); font-size: var(--text-caption); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.development-process-body { min-width: 0; margin: 2px 0 0; padding: 0; }
+.development-current { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; font-size: var(--text-caption); line-height: 1.65; color: var(--ink-2); overflow-wrap: anywhere; }
+.development-current i { flex: none; width: 4px; height: 4px; background: var(--ink-3); border-radius: 50%; }
+.development-current-file { padding-left: 12px; overflow-wrap: anywhere; color: var(--ink-3); font: var(--text-caption)/1.65 var(--font-mono); }
+.development-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.7; margin: 4px 0 0 12px; }
+.development-more { margin-top: 6px; }
+.development-note { font-size: var(--text-caption); color: var(--ink-2); margin: 6px 0; }
+.development-timeline { position: relative; list-style: none; padding: 0 0 0 12px; margin: 4px 0 0; display: flex; flex-direction: column; gap: 2px; }
+.development-timeline::before { content: ''; position: absolute; inset: 4px auto 4px 3px; width: 1px; background: var(--trajectory-rail); pointer-events: none; }
+.development-timeline > li { position: relative; min-width: 0; }
+
+.development-strip { min-width: 0; border: 0; border-radius: 0; background: transparent; }
+.development-strip-main { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; min-height: 28px; padding: 3px 4px; border-radius: 0; cursor: pointer; list-style: none; }
+.development-strip-main:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.development-strip-main::-webkit-details-marker { display: none; }
+.activity-entry-chevron { flex: none; color: var(--ink-3); transition: transform .15s; }
+.activity-entry[open] > summary .activity-entry-chevron { transform: rotate(90deg); }
+.activity-entry > summary { list-style: none; cursor: pointer; }
+.activity-entry > summary::-webkit-details-marker { display: none; }
+.development-strip-label { flex: 0 1 auto; min-width: 0; max-width: 40%; overflow-wrap: anywhere; font-size: var(--text-caption); font-weight: 500; color: var(--ink-2); }
+.development-strip-file { flex: 1 1 30px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: var(--text-caption)/1.6 var(--font-mono); color: var(--ink-3); }
+.development-strip-tail { flex: 0 1 auto; max-width: 100%; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.development-strip-detail { margin: 2px 0 0; padding: 0; font-size: var(--text-caption); line-height: 1.65; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* 文字状态在窄 IDE 面板也不隐藏；颜色与小图标只作辅助。 */
+.development-entry-status { min-width: 0; font-size: var(--text-caption); line-height: 1.6; overflow-wrap: anywhere; color: var(--ink-3); }
+.development-status-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
+.development-strip[data-status="pending"] .development-status-dot { background: transparent; border: 1px solid var(--ink-3); }
+.development-strip[data-status="running"] .development-status-dot { background: transparent; border: 1px solid color-mix(in srgb, var(--ink-3) 30%, transparent); border-top-color: var(--ink-2); width: 10px; height: 10px; }
+.development-strip[data-status="failed"] .development-entry-status,
+.development-strip[data-status="failed"] .development-status-dot { color: color-mix(in srgb, var(--danger, var(--ink)) 65%, var(--ink)); }
+.development-strip[data-status="failed"] .development-status-dot { background: currentColor; }
+.development-strip:is([data-status="blocked"], [data-status="interrupted"]) .development-entry-status { color: var(--conversation-warning-text, var(--ink-2)); }
+.development-strip:is([data-status="blocked"], [data-status="interrupted"]) .development-status-dot { background: var(--conversation-warning-text, var(--ink-2)); }
+.activity-entry-detail { min-width: 0; margin: 2px 4px 6px 9px; border: 0; border-inline-start: 1px solid var(--trajectory-rail); padding: 2px 0 2px 12px; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.65; overflow-wrap: anywhere; }
+.activity-file-path { font: var(--text-caption)/1.65 var(--font-mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.activity-tool-id { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: var(--text-caption); color: var(--ink-3); overflow-wrap: anywhere; }
+.activity-tool-id > code { min-width: 0; font: inherit; font-family: var(--font-mono); }
+.command-evidence { font-size: var(--text-caption); }
+.command-evidence summary { cursor: pointer; color: var(--ink-2); }
+.command-evidence pre { min-width: 0; max-width: 100%; margin: 4px 0 8px; padding: 8px 10px; border: 0; border-radius: var(--r-xs); max-height: 220px; overflow: auto; background: color-mix(in srgb, var(--ink) 3%, transparent); color: var(--ink-2); font: var(--text-caption)/1.65 var(--font-mono); white-space: pre; overflow-wrap: normal; word-break: normal; tab-size: 2; }
+.command-evidence pre code { padding: 0; border: 0; background: transparent; font: inherit; color: inherit; white-space: inherit; }
+.command-cwd { margin-top: 6px; overflow-wrap: anywhere; color: var(--ink-3); }
+.command-output-label { color: var(--ink-3); font-size: var(--text-caption); }
+
+/* 连续操作仍可批量折叠，但组头不再成为彩色卡片。 */
+.development-batch { min-width: 0; }
+.activity-category-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 14px; height: 16px; border-radius: 0; color: var(--ink-3); background: transparent; }
+.development-batch-head { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; width: 100%; min-width: 0; min-height: 28px; padding: 3px 4px; border: 0; border-radius: 0; background: transparent; color: var(--ink-2); font-size: var(--text-caption); font-weight: 500; text-align: left; cursor: pointer; }
+.development-batch-head:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.development-batch-head::after { content: '›'; margin-left: 2px; color: var(--ink-3); transform: rotate(90deg); transition: transform .15s; }
+.development-batch[data-open="false"] .development-batch-head::after { transform: rotate(0deg); }
+.development-batch-title { min-width: 0; overflow-wrap: anywhere; }
+.development-batch-summary { flex: 0 1 auto; min-width: 0; margin-left: auto; font-size: var(--text-caption); font-weight: 400; color: var(--ink-3); overflow-wrap: anywhere; }
+.development-batch-summary.is-failure { color: color-mix(in srgb, var(--danger, var(--ink)) 65%, var(--ink)); }
+.development-batch-list { list-style: none; min-width: 0; margin: 2px 0 2px 6px; padding: 0 0 0 8px; display: flex; flex-direction: column; gap: 2px; border: 0; border-inline-start: 1px solid var(--trajectory-rail); }
+.development-live-mark { display: inline-flex; flex: none; align-items: center; color: var(--ink-3); }
+.development-commentary { display: flex; align-items: flex-start; gap: 8px; padding: 5px 4px; color: var(--ink-2); }
+.development-commentary > .ic { flex: none; margin-top: 4px; color: var(--ink-3); }
+.development-commentary-content { flex: 1; min-width: 0; font-size: var(--text-control); line-height: 1.75; overflow-wrap: anywhere; }
+.development-commentary-content > .response-markdown > :first-child { margin-top: 0; }
+.development-commentary-content > .response-markdown > :last-child { margin-bottom: 0; }
+.development-commentary-content > .reasoning-panel { margin: 0; }
+.development-activity .reasoning-content { overscroll-behavior: contain; }
+
+/* 真正的本轮状态只出现在回复尾部；伪元素仅作静态导轨，Loader 等图标负责活动提示。 */
+:is(.assistant-turn-tail, .development-active-node) { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; margin: 4px 0 0; padding: 4px 0 4px 12px; border: 0; border-inline-start: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: 0; background: transparent; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.65; overflow-wrap: anywhere; }
+.development-activity[hidden], .assistant-turn-tail[hidden], .development-active-node[hidden] { display: none; }
+.turn-status-state { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; max-width: 100%; }
+.turn-status-state > .icon { display: inline-flex; flex: none; width: 13px; height: 13px; color: var(--ink-3); transform-origin: center; }
+.turn-status-label { min-width: 0; font-weight: 400; overflow-wrap: anywhere; }
+.turn-status-count { color: var(--ink-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.assistant-turn-tail[data-phase="error"] .turn-status-label,
+.assistant-turn-tail[data-phase="error"] .icon { color: color-mix(in srgb, var(--danger, var(--ink)) 65%, var(--ink)); }
+.assistant-turn-tail:is([data-phase="waiting"], [data-phase="attention"]) .turn-status-label,
+.assistant-turn-tail:is([data-phase="waiting"], [data-phase="attention"]) .icon { color: var(--conversation-warning-text, var(--ink-2)); }
+
+:is(.development-process-toggle, .development-batch-head, .development-strip-main, .development-strip-file, .development-more, .command-evidence summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chat-latest { position: relative; z-index: 12; display: flex; justify-content: center; height: 0; flex: none; pointer-events: none; }
+#app .chat-latest .icon-btn { position: absolute; bottom: 8px; width: 36px; height: 36px; border-radius: var(--r-full); background: var(--surface-raise); color: var(--ink); box-shadow: var(--shadow-card); pointer-events: auto; }
+#app .chat-latest .icon-btn:hover { background: var(--surface-3); color: var(--accent); }
+.chat-latest-pending { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--warning); }
+
+@keyframes development-spin { to { transform: rotate(360deg); } }
+@keyframes development-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: no-preference) {
+  .development-activity[data-live="true"] .development-strip[data-status="running"] .development-status-dot,
+  .assistant-turn-tail[data-live="true"]:not([data-phase="waiting"]):not([data-phase="stopping"]) .icon.is-spinning { animation: development-spin 1.1s linear infinite; }
+  .assistant-turn-tail[data-live="true"] .icon.is-pulsing { animation: development-pulse 1.8s ease-in-out infinite; }
+}
+/* 后台/隐藏祖先与用户减弱动态均覆盖子节点和伪元素；aria-hidden 图标仍可作视觉提示。 */
+:is(.development-activity, .development-activity *, .assistant-turn-tail, .assistant-turn-tail *, .development-active-node, .development-active-node *):is([data-visible="false"], [data-visible="false"] *, [hidden], [hidden] *, [data-reduced-motion="true"], [data-reduced-motion="true"] *),
+:is(.development-activity, .development-activity *, .assistant-turn-tail, .assistant-turn-tail *, .development-active-node, .development-active-node *):is([data-visible="false"], [data-visible="false"] *, [hidden], [hidden] *, [data-reduced-motion="true"], [data-reduced-motion="true"] *)::before,
+:is(.development-activity, .development-activity *, .assistant-turn-tail, .assistant-turn-tail *, .development-active-node, .development-active-node *):is([data-visible="false"], [data-visible="false"] *, [hidden], [hidden] *, [data-reduced-motion="true"], [data-reduced-motion="true"] *)::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.development-activity, .development-activity *, .assistant-turn-tail, .assistant-turn-tail *, .development-active-node, .development-active-node *),
+  :is(.development-activity, .development-activity *, .assistant-turn-tail, .assistant-turn-tail *, .development-active-node, .development-active-node *)::before,
+  :is(.development-activity, .development-activity *, .assistant-turn-tail, .assistant-turn-tail *, .development-active-node, .development-active-node *)::after { animation: none !important; transition: none !important; }
+}

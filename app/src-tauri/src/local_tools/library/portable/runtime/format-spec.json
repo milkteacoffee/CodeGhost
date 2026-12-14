@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "format": "codeghost-open-tool-v1",
+  "engine": "csv-rules-v1",
+  "runtime": "node-22-or-24-builtins-v1",
+  "nodeMajors": [
+    22,
+    24
+  ],
+  "packageBytes": 33554432,
+  "manifestBytes": 1048576,
+  "blobs": 224,
+  "cases": 16,
+  "revisions": 5,
+  "lineage": 200,
+  "versions": 99,
+  "inputFiles": 8,
+  "fileBytes": 2097152,
+  "sourceBytes": 12582912,
+  "rows": 20000,
+  "columns": 64,
+  "fieldBytes": 8192,
+  "outputBytes": 4194304,
+  "executionMs": 10000,
+  "licenses": [
+    "UNLICENSED",
+    "CC0-1.0",
+    "MIT"
+  ]
+}

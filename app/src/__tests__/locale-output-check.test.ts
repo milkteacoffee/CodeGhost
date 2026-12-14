@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { inspectCodeFences } from '../../scripts/locale-output-check';
+assert.equal(inspectCodeFences('正文“中文”，\n```js\nconst x = "测试";\n```').passed, true);
+const bad = inspectCodeFences('~~~python\nprint（“测试”），\n~~~');
+assert.equal(bad.passed, false);
+assert.deepEqual(bad.violations.map(item => item.character), ['（', '“', '”', '）', '，']);
+assert.equal(bad.violations[0].line, 2);
+assert.equal(bad.violations[0].column, 6);
+assert.equal(inspectCodeFences('```js\nx()').unclosedLine, 1);
+assert.equal(inspectCodeFences('没有代码块').passed, false, '无代码不能空通过');
+assert.equal(inspectCodeFences('````js\n```\nx()\n````').blocks[0].code, '```\nx()');
+assert.equal(inspectCodeFences('```js\nx()\n~~~').passed, false, '不同围栏不能关闭');
+assert.equal(inspectCodeFences('```js\n// 中文，注释\n```').violations.length, 1, '严格标点检查报告注释位置，不冒称语法错误');
+assert.equal(inspectCodeFences('```json\n{"a":1}\n```\n~~~python\nx = 1\n~~~').blocks.length, 2);
+console.log('PASS 中文增强输出验收：ASCII引号、全角定位、多块、围栏长度、未闭合及无代码拒绝');

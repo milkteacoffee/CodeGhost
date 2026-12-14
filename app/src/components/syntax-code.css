@@ -1,0 +1,39 @@
+.review-file-content.cg-code-view{display:grid;grid-template-columns:max-content minmax(max-content,1fr);align-content:start;gap:0;background:var(--code-background,#0d1117);color:var(--code-foreground,#e6edf3);padding:12px 0;overflow:auto;font-family:var(--font-code,ui-monospace,Consolas,monospace);font-size:var(--text-code,13px);line-height:1.7;font-weight:400;tab-size:4;min-height:0}
+.cg-code-view pre,.cg-code-view pre code{margin:0;border:0;background:none;color:inherit;font:inherit;line-height:inherit;white-space:pre;overflow:visible;text-shadow:none;font-variant-ligatures:none}
+.cg-code-view .cg-code-gutter{position:sticky;left:0;z-index:1;padding:0 14px 0 16px;text-align:right;user-select:none;background:var(--code-background,#0d1117);color:var(--code-comment,#8b949e);border-right:1px solid color-mix(in srgb,var(--code-foreground,#e6edf3) 12%,transparent)}
+.cg-code-view .cg-code-source{padding:0 16px;min-width:0}
+:is(.cg-code-view,.response-code-block) :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-name){color:var(--code-keyword,#ff7b72)}
+:is(.cg-code-view,.response-code-block) :is(.hljs-string,.hljs-regexp,.hljs-template-string){color:var(--code-string,#a5e6ad)}
+:is(.cg-code-view,.response-code-block) :is(.hljs-attr,.hljs-attribute,.hljs-property,.hljs-selector-attr){color:var(--code-key,#79c0ff)}
+:is(.cg-code-view,.response-code-block) :is(.hljs-number,.hljs-built_in,.hljs-title,.hljs-type,.hljs-variable){color:var(--code-number,#79c0ff)}
+:is(.cg-code-view,.response-code-block) :is(.hljs-meta,.hljs-meta .hljs-keyword,.hljs-symbol,.cg-mybatis-placeholder){color:var(--code-meta,#d2a8ff)}
+:is(.cg-code-view,.response-code-block) .hljs-tag{color:var(--code-punctuation,#b1bac4)}
+:is(.cg-code-view,.response-code-block) :is(.hljs-comment,.hljs-quote){color:var(--code-comment,#8b949e);font-style:italic}
+:is(.cg-code-view,.response-code-block) :is(.cg-syntax-operator,.hljs-operator){color:var(--code-keyword,#ff7b72)}
+:is(.cg-code-view,.response-code-block) :is(.cg-syntax-punctuation,.hljs-punctuation){color:var(--code-punctuation,#b1bac4)}
+:is(.cg-code-view,.response-code-block) .hljs-addition{color:var(--success,#7ee787)}
+:is(.cg-code-view,.response-code-block) .hljs-deletion{color:var(--danger,#ff7b72)}
+.cg-file-language-host{display:contents}
+.cg-file-language-select{max-width:150px;min-width:68px;height:26px;flex:0 1 auto;text-overflow:ellipsis;color:var(--ink-2);background:var(--surface-1);border:1px solid var(--hairline);border-radius:4px;font:var(--text-xs,12px) var(--font-ui,system-ui,sans-serif)}
+.cg-file-language-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cg-code-view .cg-syntax-notice{grid-column:1 / -1;margin:8px 16px 0;color:var(--code-comment,#8b949e);font:12px/1.6 var(--font-ui,system-ui,sans-serif)}
+.cg-file-pager{display:flex;flex-direction:column;min-height:0}
+.cg-file-page-tools>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+
+:is(.cg-code-view,.response-code-block) .cg-config-equals{color:var(--code-punctuation,#b1bac4)}
+:is(.cg-code-view,.response-code-block) .cg-config-value{color:var(--code-string,#a5e6ad)}
+:is(.cg-code-view,.response-code-block) .cg-bracket-0{color:#79c0ff}
+:is(.cg-code-view,.response-code-block) .cg-bracket-1{color:#d2a8ff}
+:is(.cg-code-view,.response-code-block) .cg-bracket-2{color:#e3b341}
+:is(.cg-code-view,.response-code-block) .cg-bracket-3{color:#7ee787}
+:is(.cg-code-view,.response-code-block) .cg-bracket-4{color:#ffa657}
+:is(.cg-code-view,.response-code-block) .cg-bracket-5{color:#f778ba}
+:is(.cg-code-view,.response-code-block) .cg-bracket-unmatched{color:var(--danger,#ff7b72);text-decoration:underline wavy}
+.cg-file-page-tools>select{max-width:160px;min-width:60px;color:var(--ink-2);background:var(--surface-1);border:1px solid var(--hairline);border-radius:4px;font:inherit}
+
+/* Git 模式使用独立颜色，不把路径当 Shell 命令或彩虹括号。 */
+:is(.cg-code-view,.response-code-block) :is(.cg-ignore-negation){color:var(--code-keyword,#ff7b72);font-weight:600}
+:is(.cg-code-view,.response-code-block) :is(.cg-ignore-glob){color:var(--code-number,#79c0ff)}
+:is(.cg-code-view,.response-code-block) :is(.cg-ignore-separator){color:var(--code-meta,#82aaff)}
+:is(.cg-code-view,.response-code-block) :is(.cg-ignore-escape){color:var(--code-string,#a5d6ff)}
+:is(.cg-code-view,.response-code-block) :is(.cg-git-equals){color:var(--code-comment,#8b949e)}

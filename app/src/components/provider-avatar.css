@@ -1,0 +1,20 @@
+/* 头像继承桌面和IDE的文字色阶；固定色系同时适配深浅主题，不生成动态Tailwind类名。 */
+.provider-brand-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; color: var(--ink-2); vertical-align: middle; }
+.provider-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; line-height: 1; font-family: var(--font-ui, ui-sans-serif, system-ui, sans-serif); font-weight: 600; vertical-align: middle; user-select: none; color: color-mix(in srgb, var(--provider-avatar-hue, #71717a) 46%, var(--ink, #e4e4e7)); background: color-mix(in srgb, var(--provider-avatar-hue, #71717a) 15%, transparent); }
+.provider-avatar[data-avatar-tone="blue"] { --provider-avatar-hue: #3b82f6; }
+.provider-avatar[data-avatar-tone="violet"] { --provider-avatar-hue: #8b5cf6; }
+.provider-avatar[data-avatar-tone="emerald"] { --provider-avatar-hue: #10b981; }
+.provider-avatar[data-avatar-tone="amber"] { --provider-avatar-hue: #f59e0b; }
+.provider-avatar[data-avatar-tone="rose"] { --provider-avatar-hue: #f43f5e; }
+.provider-avatar[data-avatar-tone="cyan"] { --provider-avatar-hue: #06b6d4; }
+.provider-avatar > img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.provider-avatar > svg, .provider-brand-icon > svg { display: block; flex: none; max-width: 100%; max-height: 100%; }
+.provider-option { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.provider-option-label { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.provider-option-check { display: none; flex: none; color: var(--success, #34d399); }
+.bounded-select-option[aria-selected="true"] .provider-option-check { display: block; }
+.bounded-select-option:has(.provider-option):hover { background: var(--surface-3); }
+@media (forced-colors: active) {
+  .provider-avatar { color: CanvasText; background: Canvas; outline: 1px solid CanvasText; }
+  .provider-option-check { color: Highlight; }
+}

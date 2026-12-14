@@ -1,0 +1,23 @@
+.language-support-scroll { overflow-x: auto; }
+.language-support-report table { border-collapse: collapse; width: 100%; text-align: left; font-size: var(--text-caption); }
+.language-support-report caption { text-align: left; margin: 10px 0; }
+.language-support-report th, .language-support-report td { padding: 8px; border-bottom: 1px solid var(--hairline-2); vertical-align: top; }
+.language-support-warning, .language-support-report tr[data-support="heuristic"] td:nth-child(2) { color: var(--warning); }
+.development-strip-detail[data-code-heuristic="true"] { color: var(--warning); }
+.language-project-checks code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.language-project-checks small { display: block; opacity: .7; }
+.local-component-report code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-caption); opacity: .8; }
+.local-component-report ul { padding-left: 18px; }
+.local-component-report li { margin: 8px 0; }
+.local-component-report p { overflow-wrap: anywhere; }
+.project-language-status { position: relative; font-size: var(--text-caption); max-width: 220px; }
+.project-language-status > summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-language-status-panel { position: absolute; z-index: 20; bottom: 24px; right: 0; width: min(420px, 80vw); max-height: 300px; overflow: auto; padding: 12px; background: var(--surface-1); border: 1px solid var(--hairline-2); border-radius: var(--r-sm); box-shadow: 0 8px 24px #0005; }
+.local-component-report .local-component-list { list-style: none; padding: 0; }
+.local-component-list summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; background: var(--surface-2); border-radius: var(--r-sm); list-style: none; cursor: pointer; }
+.local-component-list summary::-webkit-details-marker { display: none; }
+.local-component-list summary > svg { flex: none; color: var(--ink-3); }
+.local-component-list summary > span { margin-left: auto; color: var(--ink-2); font-size: var(--text-caption); }
+.local-component-list summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.local-component-list details[open] > summary > svg:last-child { transform: rotate(180deg); }
+.local-component-list details > :is(code, small) { margin: 8px 10px; }

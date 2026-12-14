@@ -1,0 +1,9 @@
+.local-tool-transfer { max-width: 1040px; }
+.local-tool-transfer pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; font-size: var(--text-caption); line-height: 1.7; }
+.local-tool-transfer code, .local-tool-transfer li { overflow-wrap: anywhere; word-break: break-word; }
+.local-tool-transfer .local-tool-section > label:not(.local-tool-check) { display: grid; gap: 8px; margin: 12px 0; }
+.local-tool-transfer .local-tool-section > button { margin: 6px 10px 6px 0; }
+.local-tool-transfer .local-tool-success { color: var(--success, #25c779); border: 1px solid currentColor; padding: 10px; border-radius: 8px; }
+.local-tool-transfer-binding { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
+.local-tool-transfer-binding .local-tool-check { grid-column: 1 / -1; }
+@media (max-width: 640px) { .local-tool-transfer-binding { grid-template-columns: minmax(0,1fr); } .local-tool-transfer button { white-space: normal; } }

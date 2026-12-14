@@ -1,0 +1,24 @@
+.process-terminal { min-width: 0; margin-top: 10px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--surface-1); color: var(--ink); }
+.process-terminal header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--text-caption); }
+.process-terminal header strong { color: var(--accent); }
+.process-terminal header [role="status"] { margin-right: auto; color: var(--ink-2); }
+.process-terminal button, .process-terminal-toggle { border: 1px solid var(--hairline); border-radius: var(--r-xs); background: var(--surface-2); color: var(--ink); padding: 5px 9px; font-size: var(--text-caption); cursor: pointer; }
+.process-terminal button:hover:not(:disabled), .process-terminal-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.process-terminal button:disabled { opacity: .45; cursor: not-allowed; }
+.process-terminal :focus-visible, .process-terminal-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.process-terminal-meta, .process-terminal .process-terminal-note { font-size: var(--text-caption); line-height: 1.6; color: var(--ink-2); margin: 8px 0; overflow-wrap: anywhere; }
+.process-terminal-output { margin: 10px 0; max-height: 280px; min-height: 100px; overflow: auto; padding: 10px; border: 1px solid var(--hairline); border-radius: var(--r-xs); background: var(--surface-2); }
+.process-terminal-output pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--text-caption)/1.65 var(--font-mono, monospace); color: var(--ink); }
+.process-terminal-error-label { display: block; margin-top: 8px; color: var(--warning); font-size: var(--text-caption); }
+.process-terminal form { display: flex; gap: 6px; flex-wrap: wrap; }
+.process-terminal input { flex: 1 1 150px; min-width: 0; border: 1px solid var(--hairline); background: var(--surface-2); color: var(--ink); border-radius: var(--r-xs); padding: 7px; font: var(--text-caption) var(--font-mono, monospace); }
+.process-terminal [role="alert"] { color: var(--danger); overflow-wrap: anywhere; font-size: var(--text-caption); }
+.process-terminal-confirm { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: var(--text-caption); margin-top: 10px; color: var(--warning); }
+.process-terminal-toggle { margin-top: 8px; }
+
+/* 本机预览入口：地址 + 打开 + 复制。地址用等宽字体，方便逐字符核对端口。 */
+.activity-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.activity-preview-url { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 4px 8px; border: 1px solid var(--hairline); border-radius: var(--r-xs); background: var(--surface-2); color: var(--accent); font: var(--text-caption) var(--font-mono); }
+.activity-preview .process-terminal-toggle { margin-top: 0; }
+.activity-preview .process-terminal-toggle:disabled { opacity: .55; cursor: default; }
+.activity-preview > [role="status"] { flex-basis: 100%; margin: 0; font-size: var(--text-caption); line-height: 1.7; color: var(--ink-2); overflow-wrap: anywhere; }

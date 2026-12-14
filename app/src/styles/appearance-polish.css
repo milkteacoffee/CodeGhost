@@ -1,0 +1,46 @@
+#app { font-size: var(--text-control); }
+#app small { font-size: var(--text-caption); }
+#app :is(.icon-btn, .background-icon-btn, .companion-small-button, .win-btn) { border: 0; box-shadow: none; background: transparent; }
+#app :is(.icon-btn, .background-icon-btn):hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+#app .win-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
+#app .win-btn--close:hover:not(:disabled) { background: #c92b35; color: #fff; }
+#app :is(.icon-btn, .background-icon-btn, .companion-small-button, .win-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#app :is(.icon-btn, .background-icon-btn).danger:hover:not(:disabled) { background: var(--surface-2); color: var(--danger); }
+#app :is(.icon-btn, .background-icon-btn)[aria-expanded="true"], #app .icon-btn[aria-pressed="true"] { background: var(--selection-bg); color: var(--accent); }
+#app .composer .stop-task-btn { border: 0; }
+#app .icon-btn:disabled { opacity: .5; cursor: not-allowed; }
+#app .background-trigger { width: auto; min-width: 32px; gap: 4px; padding: 5px 6px; }
+#app .background-trigger > span { display: none; }
+#app .background-trigger b { min-width: 12px; font-size: var(--text-caption); }
+#app .switch.on { background: var(--accent-solid); }
+#app .switch.on::after { background: var(--accent-on); }
+#app .switch:not(.on) { background: var(--hairline-2); }
+#app .switch:not(.on)::after { background: var(--ink-2); }
+#app :is(.s-title, .chat-title, .settings-tabs button, .mm-model-choice, .set-row .lbl, .btn) { font-size: var(--text-control); }
+#app :is(.s-meta, .grp-label, .resource-stat b, .resource-stat strong, .resource-memory small, .settings-nav-label, .settings-inline-status, .browser-state, .browser-page-title, .settings-disclosure > summary > small) { font-size: var(--text-caption); }
+#app :is(.new-task, .chat-title, .settings-page-heading h2, .response-markdown strong) { font-weight: 600; }
+#app :is(.response-markdown, .composer-textarea) { font-size: var(--text-body); }
+#app .response-markdown strong { color: var(--content-strong); }
+#app .settings-disclosure > summary { font-size: var(--text-control); }
+#app :is(.field > label, .set-row .lbl, .settings-section-head strong, .settings-disclosure > summary > span) { color: var(--ink); font-weight: 600; }
+#app :is(.hint, .desc, .sub, .s-meta, .grp-label) { font-size: var(--text-caption); line-height: 1.6; }
+#app :is(input, textarea, select) { font-family: var(--font-ui); }
+#app :is(#model-api-key, #model-base-url, .mm-endpoint, .response-code-block, .terminal-output) { font-family: var(--font-mono); }
+#app :is(.set-sec-title, .settings-section-head h3, .support-head-title) { color: var(--ink); font-size: var(--text-section); font-weight: 600; }
+#app :is(.settings-page-heading h2, .modal-title) { color: var(--ink); font-size: var(--text-heading); font-weight: 600; }
+#app :is(input, textarea)::placeholder { color: var(--ink-3); opacity: 1; }
+#app .set-row select, #app .bounded-select-trigger { font-size: var(--text-control); }
+#app .modal-settings .settings-content { scrollbar-gutter: stable; }
+#app .settings-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#app .settings-actions .btn { flex: none; white-space: nowrap; }
+#app .settings-field-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; }
+#app .settings-field-inline > .bounded-select { flex: 0 1 190px; min-width: 140px; }
+#app .settings-connector-toolbar { gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--hairline); margin-bottom: 16px; }
+#app .settings-connector-toolbar .settings-actions { margin-top: 0; }
+#app .usage-cost-empty { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 100px; padding: 16px; margin: 12px 0; border-radius: var(--r-lg); background: var(--surface-2); color: var(--ink-2); }
+#app .usage-cost-empty > .ic { flex: none; color: var(--ink-3); }
+#app .usage-cost-empty strong { display: block; color: var(--ink); font-weight: 600; }
+#app .usage-cost-empty p { margin: 4px 0 0; font-size: var(--text-caption); }
+@media (forced-colors: active) {
+  #app :is(.icon-btn, .background-icon-btn):focus-visible { outline: 2px solid Highlight; }
+}

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+const browser = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+assert.ok(browser, '未安装浏览器');
+const output = resolve('../../outputs/task-budget-browser'); mkdirSync(output, { recursive: true });
+const bundled = await build({ entryPoints: ['src/__tests__/task-budget.browser.tsx'], bundle: true, format: 'iife', write: false,
+  define: { 'import.meta.env.DEV': 'false', 'import.meta.env.PROD': 'true' }, jsx: 'automatic' });
+const html = resolve(output, 'probe.html');
+writeFileSync(html, '<!doctype html><meta charset="utf-8"><style>body{background:#181818;color:#eee;font:14px sans-serif}.modal{padding:20px;border:1px solid #555}button,input{margin:8px;padding:8px}</style><body><script>' + bundled.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+const run = spawnSync(browser, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + resolve(output, 'profile'), '--dump-dom', '--virtual-time-budget=5000', pathToFileURL(html).href], { encoding: 'utf8', timeout: 30000, maxBuffer: 16 * 1024 * 1024 });
+writeFileSync(resolve(output, 'browser.stderr.log'), run.stderr ?? '');
+writeFileSync(resolve(output, 'rendered.html'), run.stdout ?? '');
+const match = (run.stdout ?? '').match(/<div id="result">BUDGET_BEGIN(.*?)BUDGET_END<\/div>/s);
+assert.ok(match, `缺少运行结果：${run.error ?? run.status}`);
+const report = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+writeFileSync(resolve(output, 'report.json'), JSON.stringify(report, null, 2));
+assert.equal(report.passed, true, report.error);
+console.log(JSON.stringify(report));

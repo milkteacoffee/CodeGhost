@@ -1,0 +1,215 @@
+/* 桌面与 IDE 共用密度与色阶；主题只提供颜色，控件不再各自定义尺寸。 */
+:root { --settings-gap: 8px; --settings-row-x: 16px; --settings-row-y: 12px; --settings-radius: 10px; }
+.cg-settings-system {
+  --settings-content-max: 896px; --settings-section-gap: var(--appearance-section-gap, 12px);
+  --settings-row-height: var(--appearance-row-height, 48px); --settings-row-y: var(--appearance-row-y, 6px);
+  --settings-radius: var(--component-radius, 8px);
+  --settings-button-height: 36px; --settings-title-size: 24px; --settings-label-size: 14px;
+  --settings-description-size: 12px; --settings-gutter: 24px;
+  --settings-row-bg: color-mix(in srgb, var(--ink) 3%, transparent);
+  --settings-row-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.ide-workbench { --surface-raise: var(--surface-dialog); --surface-3: color-mix(in srgb, var(--ink) 10%, var(--canvas)); --r-md: 10px; --radius-md: 10px; --radius-lg: 16px; --border-subtle: var(--hairline); }
+.session-group-title { display: flex; align-items: center; gap: 8px; color: var(--ink-3); }
+.session-group-title svg, .session-list-icon { flex: none; color: var(--ink-3); }
+.session-project-icon { color: color-mix(in srgb, var(--accent, #3b82f6) 70%, var(--ink-3)); }
+.settings-disclosure-header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.settings-disclosure-header > .settings-disclosure-heading { flex: 1; min-width: 0; }
+.settings-disclosure-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 8px 16px 8px 0; }
+.settings-disclosure-actions button { font-size: var(--text-caption, 12px); }
+.settings-disclosure-body { min-width: 0; }
+.settings-disclosure { overflow: visible; }
+.settings-disclosure-body[hidden] { display: none !important; }
+
+/* 选择器保持相同的形状与键盘语义，窄 IDE 通过换行适配。 */
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%;
+  margin: 0; padding: 4px; border: 0; border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments > button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; height: auto;
+  padding: 5px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3);
+  font: inherit; font-size: var(--text-caption, 12px); font-weight: 500; line-height: 1.5; box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments > button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .settings-disclosure {
+  margin: 0; padding: 0; border: 0; border-radius: var(--settings-radius); background: var(--surface-1); box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .settings-disclosure .settings-disclosure-trigger {
+  height: auto; min-height: 48px; padding: 12px 16px; gap: 8px; border: 0; box-shadow: none; border-radius: var(--settings-radius);
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .settings-disclosure .settings-disclosure-body { padding: 0 16px 16px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .settings-disclosure .settings-disclosure-body > .settings-disclosure-body { padding: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .settings-disclosure-body > :is(.settings-disclosure, .setting-card-row) + :is(.settings-disclosure, .setting-card-row) { margin-top: var(--settings-gap); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .setting-card-row {
+  min-height: 48px; padding: var(--settings-row-y) var(--settings-row-x); border: 0; border-radius: var(--settings-radius); background: var(--surface-2); box-shadow: none;
+}
+#app[data-theme] .settings-workspace.modal-settings .settings-content > .settings-disclosure + .settings-disclosure { margin-top: var(--settings-gap); }
+#app[data-theme] .settings-workspace.modal-settings .support-pane { gap: var(--settings-gap); }
+#app[data-theme] .settings-workspace.modal-settings .diagnostics-card { gap: 0; padding: 0; }
+#app[data-theme] .settings-workspace.modal-settings .agent-settings-pane { display: flex; flex-direction: column; gap: var(--settings-gap); }
+#app[data-theme] .settings-workspace.modal-settings .agent-settings-pane > *,
+#app[data-theme] .settings-workspace.modal-settings .agent-settings-pane .agent-settings-group { margin: 0; }
+#app[data-theme] .settings-workspace.modal-settings .memory-workspace { margin: 0; }
+#app[data-theme] .settings-workspace.modal-settings .memory-workspace > [role="region"] { display: grid; gap: var(--settings-gap); }
+.memory-card-list { gap: var(--settings-gap); }
+.memory-list-heading { margin: 12px 0 8px; }
+
+:is(#app[data-theme], .ide-settings) .cg-switch {
+  position: relative; display: inline-flex; align-items: center; flex: none; width: 32px; height: 16px; min-height: 16px;
+  padding: 2px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 20%, var(--surface-1)); box-shadow: none;
+}
+:is(#app[data-theme], .ide-settings) .cg-switch::after { content: none; }
+:is(#app[data-theme], .ide-settings) .cg-switch[data-state="checked"] { background: var(--accent-solid, var(--accent)); }
+:is(#app[data-theme], .ide-settings) .cg-switch-thumb { display: block; width: 12px; height: 12px; border-radius: 50%; background: #f4f4f5; transform: translateX(0); transition: transform 160ms ease; }
+:is(#app[data-theme], .ide-settings) .cg-switch-thumb[data-state="checked"] { transform: translateX(16px); background: #fff; }
+:is(#app[data-theme], .ide-settings) .cg-switch:disabled { opacity: .45; cursor: not-allowed; }
+
+#app[data-theme] .settings-workspace.modal-settings .skills-catalog-tools { flex-wrap: wrap; gap: 8px; }
+#app[data-theme] .settings-workspace.modal-settings .skills-catalog-tools .skills-search { flex: 1 1 160px; }
+#app[data-theme] .settings-workspace.modal-settings .skills-catalog .skills-filters { flex: none; margin: 0; }
+#app[data-theme] .settings-workspace.modal-settings .skills-catalog [role="region"] { padding-top: 8px; }
+#app[data-theme] .settings-workspace.modal-settings .skills-catalog [role="region"] > .settings-disclosure { margin-bottom: 8px; }
+#app[data-theme] .settings-workspace.modal-settings .skills-card { padding: 10px 16px; gap: 8px; border: 0; border-radius: var(--settings-radius); box-shadow: none; }
+#app[data-theme] .settings-workspace.modal-settings .skills-card-open { gap: 8px; align-items: center; }
+#app[data-theme] .settings-workspace.modal-settings .skills-card-icon { width: 28px; height: 28px; border-radius: 8px; }
+#app[data-theme] .settings-workspace.modal-settings .skills-card-icon svg { width: 16px; height: 16px; }
+.skills-card-icon.green { color: light-dark(#187b4f, #4cbf91); }
+.skills-card-icon.blue { color: light-dark(#2463a9, #75a7df); }
+.skills-card-icon.violet { color: light-dark(#7350b5, #a78bda); }
+
+#app[data-theme] .settings-workspace.modal-settings .usage-metrics {
+  display: flex; flex-wrap: wrap; gap: 24px; padding: 12px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+#app[data-theme] .settings-workspace.modal-settings .usage-metrics > div { flex: 1; min-width: 100px; padding: 0; border: 0; }
+#app[data-theme] .settings-workspace.modal-settings .usage-metrics strong { font-size: 24px; font-weight: 600; line-height: 1.4; }
+#app[data-theme] .settings-workspace.modal-settings .usage-metrics span { font-size: 12px; color: var(--ink-3); }
+#app[data-theme] .settings-workspace.modal-settings .usage-overview { display: flex; flex-direction: column; gap: 8px; }
+#app[data-theme] .settings-workspace.modal-settings .usage-overview > * { margin-block: 0; }
+.usage-help { display: inline-flex; align-items: center; padding: 5px; color: var(--ink-3); border: 0; border-radius: 6px; background: transparent; }
+.settings-disclosure-trigger > svg:first-child { flex: none; width: 16px; height: 16px; color: var(--ink-3); }
+.ide-settings .provider-card { padding: 10px 16px; margin: 8px 0; border: 0; background: var(--surface-1); border-radius: var(--settings-radius); }
+.ide-settings .provider-card > div:first-child { display: flex; align-items: center; gap: 8px; }
+.ide-settings .ide-management-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.ide-management-toolbar > input { flex: 1 1 100px; width: 100%; }
+.ide-management-toolbar > .cg-segments { flex: none; }
+.ide-settings .settings-disclosure + .settings-disclosure { margin-top: var(--settings-section-gap); }
+.ide-settings .settings-disclosure-body > label { margin-block: 8px; }
+.ide-settings .settings-disclosure-body .provider-card { background: var(--surface-2); }
+.skills-card-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 8px; }
+.skills-card-icon.blue { background: rgb(59 130 246 / 8%); }
+.skills-card-icon.green { background: rgb(16 185 129 / 8%); }
+.skills-card-icon.violet { background: rgb(139 92 246 / 8%); }
+.skill-document .response-markdown :is(h1,h2) { font-size: 18px; line-height: 1.6; }
+.skill-document .response-markdown :is(h3,h4) { font-size: 15px; }
+.skill-document .response-markdown { font-size: var(--text-control); }
+.ide-settings .usage-metrics { display: flex; flex-wrap: wrap; gap: 24px; padding: 12px 0; }
+.ide-settings .usage-metrics > div { flex: 1; min-width: 90px; }
+.ide-settings .usage-metrics :is(strong, span, small) { display: block; }
+.ide-settings .usage-metrics strong { font-size: 24px; font-weight: 600; line-height: 1.4; }
+.ide-settings .usage-metrics :is(span, small) { font-size: 12px; color: var(--ink-3); }
+.usage-activity-chart { display: block; width: 100%; height: auto; }
+.cg-panel-state { display: grid; place-items: center; gap: 8px; padding: 24px 16px; min-height: 120px; color: var(--ink-3); text-align: center; }
+.cg-panel-state strong { font-size: var(--text-control, 13px); color: var(--ink-2); font-weight: 500; }
+.cg-panel-state p { max-width: 320px; font-size: var(--text-caption, 12px); line-height: 1.65; margin: 0; }
+.cg-panel-state.is-error { background: color-mix(in srgb, var(--danger, #ef4444) 5%, transparent); border-radius: 10px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) [role="tablist"]:not(.settings-tabs) {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 0; border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) [role="tablist"]:not(.settings-tabs) > [role="tab"] {
+  padding: 5px 10px; min-height: 30px; border: 0; border-radius: 7px; color: var(--ink-3); background: transparent; box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) [role="tablist"]:not(.settings-tabs) > [aria-selected="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .usage-provider-trend { margin-top: 0; border: 0; border-radius: 10px; background: var(--surface-1); box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .cg-switch-thumb { transition: none; } }
+@media (forced-colors: active) { :is(#app[data-theme], .ide-settings) .cg-switch { outline: 1px solid ButtonText; } :is(#app[data-theme], .ide-settings) .cg-switch[data-state="checked"] { background: Highlight; } }
+
+/* 共享组件在两种宿主内使用同一尺寸。旧set-row/btn是兼容接口，业务页不得另定密度。 */
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system {
+  --settings-content-max: 896px; --settings-label-size: 14px; --settings-description-size: 12px;
+  --settings-gutter: var(--settings-host-gutter, 24px);
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .cg-settings-heading {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; width: 100%;
+  max-width: var(--settings-content-max); margin: 0 auto; padding: 24px var(--settings-gutter);
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .cg-settings-heading h1 {
+  margin: 0; color: var(--ink); font-size: var(--settings-title-size); font-weight: 600; line-height: 1.35; letter-spacing: -.4px;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .cg-settings-heading p {
+  margin: 8px 0 0; color: var(--ink-3); font-size: 14px; line-height: 1.6;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .cg-settings-content {
+  --settings-gutter: var(--settings-host-gutter, 24px);
+  display: flex; flex-direction: column; gap: var(--settings-section-gap); width: 100%; min-width: 0;
+  max-width: var(--settings-content-max); margin: 0 auto; padding: 0 var(--settings-gutter) 24px;
+  container: settings-content / inline-size;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .cg-settings-content > * { flex-shrink: 0; min-width: 0; margin-block: 0; }
+.cg-settings-heading-actions { display: flex; align-items: center; gap: 8px; }
+.cg-settings-content > [role="status"]:empty { display: none; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-sec, .agent-settings-pane, .support-pane, .usage-overview) { margin: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.agent-settings-pane, .support-pane, .usage-overview) { display: flex; flex-direction: column; gap: var(--settings-section-gap); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-sec, .agent-settings-pane, .support-pane, .usage-overview) > * { margin-block: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-sec > h3, .settings-section-head h3, .settings-card-subtitle, .settings-title h2, .mm-step-heading) { font-size: 14px; font-weight: 500; color: var(--ink-2); line-height: 1.5; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-disclosure {
+  margin: 0; border: 0; border-radius: var(--settings-radius); background: var(--settings-row-bg); box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-disclosure-trigger {
+  display: flex; min-height: var(--settings-row-height); height: auto; gap: 8px; padding: var(--settings-row-y) var(--settings-row-x);
+  border: 0; border-radius: var(--settings-radius); font-size: 14px; line-height: 1.5; font-weight: 500; color: var(--ink-2); background: transparent; box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-disclosure-trigger:hover { background: var(--settings-row-hover); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-disclosure-body { padding: 0 var(--settings-row-x) 16px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-row, .setting-card-row) {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: var(--settings-row-height);
+  padding: var(--settings-row-y) var(--settings-row-x); margin: 0; border: 0; border-radius: var(--settings-radius);
+  background: var(--settings-row-bg); box-shadow: none; font-size: 14px;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-row, .setting-card-row):hover { background: var(--settings-row-hover); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-row + .set-row, .setting-card-row + .setting-card-row) { margin-top: var(--settings-gap); border: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.settings-disclosure-actions, .setting-card-actions) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-disclosure-actions { padding: 10px 16px 10px 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.settings-card, .settings-preference-group, .search-official-card, .about-version-update, .mm-setup-section) {
+  padding: 16px; border: 0; border-radius: var(--settings-radius); background: var(--settings-row-bg); box-shadow: none;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-preference-group { display: flex; flex-direction: column; gap: var(--settings-gap); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-preference-group > :is(h3, .set-row) { margin: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .diagnostics-card { padding: 0; background: var(--settings-row-bg); gap: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn, .cg-button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-height: var(--settings-button-height); height: auto;
+  padding: 7px 16px; border: 0; border-radius: 8px; background: var(--settings-row-hover); color: var(--ink-2);
+  font: 500 14px/22px var(--font-ui, inherit); box-shadow: none; cursor: pointer;
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn, .cg-button):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn.primary, .cg-button--primary) { background: var(--accent-solid, var(--accent)); color: var(--accent-on, #fff); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn.primary, .cg-button--primary):hover:not(:disabled) { background: var(--accent-solid-hover, var(--accent)); color: var(--accent-on, #fff); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn.ghost, .cg-button--ghost) { background: transparent; color: var(--ink-2); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn.danger, .cg-button.danger) { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn, .cg-button):disabled { opacity: .5; cursor: not-allowed; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.btn, .cg-button) > svg { flex: none; width: 16px; height: 16px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.set-row .lbl, .setting-card-copy strong) { color: var(--ink-2); font-size: 14px; font-weight: 500; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-metrics { display: grid; grid-template-columns: var(--usage-columns, repeat(3, minmax(0, 1fr))); align-items: start; gap: 24px; padding: 16px; border: 0; border-radius: var(--settings-radius); background: var(--settings-row-bg); box-shadow: none; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-metrics > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 0; border: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-metrics strong { align-self: flex-start; font-size: 24px; font-weight: 600; line-height: 1.4; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-metrics :is(span, small) { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.6; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-provider-trend { margin: 0; padding: 16px; background: var(--settings-row-bg); border: 0; border-radius: var(--settings-radius); box-shadow: none; }
+.cg-settings-system .skills-card-arrow { flex: none; margin-left: auto; color: var(--ink-3); }
+.cg-settings-system .skills-card-name :is(small, .skills-card-state) { font-size: 12px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .skills-card { min-height: var(--settings-row-height); padding: var(--settings-row-y) var(--settings-row-x); background: var(--settings-row-bg); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .skills-card:hover { background: var(--settings-row-hover); }
+.cg-settings-system .skills-workspace { height: auto; }
+.cg-settings-system .skills-workspace-body { display: block; height: auto; }
+.cg-settings-system .skills-catalog { overflow: visible; padding: 0; }
+.cg-settings-system .skills-detail { margin-top: var(--settings-section-gap); border-radius: var(--settings-radius); background: var(--settings-row-bg); }
+.cg-settings-system .skills-detail-empty { display: none; }
+.cg-settings-system .skills-detail-heading h2 { font-size: 16px; font-weight: 600; }
+.cg-settings-system .skills-card-name strong { font-size: 14px; font-weight: 500; }
+@container settings-content (max-width: 420px) {
+  .cg-settings-system .usage-metrics { --usage-columns: minmax(0, 1fr); }
+  .cg-settings-system .setting-card-row { flex-wrap: wrap; }
+  .cg-settings-system .setting-card-actions { max-width: 100%; }
+}

@@ -1,0 +1,14 @@
+.conversation-generation { box-sizing: border-box; min-width: 0; max-width: 100%; margin: 8px 0; padding: 12px 16px; border: 1px solid var(--hairline-2); border-radius: 12px; font-size: var(--text-control); overflow-wrap: anywhere; color: var(--ink); background: var(--surface-1); }
+.conversation-generation-progress { flex-shrink: 0; box-sizing: border-box; width: min(100%, 880px); min-width: 0; max-height: min(32vh, 260px); overflow: auto; padding: 0 20px; margin: 0 auto; }
+.modal.generation-confirm-dialog { width: min(600px, calc(100vw - 64px)); max-height: calc(100vh - 80px); min-width: 0; }
+.generation-confirm-dialog .modal-head { justify-content: space-between; }
+.generation-confirm-dialog .modal-body { min-width: 0; overflow: auto; }
+.conversation-generation code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-generation p { margin: 6px 0; color: var(--ink-2); }
+.conversation-generation details { margin-top: 8px; max-height: min(40vh, 320px); overflow: auto; }
+.conversation-generation summary { cursor: pointer; }
+.conversation-generation-prompt { white-space: pre-wrap; }
+.conversation-generation-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.generated-inline-preview { margin-top: 10px; }
+.generated-inline-preview img, .generated-inline-preview video { display: block; max-width: 100%; max-height: 420px; object-fit: contain; border-radius: 8px; }
+.generated-inline-preview audio { width: min(100%, 420px); }

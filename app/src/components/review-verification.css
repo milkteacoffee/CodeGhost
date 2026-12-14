@@ -1,0 +1,6 @@
+.review-verification { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; }
+.review-verification small { font-size: inherit; color: var(--ink-4); }
+.review-verification-details > summary { padding: 3px 0; color: var(--ink-2); font-weight: 500; cursor: pointer; }
+.review-verification-details > div { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; overflow-wrap: anywhere; }
+.task-comparison-details { margin: 4px 12px 10px; color: var(--ink-2); font-size: var(--text-caption); }
+.task-comparison-details > summary { padding: 5px 0; cursor: pointer; }

@@ -1,0 +1,44 @@
+.pending-task-queue {
+  box-sizing: border-box; width: min(calc(100% - 48px), var(--chat-max));
+  margin: 8px auto 0; padding: 10px 14px; border-radius: var(--r-md);
+  background: var(--surface-1); border: 1px solid var(--hairline);
+  flex-shrink: 0; color: var(--ink);
+}
+.pending-task-queue header, .pending-task-main, .pending-task-actions {
+  display: flex; align-items: center; gap: 8px;
+}
+.pending-task-queue header { margin-bottom: 6px; }
+.pending-task-queue header strong { font-size: var(--text-caption); }
+.pending-task-queue header span, .pending-task-queue small { color: var(--ink-3); font-size: var(--text-caption); }
+.pending-task-queue header small { flex: 1; min-width: 0; }
+.pending-task-queue button {
+  background: transparent; color: inherit; border: 0; border-radius: var(--r-xs); padding: 4px 6px;
+  font: inherit; font-size: var(--text-caption); cursor: pointer;
+}
+.pending-task-queue button:hover:not(:disabled) { background: var(--surface-3); }
+.pending-task-queue button:disabled { opacity: .35; cursor: default; }
+.pending-task-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.pending-task-list > li { padding: 7px 0; border-top: 1px solid var(--hairline); }
+.pending-task-handle { cursor: grab !important; touch-action: none; }
+.pending-task-index { font-size: var(--text-caption); color: var(--ink-3); min-width: 18px; }
+.pending-task-copy { flex: 1; min-width: 0; }
+.pending-task-copy p { font-size: var(--text-caption); margin: 0 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pending-task-edit { display: grid; gap: 6px; padding: 8px 0 0 34px; }
+.pending-task-edit textarea {
+  width: 100%; min-height: 72px; resize: vertical; color: inherit; font: inherit;
+  background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-sm); padding: 8px;
+}
+.pending-task-edit > div { display: flex; justify-content: flex-end; gap: 8px; }
+.task-execution-modal { width: min(640px, calc(100vw - 64px)); }
+.task-execution-modal form { min-height: 0; display: flex; flex-direction: column; max-height: 85vh; }
+.task-execution-modal .modal-head { justify-content: space-between; }
+.task-execution-fields { display: grid; gap: 12px; overflow-y: auto; }
+.task-execution-fields p { margin: 0; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; }
+.task-execution-fields label { display: grid; gap: 6px; font-size: var(--text-caption); }
+.task-execution-fields textarea, .task-execution-fields input, .task-execution-fields select {
+  color: inherit; background: var(--canvas); border: 1px solid var(--hairline);
+  padding: 9px 10px; border-radius: var(--r-sm); font: inherit; width: 100%;
+}
+.task-execution-fields textarea { min-height: 64px; resize: vertical; max-height: 160px; }
+.task-execution-fields small { color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; }
+.task-execution-active { color: var(--accent) !important; }

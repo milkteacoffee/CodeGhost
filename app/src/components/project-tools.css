@@ -1,0 +1,20 @@
+.project-tools { position: relative; flex: none; }
+.project-tools-trigger { gap: 5px; padding: 3px 7px; font-size: var(--text-caption); }
+.project-tools-panel { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 70px); overflow: auto; padding: 16px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface-1); color: var(--ink); box-shadow: 0 12px 40px #0004; user-select: text; }
+.project-tools-panel header, .project-tools-tabs, .project-tools-search, .project-tools-index { display: flex; align-items: center; gap: 8px; }
+.project-tools-panel header { justify-content: space-between; }
+.project-tools-panel p { font-size: var(--text-caption); line-height: 1.6; color: var(--ink-2); margin: 10px 0; }
+.project-tools-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-tools-tabs { margin-bottom: 12px; }
+.project-tools-tabs [aria-pressed="true"] { color: var(--ink); background: var(--surface-3); }
+.project-tools-search input { flex: 1; min-width: 0; }
+.project-tools-search input, .project-tools-search select { color: var(--ink); background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 6px; padding: 8px; }
+.project-tools-results { max-height: 300px; overflow: auto; }
+.project-tools-results ol { list-style: none; margin: 0; padding: 0; }
+.project-tools-results li { padding: 9px 4px; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
+.project-tools-results pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-caption); margin: 6px 0 0; }
+.project-tools-index { border-top: 1px solid var(--hairline); padding-top: 12px; font-size: var(--text-caption); }
+.project-tools-index button { flex: none; }
+.project-tools-panel .project-language-status { display: block; }
+.project-tools-panel .project-language-status-panel { position: static; width: auto; border: 0; padding: 10px 0; box-shadow: none; max-height: none; }
+.project-tools-panel .project-tools-error { color: var(--error, #dc5555); }

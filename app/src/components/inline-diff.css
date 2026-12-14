@@ -1,0 +1,2 @@
+:is(.dl.add,.task-diff-row.add) .cg-diff-changed{background:rgba(46,160,67,.32);border-radius:2px;box-shadow:0 0 0 1px rgba(46,160,67,.12)}
+:is(.dl.del,.task-diff-row.del) .cg-diff-changed{background:rgba(248,81,73,.30);border-radius:2px;box-shadow:0 0 0 1px rgba(248,81,73,.12)}

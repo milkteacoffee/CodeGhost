@@ -1,0 +1,10 @@
+[data-permission-tone="read"] { --permission-color: #60a5fa; --permission-fill: #3b82f61a; }
+[data-permission-tone="approval"] { --permission-color: #fbbf24; --permission-fill: #f59e0b1a; }
+[data-permission-tone="full"] { --permission-color: #fb7185; --permission-fill: #f43f5e1a; }
+#app[data-theme="light"] [data-permission-tone="read"] { --permission-color: #2563eb; }
+#app[data-theme="light"] [data-permission-tone="approval"] { --permission-color: #b45309; }
+#app[data-theme="light"] [data-permission-tone="full"] { --permission-color: #be123c; }
+.cg-execution-menu button[data-permission-tone] > svg, .cg-execution-trigger[data-permission-tone] > svg:first-child { color: var(--permission-color); }
+.cg-execution-menu button[data-permission-tone] small { color: color-mix(in srgb, var(--permission-color) 38%, var(--ink-3)); }
+.cg-execution-menu button[data-permission-tone][aria-checked="true"] { background: var(--permission-fill); }
+.cg-execution-menu button[data-permission-tone]:not([aria-checked="true"]):hover { background: var(--surface-2); }

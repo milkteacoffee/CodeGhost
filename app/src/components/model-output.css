@@ -1,0 +1,7 @@
+.model-output-badge { display: inline-flex; flex: none; align-items: center; padding: 2px 6px; border: 1px solid var(--hairline-2); border-radius: 4px; color: var(--ink-2); background: var(--surface-2); font: 500 var(--text-caption)/1.5 var(--font-ui); white-space: nowrap; }
+.model-output-image { color: var(--accent); }
+.model-output-video { color: var(--ink); }
+.model-output-audio-speech, .model-output-audio-sfx { color: var(--ink); border-style: dashed; }
+.mm-model-purpose { display: flex; flex: none; align-items: center; gap: 8px; }
+.mm-custom-model-type { width: 155px; flex: none; }
+.mm-model-purpose .mm-default-model { font-size: var(--text-caption); }

@@ -1,0 +1,21 @@
+.paste-config-panel{width:100%;max-width:720px;box-sizing:border-box;margin:12px auto;padding:18px;border:1px solid var(--hairline);border-radius:var(--r-lg);background:var(--surface-1);color:var(--ink)}
+.paste-config-panel h3{margin:0 0 12px;font-size:var(--text-section)}
+.paste-config-panel textarea{display:block;width:100%;min-height:110px;resize:vertical;box-sizing:border-box;padding:12px;border:1px solid var(--hairline-2);border-radius:var(--r-sm);background:var(--canvas);color:var(--ink);font:inherit;-webkit-text-security:disc}
+.paste-config-panel p{margin:10px 0;line-height:1.6;font-size:var(--text-control);overflow-wrap:anywhere}
+.paste-config-actions,.paste-config-choices{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.paste-config-choices a{color:var(--accent);font-size:var(--text-control)}
+.paste-config-panel summary{cursor:pointer;font-size:var(--text-control);color:var(--ink-2)}
+.paste-config-advanced{margin:12px 0}
+.paste-config-advanced>summary{padding:12px;cursor:pointer;color:var(--ink-2)}
+.paste-config-intercept{max-width:740px;width:100%;margin:0 auto;max-height:55vh;overflow:auto;flex-shrink:0}
+.paste-config-model-center{display:block!important}
+.paste-config-advanced .modal-models{min-height:360px;overflow:visible}
+.paste-config-selection{min-width:0}
+.paste-config-selection fieldset{min-width:0;margin:10px 0;padding:10px;border:1px solid var(--hairline);border-radius:var(--r-sm)}
+.paste-config-selection legend{font-size:var(--text-control);color:var(--ink-2)}
+.paste-config-selection label{display:flex;align-items:flex-start;gap:8px;padding:7px 0;font-size:var(--text-control);cursor:pointer}
+.paste-config-selection input{flex:0 0 auto;margin-top:3px}
+.paste-config-selection span{min-width:0;overflow-wrap:anywhere}
+.paste-coding-model-choice{min-width:0;margin-top:10px}
+.paste-coding-model-choice label{display:block;font-size:var(--text-control)}
+.paste-coding-model-choice select{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:8px;padding:8px;border:1px solid var(--hairline-2);border-radius:var(--r-sm);background:var(--canvas);color:var(--ink);font:inherit}

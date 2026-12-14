@@ -1,0 +1,11 @@
+.cg-field-set { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cg-field-group { display: flex; flex-direction: column; min-width: 0; gap: 20px; }
+.cg-field { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+.cg-field[data-orientation="horizontal"] { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
+.cg-field[data-orientation="horizontal"] > label { flex: 1; }
+.cg-field-label { color: var(--ink); font-size: var(--text-control); font-weight: 550; line-height: 1.6; }
+.cg-field-description { margin: 0; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; }
+.cg-field-legend { padding: 0; color: var(--ink); font-size: var(--text-section); font-weight: 650; line-height: 1.5; }
+.cg-input-group { display: flex; align-items: center; min-width: 0; border-radius: var(--radius-md); }
+.cg-input-group > input { flex: 1; min-width: 0; }
+.cg-input-group-addon { display: flex; align-items: center; flex: none; padding-right: 6px; }

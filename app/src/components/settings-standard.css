@@ -1,0 +1,37 @@
+@import './settings-foundation.css';
+.settings-disclosure-heading { margin: 0; font: inherit; }
+.settings-disclosure-trigger { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 12px 15px; border: 0; border-radius: inherit; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-control); font-weight: 500; cursor: pointer; }
+.settings-disclosure-trigger > span { min-width: 0; overflow-wrap: anywhere; }
+.settings-disclosure-trigger > small { margin-left: auto; color: var(--ink-3); font-size: var(--text-caption); font-weight: 400; }
+.settings-disclosure-trigger .settings-disclosure-arrow { flex: none; margin-left: auto; color: var(--ink-3); transition: transform 160ms ease; }
+.settings-disclosure-trigger > small + .settings-disclosure-arrow { margin-left: 0; }
+.settings-disclosure-trigger[data-state="open"] > .settings-disclosure-arrow { transform: rotate(90deg); }
+.settings-disclosure-body[hidden] { display: none !important; }
+.settings-disclosure-body > .settings-disclosure-body { padding: 0 !important; }
+.help-details.settings-disclosure .settings-disclosure-trigger { min-height: 32px; padding: 7px 10px; font-size: var(--text-caption); }
+#app[data-theme] .settings-workspace.modal-settings .settings-disclosure .settings-disclosure-heading { margin: 0; padding: 0; font: inherit; }
+#app[data-theme] .settings-workspace.modal-settings .settings-disclosure .settings-disclosure-trigger:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+#app[data-theme] .settings-workspace.modal-settings .settings-disclosure-body > .settings-disclosure-body { padding: 0; }
+#app[data-theme] .settings-workspace.modal-settings .settings-disclosure-body > .set-row:first-child { padding-top: 6px; }
+#app[data-theme] .settings-workspace.modal-settings .help-details { box-shadow: none; }
+#app[data-theme] .settings-workspace.modal-settings .help-details-content { margin: 0; padding: 0; }
+#app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button):not(.primary):not(.cg-button--primary):not(.ghost):not(.cg-button--ghost):not(.danger):not(:disabled) { border: 0; background: var(--surface-control); color: var(--ink-2); box-shadow: none; font-weight: 500; }
+#app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button).primary,
+#app[data-theme] .settings-workspace.modal-settings .cg-button--primary { background: var(--accent-solid); color: #fff; border: 0; font-weight: 600; }
+#app[data-theme] .settings-workspace.modal-settings :is(.btn.ghost, .cg-button--ghost) { background: transparent; color: var(--ink-2); box-shadow: none; }
+#app[data-theme] .settings-workspace.modal-settings :is(.cg-select-trigger, .bounded-select) { min-width: 0; max-width: 100%; min-height: 36px; height: auto; padding: 8px 11px; border: 0; border-radius: 8px; background: var(--surface-control); color: var(--ink); box-shadow: none; }
+#app[data-theme] .settings-workspace.modal-settings :is(.cg-select-trigger, .bounded-select):focus-visible { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+#app[data-theme] .settings-workspace.modal-settings .trace-settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.trace-settings-fields > label { min-width: 0; }
+.trace-settings-fields .cg-select-trigger { width: 100%; }
+.settings-state { display: inline-flex; align-items: center; gap: 6px; color: var(--success, #4fbf91); font-size: var(--text-caption); font-weight: 500; white-space: nowrap; }
+.settings-state i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+#app[data-theme] .settings-workspace.modal-settings .language-support-warning[role="status"] { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 0; border-radius: 8px; background: color-mix(in srgb, #f59e0b 8%, transparent); color: var(--ink-2); font-size: var(--text-control); line-height: 1.6; }
+#app[data-theme] .settings-workspace.modal-settings .about-update.about-update-inline { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+#app[data-theme] .settings-workspace.modal-settings .about-update-inline .about-update-head { margin: 0; }
+#app[data-theme] .settings-workspace.modal-settings .about-update-inline .about-update-status { margin: 10px 0 14px; }
+#app[data-theme] .settings-workspace.modal-settings .about-hero { display: flex; align-items: center; gap: 14px; padding: 0 0 12px; }
+#app[data-theme] .settings-workspace.modal-settings .about-hero .about-product { flex: 1; min-width: 0; }
+#app[data-theme] .settings-workspace.modal-settings .about-hero .about-check-update { flex-shrink: 0; margin-left: auto; }
+#app[data-theme] .settings-workspace.modal-settings .version-entry { background: transparent; border: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .settings-disclosure-trigger .settings-disclosure-arrow { transition: none; } }

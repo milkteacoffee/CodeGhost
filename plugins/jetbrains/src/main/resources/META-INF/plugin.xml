@@ -1,0 +1,69 @@
+<idea-plugin>
+  <id>cn.modelghost.codeghost</id>
+  <name>CodeGhost Agent</name>
+  <version>0.0.0.38</version>
+  <vendor>ModelGhost</vendor>
+  <description><![CDATA[
+    CodeGhost is a local-first, model-neutral development agent for IntelliJ IDEA.
+    本地优先、模型中立的 CodeGhost 开发 Agent。React/JCEF 工作台，复用桌面版模型与会话，本地 CLI 执行。
+    研发预览，需要支持 IDEA stdio 协议的 CodeGhost 运行程序；不包含模型或 API Key。
+  ]]></description>
+  <change-notes><![CDATA[
+    使用用户最新透明品牌图标，移除标题、首页、任务栏和插件入口的白底白边；官网三品牌及独立站同步更新。
+    个性化新增可搜索语言与八种方言，修复精灵称呼表单与装扮布局。执行方式使用蓝、琥珀、玫红语义色；支持克隆远程仓库与快进拉取，保留本机认证、目录授权、审批和停止边界。
+    新增个性化与陪伴设置，支持精灵开关、名字、称呼、互动频率、回复风格和独立陪伴模型。主任务表达风格沿用共享权限、预算与验证规则；独立精灵聊天在PC端提供，未选择陪伴模型时不自动调用主任务模型。
+    文件工作区改为左树右码与顶部可关闭标签，面包屑和复制当前页源码共用紧凑工具栏。IDEA发送绑定点击时的输入、会话与工程；等待期间上下文变化时保留草稿，发送失败不污染后续选模屏障。
+    输入底栏保留附件、命令、引用、执行模式与模型；默认访问范围移至安全与权限，电脑控制移至能力设置且默认关闭。启用后按需自动观察桌面与活动窗口，无需逐轮选择窗口；停止与只读边界保持。文件预览归入右侧标签面板，目录不重复显示，引用与草稿保留。
+    文件预览内支持连续切换、已打开标签和目录导航，保留对话与选区引用。模型设置按供应商列表和详情分栏，添加／编辑模型及删除确认使用独立弹窗；低频配置默认折叠。结束后的重复尾部状态移除，执行入口归入过程详情；失败和未验证状态继续保留。
+    新增对话／执行入口和任务资源范围；文件预览选区可携带路径、页内位置和修订引用到草稿。修复项目内切子目录后的续聊身份及选模并发发送。多Agent增加阶段、验证授权、只读接手证据和失败候选归档；电脑操作支持选择Windows目标窗口，停止可撤销，实际能力受系统遮挡及权限限制。
+    双端执行轨迹改为透明文本与细灰导轨，当前状态固定在整轮回复末尾；停止、失败与待核对保持真实，迟到回执不复活动态状态。思考与操作按需展开，原文分片读取和手动折叠保留有界身份保护。
+    基础Java、Spring YAML/properties、pom及MyBatis Mapper共享安全词法着色，补充动态XML、CDATA内嵌SQL和占位符；不展开实体、不连接数据库，不代表编译、调试或智能补全。
+    新增显式只读参考目录授权，不切换任务项目或扩大写入与命令权限；受保护根目录在授权前拒绝。模型配置连续输入静默十秒后保存，切页和关闭先保存草稿；增强配置双入口共用队列，删除连接前排空待保存操作，失败保留表单。
+    修复隐藏页面及窗口返回时最新进度跟随中断；双端执行过程统一为单一头部与紧凑时间线，等待状态内联、长路径提示完整，运行中展开、结束后收起并保留手动选择。
+    文件预览与对话代码块共享多语言语法着色，支持Java注解、关键字、字符串、类型及符号，并跟随代码主题；保留分页、原文和本机只读边界。
+    新增主区HTML安全预览与源码切换，宿主仅允许隔离内嵌文档，脚本与联网继续关闭；Office文档沿用本机程序显式打开入口。
+    最新思考摘要实时置于执行过程末尾，回看不抢位置。历史修订合并后保持会话数组结构，避免超时收尾触发界面崩溃。新增消息及图片右键图文复制粘贴，新消息原附件独立保存在本机、按需读取；旧预览降级明确提示。双端统一20个附件、单图10MiB和总量40MiB边界，文件引用用类型图标与路径块展示，发送不附加解释性前缀。
+    双端提示词增强统一原文与结果预览，配置入口直达模型页，独立选择增强模型并复用预算与用量；自定义模板、失败保留原文及草稿竞争保护仍可用。Markdown文件默认排版预览，Office/PDF按类型交给本机应用，保持轻量基础安装。
+    上下文与PC共用六类构成、分类比例、配色和最近一轮输入缓存命中；历史及实时输出使用同一计量，分页不重算截断历史，旧记录未知项不伪造为零，保留文件引用操作。
+    轮末统计与PC共用折叠详情、紧凑Token单位和中文时长，模型路由明细随共享历史保留。聊天左侧新增历史轮次进度导航，支持滚轮浏览、悬浮标题、点击定位和返回最新；回看时新输出不抢阅读位置。
+    新增项目文件树和编辑器标签右键“引用到 CodeGhost”，支持文件、目录和多选；保留原草稿，显示路径并聚焦当前输入区，不会自动发送。
+    恢复与PC一致的正文输入和单行底部工具栏；思考只在模型菜单中配置，上下文圆环紧邻发送，命令统计回到本轮结果末尾。
+    顶部路径显示项目名并保留完整路径提示，收紧窄栏工具间距，保留附件、自定义提示词增强及历史续聊。
+    设置中心统一卡片、间距与分组；共享常规偏好、自定义增强模板、项目表格及真实模型用量控制台，支持模型目录刷新与新增渠道。
+    接通与PC一致的放手去做，保留显式规则与预算；拒绝、超时及规则阻止分别交付已执行进展，保留Markdown并停止同批后续操作。
+    修复文本和思考快照被重复追加；实时执行状态、思考摘要与历史工具记录分层，代码高亮和按需SVG图标预览沿用共享渲染边界。
+    共享存储短暂占用按键自动退避恢复，保存等待最新内容落盘；读取恢复清除旧告警，未变化配置和迁移标记不重复替换。
+    全部共享历史按普通/项目分类、搜索与分页，支持跨项目只读预览；PC空历史接收插件首条会话，续聊前主动同步最新上下文。
+    清理插件重复入口，一级标签与二级会话支持右键管理；双端共用执行菜单、模型与发送按钮、可自定义增强模板。
+    PC 新建对话与自动化同款导航，审查集中在每轮结果末尾；文件树类型图标、懒加载及受保护的本机文件右键操作。
+    区分一级标签与二级对话，保护最后一个标签；双端共享输入布局与提示词增强，回复末尾预览文件变更。
+    历史列表由本地原生元数据读取，避免大记录占满脚本内存；设置新增关于及版本历史。
+    统一原生会话标签与左侧设置导航；逐条复制、编辑、引用、重试和分支；显示上下文及实际用量，改进本地读取和桌面双向同步。
+  ]]></change-notes>
+  <idea-version since-build="262" until-build="262.*"/>
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.modules.jcef</depends>
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="CodeGhost" anchor="right" icon="/icons/codeghost.svg" canCloseContents="true"
+                factoryClass="cn.modelghost.codeghost.CodeGhostToolWindowFactory"/>
+    <applicationService serviceImplementation="cn.modelghost.codeghost.CodeGhostSettings"/>
+    <projectService serviceImplementation="cn.modelghost.codeghost.CodeGhostProjectState"/>
+    <applicationConfigurable parentId="tools" id="cn.modelghost.codeghost.settings"
+                             displayName="CodeGhost"
+                             instance="cn.modelghost.codeghost.CodeGhostConfigurable"/>
+  </extensions>
+  <actions>
+    <action id="CodeGhost.SendFiles" class="cn.modelghost.codeghost.SendFilesAction" icon="/icons/codeghost.svg"
+            text="引用到 CodeGhost" description="将所选项目文件或目录加入当前 CodeGhost 输入框，不会立即发送">
+      <add-to-group group-id="ProjectViewPopupMenu" anchor="first"/>
+      <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
+    </action>
+    <group id="CodeGhost.TabActions" class="cn.modelghost.codeghost.CodeGhostTabActions">
+      <add-to-group group-id="ToolWindowContextMenu" anchor="first"/>
+    </group>
+    <action id="CodeGhost.SendSelection" class="cn.modelghost.codeghost.SendSelectionAction"
+            text="引用到 CodeGhost" description="将选中的项目代码加入 CodeGhost 输入框，不会立即发送">
+      <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>

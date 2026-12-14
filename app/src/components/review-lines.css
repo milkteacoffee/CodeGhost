@@ -1,0 +1,37 @@
+.review-lines { min-width: 0; position: relative; color: var(--ink); }
+.review-lines .review-sticky { position: sticky; top: 0; z-index: 2; background: var(--surface-1); border-bottom: 1px solid var(--hairline); }
+.review-lines .review-controls, .review-lines .review-note { display: flex; align-items:center; gap: 4px; flex-wrap:wrap; padding: 5px 8px; font: var(--text-caption)/1.5 var(--font-ui); }
+.review-lines .review-count { margin-right: auto; font: 600 var(--text-caption) var(--font-mono); }
+.review-count b { color:var(--success); }
+.review-count em { color:var(--danger); font-style:normal; }
+.review-lines button { display:inline-flex; align-items:center; justify-content:center; gap:4px; background:transparent; color:var(--ink-2); min-width:26px; height:26px; padding: 0 4px; border:none; border-radius:var(--r-xs); cursor:pointer; }
+.review-lines button:is(:hover,[aria-pressed="true"],[data-noted="true"]) { color:var(--accent); background:var(--selection-bg); }
+.review-lines button:focus-visible { outline:2px solid var(--accent); }
+.review-lines .review-note label { margin-right:auto; }
+.review-lines .review-note textarea { resize:vertical; width:100%; max-height:18vh; padding:6px; color:var(--ink); background:var(--canvas); border:1px solid var(--hairline-2); border-radius:var(--r-sm); font:var(--text-control)/1.45 var(--font-ui); }
+.review-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.review-pair > :last-child { border-left:1px solid var(--hairline); }
+.review-gap {background:var(--surface-2);}
+.review-labels span {padding:3px 8px; color:var(--ink-3); font:var(--text-caption)/1.5 var(--font-ui);}
+.review-lines :is(.dl,.task-diff-row) { display:flex; box-sizing:border-box; min-width:0; width:100%; gap:4px; padding:1px 5px; align-items:baseline; line-height:1.7; }
+.review-lines :is(.dl,.task-diff-row) :is(.code,.diff-line-number) { min-width:0; }
+.review-lines :is(.dl,.task-diff-row) .code { font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; flex:1; }
+.review-lines :is(.dl,.task-diff-row) .diff-line-number { flex:0 0 4ch; text-align:right; color:var(--ink-3); user-select:none; }
+.review-lines :is(.dl,.task-diff-row) .review-pin, .review-lines :is(.dl,.task-diff-row) .sig { flex:none; min-width:20px; width:20px; height:1.55em; padding:0; color:inherit; }
+.review-pin svg, .review-pin:is(:hover,:focus-visible,[data-noted="true"]) span {display:none;}
+.review-pin:is(:hover,:focus-visible,[data-noted="true"]) svg {display:block;}
+.review-lines :is(.dl,.task-diff-row)[data-selected="true"] { box-shadow: inset 3px 0 var(--accent); }
+.review-lines :is(.dl,.task-diff-row).hunk { color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,var(--canvas)); }
+.review-lines :is(.dl,.task-diff-row).add { background:color-mix(in srgb,var(--success) 12%,var(--canvas)); }
+.review-lines :is(.dl,.task-diff-row).del { background:color-mix(in srgb,var(--danger) 12%,var(--canvas)); }
+.review-lines .add .review-pin { color:var(--success); }
+.review-lines .del .review-pin { color:var(--danger); }
+.review-lines .review-sticky { white-space:normal; max-height: 45vh; overflow:auto; }
+.review-lines .review-note textarea { min-height: 3.5em; }
+.review-lines .review-pair .code { word-break: break-word; }
+.review-lines .review-controls { user-select: none; }
+.review-lines .review-note label { overflow-wrap:anywhere; }
+.review-lines .code { user-select:text; }
+.review-lines > textarea { width:100%; background:var(--canvas); color:var(--ink); }
+.cg-change-hover .review-sticky { display:none; }
+.cg-change-hover .review-pin { pointer-events:none; }

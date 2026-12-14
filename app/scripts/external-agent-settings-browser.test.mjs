@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { browserTestEnvironment } from './browser-test-environment.mjs';
+import { interactionBackendFixture } from './interaction-performance-fixture.mjs';
+
+const environment = browserTestEnvironment(import.meta.url);
+const { chromium } = createRequire(import.meta.url)(fileURLToPath(environment.moduleUrl));
+const output = path.join(environment.repositoryRoot, '.dgb-local/model-access-routing-20261209/browser');
+await mkdir(output, { recursive: true });
+const report = { checks: [], errors: [], scope: '真实 Chrome 与双端生产组件；合成账号、CLI、KV；无真实 CLI/Provider 请求' };
+let server, browser;
+try {
+  server = await createServer({ root: environment.appRoot, configFile: false, envDir: false, publicDir: false, appType: 'custom',
+    plugins: [tailwindcss(), react()], cacheDir: path.join(output, 'vite-cache'),
+    resolve: { alias: { '@generated/version-history': environment.versionHistory } },
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } });
+  server.middlewares.use('/external-agents', async (_request, response, next) => {
+    try { response.setHeader('Content-Type', 'text/html;charset=utf-8'); response.end(await server.transformIndexHtml('/external-agents',
+      '<!doctype html><meta charset="UTF-8"><div id="root"></div><script type="module" src="/src/__tests__/external-agent-settings.browser.tsx"></script>')); }
+    catch (error) { next(error); }
+  });
+  await server.listen(); const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+  browser = await chromium.launch({ executablePath: environment.browser, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  for (const ide of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: ide ? 1100 : 1440, height: 960 }, reducedMotion: 'reduce' });
+    await context.addInitScript(interactionBackendFixture);
+    await context.addInitScript(() => {
+      const original = window.__TAURI_INTERNALS__.invoke;
+      const state = { configs: [], calls: [], runs: new Map(), conflict: false, sequence: 0, readFailure: false };
+      window.__externalFixture = state;
+      window.__TAURI_INTERNALS__.invoke = async (command, args = {}) => {
+        if (command === 'list_configured_providers') return args.providerIds.map(id => ({ id, has_key: false }));
+        if (command === 'get_api_key') return '';
+        if (command !== 'external_agent') return original(command, args);
+        const request = args.request; state.calls.push({ ...request, workspacePath: args.workspacePath });
+        if (request.command === 'read') return { configs: state.configs };
+        if (request.command === 'save') {
+          if (state.conflict) throw Error('CLI 配置已在另一端修改，请重新读取后保存；当前草稿保留');
+          state.configs = [...state.configs.filter(item => item.kind !== request.config.kind), request.config]; return { configs: state.configs };
+        }
+        if (request.command === 'probe' || request.command === 'start') {
+          const result = { runId: 'fixture-' + ++state.sequence, timedOut: false, probe: request.command === 'probe',
+            snapshot: { running: true, exit_code: null, stdout: '', stderr: '' } };
+          state.runs.set(result.runId, result); return structuredClone(result);
+        }
+        const run = state.runs.get(request.runId); if (!run) throw Error('unknown fixture run');
+        if (request.command === 'status' && state.readFailure) throw Error('合成输出读取失败');
+        if (request.command === 'stop') { run.snapshot.running = false; run.snapshot.exit_code = 1; }
+        if (run.probe) { run.snapshot.running = false; run.snapshot.exit_code = 0; run.snapshot.stdout = 'fixture-cli 1.0'; }
+        else run.snapshot.stdout = 'fixture: executing task';
+        return structuredClone(run);
+      };
+      window.__TAURI__.core.invoke = window.__TAURI_INTERNALS__.invoke;
+    });
+    const page = await context.newPage(); page.on('pageerror', error => report.errors.push(String(error)));
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.goto(origin + '/external-agents' + (ide ? '?ide' : ''), { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: '原生订阅 / CLI', exact: true }).click();
+    const program = page.getByRole('textbox', { name: '官方 CLI 程序位置' }); await program.waitFor(); await program.fill('D:/fixture-tools/codex.exe');
+    await page.getByRole('textbox', { name: 'CLI 模型 ID', exact: true }).fill('fixture-model');
+    await page.getByRole('button', { name: '检查版本', exact: true }).click();
+    await page.getByText('版本检查已结束', { exact: true }).waitFor();
+    assert.equal(await page.getByLabel('CLI 输出', { exact: true }).textContent(), 'fixture-cli 1.0');
+    assert.ok(await page.evaluate(() => window.__externalFixture.configs.some(item => item.kind === 'codex' && item.model === 'fixture-model')));
+    report.checks.push((ide ? 'IDEA' : 'PC') + ' CLI 配置自动保存、版本检查、输出可选中');
+    const task = page.getByRole('textbox', { name: 'CLI 任务', exact: true }); await task.fill('检查并修复独立夹具');
+    await page.getByRole('button', { name: '执行任务', exact: true }).click();
+    await page.getByText('CLI 正在执行', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: '执行任务', exact: true }).isDisabled(), true);
+    await page.evaluate(() => { window.__externalFixture.readFailure = true; });
+    await page.getByRole('button', { name: '读取输出', exact: true }).click();
+    await page.getByRole('alert').filter({ hasText: '合成输出读取失败' }).waitFor();
+    await page.evaluate(() => { window.__externalFixture.readFailure = false; });
+    await page.getByRole('button', { name: '停止任务', exact: true }).click();
+    await page.getByText('CLI 已退出 · 退出码 1', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => window.__externalFixture.calls.filter(item => item.command === 'start').length), 1);
+    report.checks.push((ide ? 'IDEA' : 'PC') + ' 执行时禁止重复提交，读取失败不重放，停止后收敛');
+    await page.getByRole('button', { name: 'Kimi CLI', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: '执行任务', exact: true }).isDisabled(), true);
+    await page.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    await page.evaluate(() => { window.__externalFixture.conflict = true; });
+    await program.fill('D:/fixture-tools/claude.exe');
+    await page.getByRole('button', { name: '检查版本', exact: true }).click();
+    await page.getByText(/CLI 配置已在另一端修改/).first().waitFor();
+    assert.equal(await program.inputValue(), 'D:/fixture-tools/claude.exe');
+    await page.getByRole('button', { name: 'Gemini CLI', exact: true }).click();
+    assert.equal(await page.getByRole('button', { name: 'Claude Code', exact: true }).getAttribute('aria-current'), 'page');
+    await page.evaluate(() => { window.__externalFixture.conflict = false; });
+    await page.getByRole('button', { name: '重试保存', exact: true }).click();
+    await page.getByRole('button', { name: 'Gemini CLI', exact: true }).click();
+    report.checks.push((ide ? 'IDEA' : 'PC') + ' Kimi 授权边界、跨端保存冲突保留草稿并阻止切页');
+    for (const theme of ['dark', 'light']) {
+      await page.locator('#app').evaluate((element, next) => { element.dataset.theme = next; }, theme);
+      await page.screenshot({ path: path.join(output, `${ide ? 'idea' : 'pc'}-${theme}.png`) });
+      assert.equal(await page.locator('#app').evaluate(element => element.scrollWidth > element.clientWidth + 2), false);
+    }
+    await context.close();
+  }
+  assert.deepEqual(report.errors, []);
+} finally {
+  await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
+  await browser?.close(); await server?.close();
+}
+console.log(JSON.stringify(report, null, 2));

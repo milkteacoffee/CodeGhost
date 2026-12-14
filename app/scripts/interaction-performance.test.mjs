@@ -1,0 +1,384 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { browserTestEnvironment } from './browser-test-environment.mjs';
+import { interactionBackendFixture } from './interaction-performance-fixture.mjs';
+
+const environment = browserTestEnvironment(import.meta.url);
+const { chromium } = createRequire(import.meta.url)(fileURLToPath(environment.moduleUrl));
+const baseline = process.argv.includes('--baseline');
+const baselineRef = process.env.CODEGHOST_PERFORMANCE_BASELINE ?? 'HEAD';
+const coverage = process.env.CODEGHOST_PERFORMANCE_COVERAGE === 'true';
+const originals = new Map();
+if (baseline) {
+  const changed = execFileSync('git', ['diff', '--name-only', baselineRef, '--', 'app/src'], { cwd: environment.repositoryRoot,
+    encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+  for (const relative of changed) {
+    if (relative.includes('/__tests__/')) continue;
+    let source;
+    try { source = execFileSync('git', ['show', baselineRef + ':' + relative],
+      { cwd: environment.repositoryRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch { continue; }
+    originals.set(path.resolve(environment.repositoryRoot, relative).replaceAll('\\', '/'),
+      relative === 'app/src/App.tsx' ? source.replace(/^function Shell\(\)/m, 'export function Shell()') : source);
+  }
+}
+const output = path.resolve(process.env.CODEGHOST_INTERACTION_OUTPUT ?? path.join(environment.repositoryRoot,
+  '.dgb-local', 'interaction-performance-20261103', (baseline ? 'before-' : 'after-') + Date.now()));
+const CLICK_COUNT = 24;
+const P95_FRAME_BUDGET_MS = 100;
+const MAX_FRAME_BUDGET_MS = 250;
+const viewport = { width: Number(process.env.CODEGHOST_DESKTOP_WIDTH ?? 1600),
+  height: Number(process.env.CODEGHOST_DESKTOP_HEIGHT ?? 1000) };
+assert.ok(viewport.width >= 1024 && viewport.height >= 720, '只接受桌面窗口尺寸');
+const report = { status: 'running', baseline, scope: '真实 Shell/页面；160 条当前消息、120 会话；独立桌面浏览器，合成 IPC',
+  baselineRef: baseline ? baselineRef : null, checks: [], errors: [], blocked: [], metrics: {} };
+await mkdir(output, { recursive: true });
+let server, browser, context, page;
+const check = async (name, action) => { await action(); report.checks.push(name); };
+const counts = () => page.evaluate(() => ({ ...window.__interactionRenders }));
+const percentile = (values, ratio) => values.slice().sort((left, right) => left - right)[Math.ceil(values.length * ratio) - 1];
+
+async function measure(name, action, count = CLICK_COUNT) {
+  await page.evaluate(() => { window.__interactionCommits.length = 0; window.__interactionLongTasks.length = 0; });
+  const before = await counts();
+  const nativeBefore = await page.evaluate(() => window.__interactionBackend.calls.length);
+  const durations = [];
+  for (let index = 0; index < count; index += 1) {
+    durations.push(await page.evaluate(async command => {
+      const start = performance.now();
+      if (command === 'left') document.querySelector('[aria-controls="sidebar-panel"]').click();
+      if (command === 'right') document.querySelector('[aria-controls="review-panel"]').click();
+      if (command === 'toast') window.__interaction.dispatch({ type: 'TOAST', payload: '合成提示 ' + start });
+      if (command.startsWith('selector:')) document.querySelector(command.slice('selector:'.length)).click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return performance.now() - start;
+    }, action));
+  }
+  await page.evaluate(() => window.__interaction.flush());
+  const after = await counts();
+  const stats = await page.evaluate(() => ({ commits: window.__interactionCommits,
+    longTasks: window.__interactionLongTasks, nativeCalls: window.__interactionBackend.calls }));
+  const value = { p50Ms: percentile(durations, 0.5), p95Ms: percentile(durations, 0.95), maxMs: Math.max(...durations),
+    renders: Object.fromEntries(Object.keys(after).map(key => [key, after[key] - (before[key] ?? 0)])),
+    commitCount: stats.commits.length, maxRenderMs: Math.max(0, ...stats.commits.map(commit => commit.duration)),
+    longTasks: stats.longTasks, nativeCalls: stats.nativeCalls.slice(nativeBefore).reduce((result, command) => {
+      result[command] = (result[command] ?? 0) + 1; return result;
+    }, {}) };
+  report.metrics[name] = value;
+  if (!baseline) {
+    assert.ok(value.p95Ms <= P95_FRAME_BUDGET_MS, name + ' P95 ' + value.p95Ms + 'ms');
+    assert.ok(value.maxMs <= MAX_FRAME_BUDGET_MS, name + ' max ' + value.maxMs + 'ms');
+  }
+  return value;
+}
+
+try {
+  server = await createServer({ root: environment.appRoot, configFile: false, envDir: false,
+    appType: 'custom', cacheDir: path.join(output, 'vite-cache'),
+    resolve: { alias: { '@generated/version-history': environment.versionHistory } },
+    plugins: [tailwindcss(), { name: 'interaction-render-counters', enforce: 'pre',
+      resolveId(source, importer) {
+        if (!importer || !source.startsWith('.')) return;
+        const resolved = path.resolve(path.dirname(importer.split('?')[0]), source).replaceAll('\\', '/');
+        return [resolved, resolved + '.tsx', resolved + '.ts', resolved + '.css'].find(candidate => originals.has(candidate));
+      },
+      load(id) { return originals.get(id.replaceAll('\\', '/').split('?')[0]); },
+      transform(code, id) {
+      const normalized = id.replaceAll('\\', '/').split('?')[0];
+      const original = originals.get(normalized);
+      code = original ?? code;
+      const entries = { 'Chat.tsx': 'Chat', 'Sidebar.tsx': 'Sidebar', 'Review.tsx': 'WorkspaceReview',
+        'TopBar.tsx': 'WorkbenchTopBar', 'Modals.tsx': 'ModalSettings' };
+      const component = entries[normalized.split('/').at(-1)];
+      if (coverage || !normalized.includes('/src/components/') || !component) return original;
+      const anchor = code.split('\n').find(line => line.includes('function ' + component + '('))?.trim();
+      assert.ok(anchor);
+      return code.replace(anchor, anchor + ' window.__interactionRenders ??= {}; window.__interactionRenders.' +
+        component + ' = (window.__interactionRenders.' + component + ' ?? 0) + 1;');
+    } }, react()], server: { host: '127.0.0.1', port: 0, strictPort: true } });
+  server.middlewares.use('/interaction-preview', async (_request, response, next) => {
+    try {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      response.end(await server.transformIndexHtml('/interaction-preview', '<!doctype html><html lang="zh-CN">' +
+        '<meta charset="UTF-8"><script type="module" src="/src/__tests__/interaction-performance.browser.tsx"></script></html>'));
+    } catch (error) { next(error); }
+  });
+  await server.listen();
+  const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+  browser = await chromium.launch({ executablePath: environment.browser, headless: true });
+  report.browser = await browser.version(); report.viewport = viewport;
+  context = await browser.newContext({ viewport, locale: 'zh-CN' });
+  await context.route('**/*', route => {
+    if (new URL(route.request().url()).origin === origin) return route.continue();
+    report.blocked.push(route.request().url()); return route.abort();
+  });
+  await context.addInitScript(interactionBackendFixture);
+  page = await context.newPage();
+  page.on('pageerror', error => report.errors.push(String(error)));
+  if (coverage) await page.coverage.startJSCoverage({ resetOnNavigation: false });
+  await page.goto(origin + '/interaction-preview');
+  await page.locator('.assistant-turn').last().waitFor({ state: 'attached' });
+  await page.locator('.sidebar .session-item').first().waitFor();
+  await page.waitForFunction(() => window.__interaction?.read().sessionId === 'interaction-session-0');
+  await page.evaluate(() => window.__interaction.flush());
+  await page.locator('#chatInput').fill('性能回归保留的草稿');
+  await check('连续左右侧栏切换且草稿、会话不丢失', async () => {
+    const left = await measure('left-panel', 'left');
+    const right = await measure('right-panel', 'right');
+    assert.equal(await page.evaluate(() => window.__interaction.read().sidebarCollapsed), false);
+    assert.equal(await page.evaluate(() => window.__interaction.read().reviewCollapsed), false);
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+    assert.equal(await page.locator('.msg-user').count(), 80);
+    if (!baseline && !coverage) {
+      assert.equal(left.renders.Chat, 0); assert.equal(right.renders.Chat, 0);
+      assert.equal(left.nativeCalls.git_list_branches ?? 0, 0);
+      assert.ok((right.nativeCalls.git_status ?? 0) <= 12);
+    }
+  });
+  await check('连续提示不重绘历史消息，输入区不再生成重复设置入口', async () => {
+    const toast = await measure('toast', 'toast');
+    if (!baseline && !coverage) assert.equal(toast.renders.Chat, 0);
+    assert.equal(await page.getByRole('button', { name: '任务设置', exact: true }).count(), 0);
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+  });
+  await check('模型与执行方式下拉连续开关', async () => {
+    await measure('model-menu', 'selector:.sel-model', 12);
+    assert.equal(await page.locator('.composer-control-anchor .sel[aria-label^="执行方式"]').isVisible(), true);
+    await measure('execution-menu', 'selector:.composer-control-anchor .sel[aria-label^="执行方式"]', 12);
+    assert.equal(await page.evaluate(() => window.__interaction.read().modelPanelOpen), false);
+    assert.equal(await page.evaluate(() => window.__interaction.read().execPanelOpen), false);
+  });
+  await check('同一事件内快速点击保留奇偶性，不丢弃用户动作', async () => {
+    const burst = async (selector, count) => page.evaluate(async ({ selector, count }) => {
+      const button = document.querySelector(selector);
+      for (let index = 0; index < count; index += 1) button.click();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }, { selector, count });
+    for (const [selector, field] of [['[aria-controls="sidebar-panel"]', 'sidebarCollapsed'],
+      ['[aria-controls="review-panel"]', 'reviewCollapsed']]) {
+      await burst(selector, 50);
+      if (!baseline) assert.equal(await page.evaluate(field => window.__interaction.read()[field], field), false);
+      await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { sidebarCollapsed: false, reviewCollapsed: false } }));
+      await burst(selector, 51);
+      if (!baseline) assert.equal(await page.evaluate(field => window.__interaction.read()[field], field), true);
+      await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { sidebarCollapsed: false, reviewCollapsed: false } }));
+    }
+  });
+  await check('桌面左右拖宽按帧合并，松手或失焦保存最终宽度', async () => {
+    const before = await counts();
+    for (const [side, expected] of [['left', 370], ['right', 430]]) {
+      const result = await page.evaluate(async ({ side, expected }) => {
+        const label = side === 'left' ? '调整会话侧栏宽度' : '调整审查侧栏宽度';
+        const separator = document.querySelector('[aria-label="' + label + '"]');
+        const before = window.__interactionBackend.calls.filter(command => command === 'persistent_kv_set').length;
+        const key = 'codeghost.' + side + 'Width';
+        const legacyBefore = window.__interactionBackend.writes.filter(value => value === key).length;
+        const initialWidth = Number(separator.getAttribute('aria-valuenow'));
+        const startX = 500;
+        separator.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: startX }));
+        for (let index = 0; index < 200; index += 1) {
+          const width = index === 199 ? expected : 280 + index % 50;
+          window.dispatchEvent(new MouseEvent('mousemove', { clientX: startX + (width - initialWidth) * (side === 'left' ? 1 : -1) }));
+        }
+        const writesDuringDrag = window.__interactionBackend.calls.filter(command => command === 'persistent_kv_set').length - before;
+        const legacyDuringDrag = window.__interactionBackend.writes.filter(value => value === key).length - legacyBefore;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        window.dispatchEvent(new Event(side === 'left' ? 'mouseup' : 'blur'));
+        await window.__interaction.flush();
+        return { writesDuringDrag, legacyDuringDrag,
+          legacyWrites: window.__interactionBackend.writes.filter(value => value === key).length - legacyBefore,
+          value: window.__interactionBackend.disk.get(key),
+          writes: window.__interactionBackend.calls.filter(command => command === 'persistent_kv_set').length - before };
+      }, { side, expected });
+      report.metrics['drag-' + side] = result;
+      if (baseline) await page.evaluate(() => window.dispatchEvent(new MouseEvent('mouseup')));
+      assert.equal(result.value, String(expected));
+      if (!baseline) {
+        assert.equal(result.writesDuringDrag, 0); assert.equal(result.writes, 2);
+        assert.equal(result.legacyDuringDrag, 0); assert.equal(result.legacyWrites, 1);
+      }
+    }
+    const separator = page.getByRole('separator', { name: '调整会话侧栏宽度' });
+    await separator.focus(); await separator.press('Home');
+    assert.equal(await separator.getAttribute('aria-valuenow'), '180');
+    const maximum = Number(await separator.getAttribute('aria-valuemax'));
+    await separator.press('End'); assert.equal(Number(await separator.getAttribute('aria-valuenow')), maximum);
+    await separator.press('ArrowLeft'); assert.equal(Number(await separator.getAttribute('aria-valuenow')), maximum - 10);
+    await separator.press('Enter'); assert.equal(Number(await separator.getAttribute('aria-valuenow')), maximum - 10);
+    if (!baseline && !coverage) assert.equal((await counts()).Chat - before.Chat, 0);
+  });
+  await check('会话、自动化、历史、审查视图和收起恢复', async () => {
+    const navigation = page.locator(baseline ? '.side-tabs' : '.cg-workspace-navigation');
+    for (const name of [baseline ? '任务' : '自动化', '历史', '会话']) await navigation.getByRole('button', { name, exact: true }).click();
+    const search = page.getByRole('searchbox', { name: '搜索会话、任务或历史', exact: true });
+    await search.fill('合成会话 1');
+    const searchNode = await search.elementHandle();
+    await page.locator('[aria-controls="sidebar-panel"]').click();
+    await page.locator('[aria-controls="sidebar-panel"]').click();
+    if (!baseline) { assert.equal(await search.inputValue(), '合成会话 1'); assert.equal(await searchNode.evaluate(node => node.isConnected), true); }
+    await search.fill('');
+    for (const name of ['文件变更', '提交历史']) await page.getByRole('tab', { name, exact: true }).click();
+    await page.getByRole('textbox', { name: 'Git 提交说明' }).fill('合成说明不提交');
+    await page.locator('[aria-controls="review-panel"]').click();
+    await page.locator('[aria-controls="review-panel"]').click();
+    if (!baseline) assert.equal(await page.getByRole('textbox', { name: 'Git 提交说明' }).inputValue(), '合成说明不提交');
+    await page.getByRole('tab', { name: '文件变更', exact: true }).click();
+    await page.getByRole('combobox', { name: '文件比较基准', exact: true }).click();
+    await page.getByRole('option', { name: '任务 · 修改前快照', exact: true }).click();
+    await page.getByRole('tab', { name: '浏览器', exact: true }).click();
+    await page.getByRole('textbox', { name: '网站地址' }).fill('localhost:3000');
+    await page.locator('[aria-controls="review-panel"]').click();
+    await page.locator('[aria-controls="review-panel"]').click();
+    assert.equal(await page.getByRole('textbox', { name: '网站地址' }).inputValue(), 'localhost:3000');
+    await page.getByRole('tab', { name: '变更审查', exact: true }).click();
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+  });
+  await check('全部设置分类切页、帮助、反馈和关于可交互', async () => {
+    await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalSettings: true } }));
+    await page.locator('#settings-tab-general').waitFor();
+    const tabs = ['general', 'models', 'usage', 'diagnostics', 'feedback', 'about', 'agent', 'language', 'mcp', 'search', 'shortcuts'];
+    const before = await counts();
+    const durations = [];
+    const samples = [];
+    for (const tab of [...tabs, ...tabs]) {
+      durations.push(await page.evaluate(async tab => {
+        const start = performance.now(); document.querySelector('#settings-tab-' + tab).click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return performance.now() - start;
+      }, tab));
+      samples.push({ tab, duration: durations.at(-1) });
+      assert.equal(await page.locator('#settings-tab-' + tab).getAttribute('aria-selected'), 'true');
+    }
+    report.metrics['settings-pages'] = { p95Ms: percentile(durations, 0.95), maxMs: Math.max(...durations),
+      chatRenders: (await counts()).Chat - before.Chat, samples };
+    if (!baseline && !coverage) assert.equal(report.metrics['settings-pages'].chatRenders, 0);
+    if (!baseline) assert.ok(report.metrics['settings-pages'].p95Ms <= P95_FRAME_BUDGET_MS);
+    if (!baseline) {
+      await page.locator('#settings-tab-about').click();
+      const history = page.getByRole('list', { name: 'CodeGhost 历史版本更新记录' });
+      const latest = await history.locator('li strong').first().textContent();
+      assert.equal(await history.locator('li').count(), 20);
+      const pager = page.getByRole('navigation', { name: '历史版本分页' });
+      await pager.getByRole('button', { name: '下一页', exact: true }).click();
+      assert.notEqual(await history.locator('li strong').first().textContent(), latest);
+      await pager.getByRole('button', { name: '上一页', exact: true }).click();
+      assert.equal(await history.locator('li strong').first().textContent(), latest);
+      await pager.getByRole('button', { name: '最早版本', exact: true }).click();
+      assert.equal(await history.locator('li strong').last().textContent(), 'v0.0.0.1');
+      await pager.getByRole('button', { name: '最新版本', exact: true }).click();
+      assert.equal(await history.locator('li strong').first().textContent(), latest);
+    }
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalSettings: false } }));
+    await page.getByRole('separator', { name: '调整会话侧栏宽度' }).press('Home');
+    await page.getByRole('separator', { name: '调整审查侧栏宽度' }).press('Home');
+    await page.getByRole('button', { name: '查看上下文用量', exact: true }).click();
+    await page.getByRole('button', { name: '调整上下文上限', exact: true }).click();
+    await page.getByRole('dialog', { name: '对话上限' }).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+  });
+  if (!baseline) await check('查看长历史与回到最新只更新滚动控件，显式定位仍可用', async () => {
+    const before = await counts();
+    const scroll = page.locator('.chat-scroll');
+    await scroll.evaluate(element => { element.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); element.scrollTop = 0; });
+    await page.getByRole('button', { name: '回到最新消息', exact: true }).waitFor();
+    await page.evaluate(() => window.dispatchEvent(new Event('codeghost:scroll-to-latest')));
+    await page.waitForFunction(() => { const element = document.querySelector('.chat-scroll');
+      return element.scrollHeight - element.clientHeight - element.scrollTop < 8; });
+    await scroll.evaluate(element => { element.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); element.scrollTop = 0; });
+    await page.getByRole('button', { name: '回到最新消息', exact: true }).click();
+    await page.waitForFunction(() => { const element = document.querySelector('.chat-scroll');
+      return element.scrollHeight - element.clientHeight - element.scrollTop < 8; });
+    if (!coverage) assert.equal((await counts()).Chat - before.Chat, 0);
+  });
+  if (!baseline) await check('拖宽边界、相同宽度和拖动中收起保留最终值', async () => {
+    for (const side of ['left', 'right']) {
+      await page.getByRole('separator', { name: side === 'left' ? '调整审查侧栏宽度' : '调整会话侧栏宽度' }).press('Home');
+      const separator = page.getByRole('separator', { name: side === 'left' ? '调整会话侧栏宽度' : '调整审查侧栏宽度' });
+      await separator.focus(); await separator.press('Home');
+      await separator.press(side === 'left' ? 'ArrowRight' : 'ArrowLeft');
+      assert.equal(await separator.getAttribute('aria-valuenow'), side === 'left' ? '190' : '270');
+      await separator.press('End'); await separator.press('Home');
+      await page.evaluate(() => window.__interaction.flush());
+      const writes = await page.evaluate(() => window.__interactionBackend.writes.length);
+      await separator.press('Home'); await separator.press('Enter');
+      await page.evaluate(() => window.__interaction.flush());
+      assert.equal(await page.evaluate(() => window.__interactionBackend.writes.length), writes);
+      const result = await page.evaluate(async side => {
+        const separator = document.querySelector('[aria-label="' + (side === 'left' ? '调整会话侧栏宽度' : '调整审查侧栏宽度') + '"]');
+        const maximum = separator.getAttribute('aria-valuemax');
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: 10 }));
+        separator.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: side === 'left' ? 5000 : -5000 }));
+        window.dispatchEvent(new MouseEvent('mouseup'));
+        await window.__interaction.flush();
+        return { actual: window.__interactionBackend.disk.get('codeghost.' + side + 'Width'), maximum };
+      }, side);
+      assert.equal(result.actual, result.maximum);
+    }
+    await page.getByRole('separator', { name: '调整审查侧栏宽度' }).press('Home');
+    await page.evaluate(async () => {
+      const separator = document.querySelector('[aria-label="调整会话侧栏宽度"]');
+      separator.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: Number(separator.getAttribute('aria-valuenow')) }));
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: 315 }));
+      window.__interaction.dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'left' } });
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      await window.__interaction.flush();
+    });
+    assert.equal(await page.evaluate(() => window.__interactionBackend.disk.get('codeghost.leftWidth')), '315');
+    await page.locator('[aria-controls="sidebar-panel"]').click();
+    assert.equal(await page.getByRole('separator', { name: '调整会话侧栏宽度' }).getAttribute('aria-valuenow'), '315');
+    await page.getByRole('separator', { name: '调整会话侧栏宽度' }).press('Home');
+    await page.getByRole('separator', { name: '调整审查侧栏宽度' }).press('Home');
+  });
+  if (!baseline) await check('命令面板、模型设置、对话选模与本地工具可打开，不跳素材页或丢草稿', async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('codeghost:command-palette')));
+    await page.getByRole('dialog', { name: '命令面板', exact: true }).waitFor();
+    await page.getByRole('textbox', { name: '搜索命令' }).fill('侧栏');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalModels: true } }));
+    await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭窗口', exact: true }).click();
+    await page.evaluate(() => window.dispatchEvent(new Event('codeghost:generation-studio')));
+    assert.equal(await page.getByRole('main', { name: '素材生成工作台', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('dialog', { name: '生成素材', exact: true }).count(), 0);
+    await measure('conversation-model-picker', 'selector:.sel-model');
+    assert.equal(await page.locator('#review-panel').isVisible(), true);
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+    for (const [event, close] of [['maker', '关闭工具制作'], ['library', '关闭工具库'],
+      ['maintenance', '关闭维护'], ['transfer', '关闭开放资产']]) {
+      await page.evaluate(event => window.dispatchEvent(new CustomEvent('codeghost:local-tool-' + event,
+        { detail: event === 'maintenance' ? { registrationId: 'a'.repeat(64) } : {} })), event);
+      await page.getByRole('alert').filter({ hasText: '合成性能场景不访问本地工具资产' }).waitFor();
+      await page.getByRole('button', { name: close, exact: true }).click();
+      if (event === 'maintenance' || event === 'transfer') await page.getByRole('button', { name: '关闭工具库', exact: true }).click();
+    }
+    await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { exec: 'plan', model: '' } }));
+    assert.match(await page.locator('.ctrl-models .sel[aria-label^="执行方式"]').textContent(), /先给我看方案/);
+    await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { exec: 'fullauto', model: 'fixture-model' } }));
+    assert.match(await page.locator('.ctrl-models .sel[aria-label^="执行方式"]').textContent(), /放手去做/);
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+  });
+  report.unknown = await page.evaluate(() => window.__interactionBackend.unknown);
+  assert.deepEqual(report.unknown, []);
+  await page.screenshot({ path: path.join(output, 'desktop.png') });
+  assert.deepEqual(report.errors, []);
+  report.status = 'passed';
+} catch (error) {
+  report.status = 'failed'; report.failure = String(error.stack ?? error);
+  if (page) await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => undefined);
+  process.exitCode = 1;
+} finally {
+  if (page) report.unknown = await page.evaluate(() => window.__interactionBackend?.unknown).catch(() => []);
+  if (coverage && page) await writeFile(path.join(output, 'v8-coverage.json'), JSON.stringify(await page.coverage.stopJSCoverage()));
+  await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
+  await context?.close(); await browser?.close(); await server?.close();
+  console.log(JSON.stringify({ status: report.status, output, metrics: report.metrics, failure: report.failure }, null, 2));
+}

@@ -1,0 +1,12 @@
+/* 异常不伪装成执行结果，默认只显示一行；参数源码按需查看。 */
+#app .model-tool-block { min-width: 0; margin: 8px 0; border: 0; border-left: 2px solid color-mix(in srgb, var(--warning) 55%, transparent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--ink) 3%, transparent); }
+#app .model-tool-block > summary { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 7px 10px; color: var(--ink-2); font-size: 12px; font-weight: 500; cursor: pointer; }
+#app .model-tool-block > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+#app .model-tool-state { color: var(--warning); }
+#app .model-tool-live { margin-left: auto; color: var(--ink-3); font-weight: 400; }
+#app .model-tool-body { min-width: 0; padding: 0 12px 12px; color: var(--ink-3); font-size: 12px; line-height: 1.65; }
+#app .model-tool-body p { margin: 0 0 8px; }
+#app .model-tool-name { color: var(--ink-2); overflow-wrap: anywhere; }
+#app .model-tool-field { min-width: 0; margin-top: 8px; }
+#app .model-tool-field > span { color: var(--ink-2); font-weight: 500; overflow-wrap: anywhere; }
+#app .model-tool-field pre { max-height: 240px; overflow: auto; margin: 4px 0 0; padding: 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--ink) 4%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-family: var(--font-mono, monospace); font-size: 12px; }

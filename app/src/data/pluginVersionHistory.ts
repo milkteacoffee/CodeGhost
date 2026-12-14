@@ -1,0 +1,20 @@
+/** 按已提交插件清单记录真实四段版本；早期preview编号不混入新的发版序列。 */
+export const PLUGIN_VERSION_HISTORY = [
+  { version:'0.0.0.17',date:'2026-12-06',title:'项目文件树与编辑器标签右键引用文件或目录，保留原草稿并聚焦当前输入区。',commit:'',category:'修复' },
+  { version:'0.0.0.16',date:'2026-12-06',title:'整轮输出复用PC的思考、执行、结论与变更组件，运行中隐藏回复操作，保留真实命令时间。',commit:'',category:'修复' },
+  { version:'0.0.0.15',date:'2026-12-06',title:'设置说明默认收纳，双端共用折叠过程与思考摘要，完整保留Markdown结论。',commit:'',category:'修复' },
+  { version:'0.0.0.14',date:'2026-12-06',title:'恢复双端单行输入布局，思考合入模型菜单，上下文紧邻发送，命令统计回到结果末尾。',commit:'',category:'修复' },
+  { version:'0.0.0.13',date:'2026-12-06',title:'统一双端设置卡片与项目管理，真实模型用量控制台，共享常规偏好与渠道刷新。',commit:'',category:'功能' },
+  { version:'0.0.0.12',date:'2026-12-06',title:'统一紧凑聊天输入，历史页隔离草稿和旧统计，长代码独立折叠。',commit:'08c6751',category:'修复' },
+  { version:'0.0.0.11',date:'2026-12-05',title:'接通放手去做与原生命令策略，保留中断交付和已执行进展。',commit:'1653ae0',category:'修复' },
+  { version:'0.0.0.10',date:'2026-12-05',title:'对齐思考状态、Markdown快照与历史工具记录。',commit:'ffd6310',category:'修复' },
+  { version:'0.0.0.9',date:'2026-12-05',title:'共享存储短暂占用自动恢复，清除已恢复的读取告警。',commit:'d281dd4',category:'修复' },
+  { version:'0.0.0.8',date:'2026-12-05',title:'全部共享历史分类与分页，PC续聊前同步插件最新上下文。',commit:'1cb27d6',category:'修复' },
+  { version:'0.0.0.7',date:'2026-12-05',title:'结果末尾集中折叠审查，大文件分页与读取恢复。',commit:'40d3926',category:'修复' },
+  { version:'0.0.0.6',date:'2026-12-05',title:'文件与会话右键管理、彩色文件树与共享输入交互。',commit:'53ace52',category:'功能' },
+  { version:'0.0.0.5',date:'2026-12-05',title:'区分标签与对话，共享输入与提示词增强，回复末尾审查文件，修复大历史读取。',commit:'',category:'功能' },
+  { version:'0.0.0.4',date:'2026-12-05',title:'共享存储增量探测、历史定向读取，隔离历史与模型配置故障。',commit:'e6e17b9',category:'性能' },
+  { version:'0.0.0.3',date:'2026-12-04',title:'共享代码智能与输入区，支持手动刷新供应商和模型。',commit:'1b861e4',category:'功能' },
+  { version:'0.0.0.2',date:'2026-12-04',title:'PC窗口关闭时独立识别、准备并启动本地CLI。',commit:'5b78109',category:'修复' },
+  { version:'0.0.0.1',date:'2026-12-04',title:'完整展示Markdown结论，共享外观并支持多个本地模型服务。',commit:'0dda14a',category:'修复' },
+] as const;

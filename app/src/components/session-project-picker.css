@@ -1,0 +1,16 @@
+.session-project-picker { width: 520px; max-width: calc(100vw - 48px); }
+.session-project-picker .modal-body { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+.session-project-note { margin: 0; color: var(--ink-2); font-size: var(--text-control); }
+.session-project-options { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+.session-project-option { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--hairline); border-radius: var(--r-lg); color: var(--ink-2); cursor: pointer; }
+.session-project-option:hover { background: var(--surface-2); color: var(--ink); }
+.session-project-option[data-selected="true"] { background: var(--selection-bg); border-color: var(--accent); color: var(--ink); }
+.session-project-option input { flex: none; accent-color: var(--accent); }
+.session-project-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.session-project-option > .ic { flex: none; }
+.session-project-option > span { min-width: 0; }
+.session-project-option strong { display: block; font-weight: 600; }
+.session-project-option small { display: block; margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
+.session-project-selected { display: flex; gap: 10px; align-items: center; color: var(--ink-2); overflow-wrap: anywhere; }
+.session-project-error { margin: 0; color: var(--danger); }
+.session-project-picker .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--hairline); }

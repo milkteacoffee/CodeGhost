@@ -1,0 +1,12 @@
+.process-service { margin: 12px 0; padding: 16px; background: var(--surface-2); border-radius: 10px; display: grid; gap: 10px; min-width: 0; }
+.process-service h4, .process-service p { margin: 0; }
+.process-service h4 { font-size: var(--text-control); }
+.process-service p, .process-service [role="status"], .process-service-result span { color: var(--ink-2); font-size: var(--text-caption); }
+.process-service label { display: grid; gap: 6px; font-size: var(--text-caption); }
+.process-service input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--hairline-2); border-radius: 8px; background: var(--surface-1); color: var(--ink); font: var(--text-caption) var(--font-code); }
+.process-service-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.process-service .btn:focus-visible, .process-service input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.process-service [role="alert"], .process-service-result[data-ready="false"] strong { color: var(--warning); }
+.process-service-result { display: grid; gap: 5px; min-width: 0; }
+.process-service-result[data-ready="true"] strong { color: var(--success, var(--accent)); }
+.process-service-result pre { max-height: 180px; margin: 4px 0; white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; font: var(--text-caption)/1.6 var(--font-code); }

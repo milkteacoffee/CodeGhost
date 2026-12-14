@@ -1,0 +1,17 @@
+/* 权限设置独立加载样式，避免依赖对话输入栏先行挂载。 */
+.execution-preferences-card {
+  padding: 18px; border: 1px solid var(--hairline); border-radius: 12px;
+  background: var(--surface-1); color: var(--ink); font-size: 12px;
+}
+.execution-preferences-card h3 { margin: 0 0 12px; font-size: 14px; }
+.execution-preferences-card p { line-height: 1.7; }
+.execution-preferences-card > .sub { margin: 12px 0; color: var(--ink-3); }
+.execution-preferences-card select {
+  max-width: 100%; padding: 7px; background: var(--surface-control, var(--surface-2));
+  border: 1px solid var(--hairline); border-radius: 6px;
+}
+.execution-preferences-card summary { padding: 6px 0; color: var(--ink-3); cursor: pointer; }
+.execution-preferences-card [role="alert"] { color: var(--danger, #e36571); }
+.execution-preferences-card > [role="status"] { color: var(--ink-3); }
+.execution-preferences-card .compact-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.execution-preferences-card .compact-actions button { padding: 7px 12px; font-size: 12px; }

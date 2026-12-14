@@ -1,0 +1,13 @@
+CodeGhost
+Original CodeGhost source is provided under Apache License 2.0.
+The license does not grant rights to use product names or logos as endorsements.
+
+Retain the notices and terms supplied with third-party materials, including:
+- portable-pty, MIT, app/src-tauri/vendor/portable-pty/LICENSE.md
+- shadcn/ui, MIT, app/public/third-party/shadcn-ui.txt
+- Lucide, plugins/jetbrains/src/main/resources/META-INF/lucide-license.txt
+- Superpowers skills, MIT, app/skills/*/references/license.md
+- Microsoft WebView2 terms, app/scripts/licenses/webview2-fixed-version.html
+
+Third-party dependencies, names and artwork remain subject to their own terms.
+Redistributors should review the license files of the dependencies they ship.

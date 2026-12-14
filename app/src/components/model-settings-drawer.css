@@ -1,0 +1,51 @@
+.model-settings-drawer { display: grid; gap: 20px; }
+.model-drawer-save { display: flex; justify-content: flex-end; min-height: 20px; }
+.model-settings-drawer fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.model-settings-drawer section + section { margin-top: 24px; }
+.model-settings-drawer h3 { margin: 0 0 14px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.model-drawer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.model-settings-drawer label { display: grid; min-width: 0; gap: 8px; color: var(--ink-2); font-size: 13px; }
+.model-settings-drawer :is(label + label, .field + label) { margin-top: 12px; }
+.model-settings-drawer .model-drawer-grid > label { margin-top: 0; }
+.model-settings-drawer .field { margin: 0 0 12px; }
+.model-settings-drawer input:not([type="checkbox"]), .model-settings-drawer textarea {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px; padding: 9px 12px;
+  border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink); font: 13px/1.6 var(--font-ui); outline: none;
+}
+.model-settings-drawer input:read-only { color: var(--ink-3); }
+.model-settings-drawer input:focus-visible, .model-settings-drawer textarea:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.model-settings-drawer input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent); }
+.model-settings-drawer .model-output-capabilities { display: flex; flex-wrap: wrap; gap: 12px; }
+.model-settings-drawer .model-output-capabilities legend { margin-bottom: 12px; color: var(--ink-3); font-size: 12px; }
+.model-settings-drawer .model-output-capabilities label { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 9px 12px; background: var(--surface-control); border-radius: 8px; }
+.model-settings-drawer .model-output-capabilities :is(.hint, button) { flex-basis: 100%; }
+.model-settings-drawer .model-generation-settings { margin: 0; padding: 0; border: 0; }
+.model-settings-drawer .hint { margin-block: 8px; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.model-settings-drawer .settings-disclosure { margin-top: 12px; }
+.model-settings-drawer .context-window-input input { width: 0; padding-right: 0; background: transparent; box-shadow: none; }
+.model-settings-drawer .context-window-field { width: 100%; min-width: 0; }
+.model-settings-drawer .context-window-input { width: 100%; }
+@media (forced-colors: active) { .model-settings-drawer input { border: 1px solid ButtonText; } }
+.model-form-overlay { position: fixed; inset: 0; z-index: 1190; background: #0007; backdrop-filter: blur(3px); }
+.model-form-dialog { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1200; width: min(620px, calc(100vw - 40px)); max-height: calc(100dvh - 64px); display: flex; flex-direction: column; border: 1px solid var(--hairline, #8882); border-radius: 14px; background: var(--surface-raise, #18181b); color: var(--ink); box-shadow: 0 20px 70px #0005; outline: none; }
+.model-form-dialog > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 22px 24px 16px; flex: none; border-bottom: 1px solid var(--hairline); }
+.model-form-dialog > header h2 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.model-form-dialog > header p { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+.model-form-body { min-height: 0; padding: 22px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.model-form-dialog > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 16px 24px; border-top: 1px solid var(--hairline); }
+.model-form-dialog > footer .danger { background: var(--danger, #dc4646); color: #fff; border: 0; }
+.model-form-save-status { margin-left: auto; font-size: 11px; }
+.model-form-checks { display: flex; gap: 16px; flex-wrap: wrap; }
+.model-settings-drawer .model-form-checks > label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.model-form-checks legend { margin-bottom: 12px; font-size: 12px; color: var(--ink-3); }
+.model-form-body .model-drawer-grid { margin-top: 16px; }
+.model-form-body .settings-disclosure-body > section + section { margin-top: 24px; }
+.mm-provider-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mm-provider-picker > h3, .mm-provider-picker > .btn { grid-column: 1 / -1; }
+.mm-provider-picker > h3 { margin: 16px 0 4px; font-size: 12px; color: var(--ink-3); }
+.mm-provider-picker > button { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-control); text-align: left; color: var(--ink); font-size: 13px; }
+.mm-provider-picker > button:hover { background: var(--surface-hover); }
+.mm-delete-description { font-size: 13px; line-height: 1.8; color: var(--ink-2); }

@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { installPersistentKvFixture } from './persistent-kv-fixture';
+import type { AgentOptions } from '../api/agentTypes';
+import type { ToolCall } from '../api/tools';
+import { needsApproval } from '../api/agentTypes';
+import { toolExecutionMode, withinTaskWorkspace } from '../api/executionAccess';
+import { restoreCommandEvidence } from '../api/commandEvidence';
+
+const storage = new Map<string, string>();
+Object.assign(globalThis, { localStorage: {
+  getItem: (key: string) => storage.get(key) ?? null,
+  setItem: (key: string, value: string) => storage.set(key, value),
+  removeItem: (key: string) => storage.delete(key),
+} });
+const nativeCalls: Array<{ command: string; args: Record<string, unknown> }> = [];
+const invoke = async (command: string, args: Record<string, unknown> = {}) => {
+  nativeCalls.push({ command, args });
+  if (command === 'get_api_key') return 'synthetic-key';
+  if (command === 'read_file') return { success: true, data: 'fixture' };
+  if (command === 'path_exists') return { success: true, data: false };
+  if (command === 'write_file') return { success: true, changed: true };
+  if (command === 'checkpoint_capture') throw new Error('Outside changes must not enter project checkpoints');
+  if (command === 'exec_command') return { success: true, exit_code: 0, stdout: 'fixture-ok', stderr: '',
+    sandboxed: args.executionMode !== 'fullauto', workspace_changes: { paths: [], total: 0, complete: true } };
+  throw new Error('Unexpected native call: ' + command);
+};
+Object.assign(globalThis, { window: { __CODEGHOST_TEST__: true, __TAURI__: { core: { invoke } }, __TAURI_INTERNALS__: { invoke } } });
+installPersistentKvFixture();
+let replies: Array<string | ToolCall[] | { text: string; tools: ToolCall[] }> = [];
+const requestBodies: unknown[] = [];
+globalThis.fetch = async (_input, init) => {
+  requestBodies.push(JSON.parse(String(init?.body)));
+  const reply = replies.shift() ?? '已完成';
+  const calls = typeof reply === 'string' ? [] : Array.isArray(reply) ? reply : reply.tools;
+  const delta = typeof reply === 'string' ? { content: reply } : { ...(!Array.isArray(reply) ? { content: reply.text } : {}), tool_calls: calls.map((call, index) => ({
+    index, id: 'fixture-' + requestBodies.length + '-' + index, type: 'function',
+    function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+  })) };
+  return new Response('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n',
+    { headers: { 'content-type': 'text/event-stream' } });
+};
+const { runAgent } = await import('../api/agent');
+const options: AgentOptions = { providerId: 'deepseek', model: 'DeepSeek V3.2', apiKey: 'synthetic-key',
+  mode: 'fullauto', workspacePath: 'D:/fixture/Chats', autoVerifyAfterEdits: false, maxIterations: 4 };
+const command = (name: string): ToolCall[] => [{ name: 'exec_command', arguments: { cmd: 'fixture', args: [name], cwd: 'D:/outside' } }];
+const reset = () => { nativeCalls.length = 0; requestBodies.length = 0; };
+
+const { persistentStorage } = await import('../api/persistentKv');
+persistentStorage.setItem('codeghost.prefs.v1', JSON.stringify({ personalization: {
+  enabled: true, name: '小幽', address: '极客', frequency: 'quiet', style: 'mentor', dialect: 'sichuan', customPrompt: '先说明结论',
+} }));
+replies = ['独立合成回复'];
+await runAgent('解释一个概念', { ...options, interactionMode: 'chat' });
+assert.match(JSON.stringify(requestBodies[0]), /耐心的导师/);
+assert.match(JSON.stringify(requestBodies[0]), /没有本机文件、命令、网络工具或子 Agent 权限/);
+assert(!nativeCalls.some(call => ['write_file', 'exec_command'].includes(call.command)), '个性化不改变纯对话工具边界');
+persistentStorage.removeItem('codeghost.prefs.v1');
+reset();
+
+for (const mode of ['plan', 'autoedit', 'fullauto'] as const) {
+  assert.equal(needsApproval('read_file', mode), false);
+  assert.equal(needsApproval('write_file', mode), mode !== 'fullauto');
+  assert.equal(needsApproval('exec_command', mode), mode !== 'fullauto');
+  assert.equal(needsApproval('delete_file', mode), mode !== 'fullauto');
+  assert.equal(needsApproval('write_knowledge', mode), true);
+  assert.equal(toolExecutionMode(mode, true), 'autoedit');
+  assert.equal(toolExecutionMode(mode, false), mode);
+}
+assert(withinTaskWorkspace('src/../a.ts', 'D:/fixture/Chats'));
+assert(!withinTaskWorkspace('../outside/a.ts', 'D:/fixture/Chats'));
+assert(!withinTaskWorkspace('D:/fixture/Chats-other/a.ts', 'D:/fixture/Chats'));
+
+for (const mode of ['autoedit', 'fullauto'] as const) {
+  reset();
+  let approvals = 0;
+  replies = [command('run'), '命令已执行完成'];
+  await runAgent('执行已授权的本地命令', { ...options, mode,
+    onApprovalRequest: async () => { approvals++; return 'approve'; } });
+  assert.equal(approvals, mode === 'fullauto' ? 0 : 1);
+  const call = nativeCalls.find(call => call.command === 'exec_command');
+  assert.equal(call?.args.executionMode, mode);
+  assert.equal(call?.args.cwd, 'D:/outside');
+}
+
+reset();
+replies = [[{ name: 'write_file', arguments: { path: 'D:/outside/result.txt', content: 'fixture' } }], '文件已写入'];
+await runAgent('写入获准的外部文件', options);
+assert.equal(nativeCalls.find(call => call.command === 'write_file')?.args.executionMode, 'fullauto');
+assert(!nativeCalls.some(call => call.command === 'checkpoint_capture'));
+assert.match(JSON.stringify(requestBodies[0]), /资源范围|项目范围时保持项目边界/);
+assert.doesNotMatch(JSON.stringify(requestBodies[0]), /不受普通对话默认目录或命令沙箱限制/);
+
+reset();
+let asked = 0;
+replies = [command('one'), command('two'), '命令已执行'];
+await runAgent('执行两个获准命令', { ...options, permissionPolicy: { version: 1, deny: [], allow: [], ask: [{ tool: 'exec_command' }] },
+  onApprovalRequest: async () => { asked++; return 'approve-all'; } });
+assert.equal(asked, 2, '显式 ask 不得被全部放行覆盖');
+assert.equal(nativeCalls.filter(call => call.command === 'exec_command').length, 2);
+
+reset();
+replies = [command('denied'), '该命令已被禁止'];
+await runAgent('执行命令', { ...options, permissionPolicy: { version: 1, deny: [{ tool: 'exec_command' }], allow: [], ask: [] } });
+assert(!nativeCalls.some(call => call.command === 'exec_command'));
+
+reset();
+replies = [command('rejected'), '用户已取消执行'];
+await runAgent('执行命令', { ...options, permissionPolicy: { version: 1, deny: [], allow: [], ask: [{ tool: 'exec_command' }] },
+  onApprovalRequest: async () => 'reject' });
+assert(!nativeCalls.some(call => call.command === 'exec_command'));
+
+for (const decision of ['reject', 'timeout'] as const) {
+  reset();
+  const markdown = '# 暂停前已形成的回复\n\n```ts\nconst keep = 1;\n```\n\n|项|结果|\n|---|---|\n|读取|完成|';
+  replies = [[{ name: 'read_file', arguments: { path: 'readme.txt' } }], { text: markdown, tools: [
+    { name: 'exec_command', arguments: { cmd: 'fixture', args: ['requires-approval'] } },
+    { name: 'write_file', arguments: { path: 'must-not-write.txt', content: 'forbidden-after-stop' } },
+    { name: 'read_file', arguments: { path: 'must-not-read-after-stop.txt' } },
+  ] }];
+  let prompts = 0;
+  const stopped = await runAgent('读取说明并执行已授权任务', { ...options, mode: 'autoedit',
+    onApprovalRequest: async () => { prompts++; return decision; } });
+  assert.equal(prompts, 1); assert.equal(requestBodies.length, 2);
+  assert.equal(nativeCalls.filter(call => call.command === 'read_file').length, 1);
+  assert(!nativeCalls.some(call => ['exec_command', 'write_file'].includes(call.command)), '拒绝或超时后不执行同批剩余工具');
+  assert.ok(stopped.text.includes(markdown), '中断交付保留原始Markdown');
+  assert.match(stopped.text, /已确认成功 1 项/);
+  assert.match(stopped.text, decision === 'timeout' ? /等待操作确认已超时/ : /你拒绝了/);
+  if (decision === 'timeout') assert.doesNotMatch(stopped.text, /你拒绝|用户拒绝|按你的决定/);
+}
+
+reset();
+replies = [[{ name: 'read_file', arguments: { path: 'readme.txt' } }], '只读调研完成'];
+await runAgent('只读调研', { ...options, readOnlySubAgent: true, allowedTools: ['read_file'] });
+assert.equal(nativeCalls.find(call => call.command === 'read_file')?.args.executionMode, 'autoedit');
+for (const sandboxed of [true, false, undefined, 'false']) {
+  const restored = restoreCommandEvidence({ command: 'fixture', cwd: 'D:/fixture', sandboxed });
+  assert.equal(restored?.sandboxed, typeof sandboxed === 'boolean' ? sandboxed : undefined);
+}
+console.log('PASS: real Agent loop mode snapshots, approval matrix, external paths, explicit ask/deny/reject, restricted children and historical evidence');

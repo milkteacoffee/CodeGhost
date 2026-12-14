@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';import path from 'node:path';import {tmpdir} from 'node:os';
+import {installGlobals} from './headless-run.mjs';
+installGlobals(fs.mkdtempSync(path.join(tmpdir(),'sse-budget-')),true);window.__CODEGHOST_TEST__=true;
+const {consumeSse,streamChatDetailed}=await import('../src/api/chat.ts');
+const config=await import('../src/api/providerConfig.ts');
+const {createPersistentKvFixture}=await import('../src/__tests__/persistent-kv-fixture.ts');
+const original=window.__TAURI_INTERNALS__.invoke;const invoke=createPersistentKvFixture(async(c,a)=>c==='get_api_key'?'explicit-budget-key':original(c,a),new Map());window.__TAURI_INTERNALS__.invoke=invoke;window.__TAURI__.core.invoke=invoke;
+const limit=1048576,enc=s=>new TextEncoder().encode(s);let pulls=0,cancels=0;
+function source(parts){pulls=0;cancels=0;let i=0;return new Response(new ReadableStream({pull(s){pulls++;if(i<parts.length)s.enqueue(typeof parts[i]==='string'?enc(parts[i++]):parts[i++]);else s.close();},cancel(){cancels++;}},{highWaterMark:0}));}
+const event=s=>'data: '+JSON.stringify({choices:[{delta:{content:s}}]})+'\n\n';
+test('未终止巨行在读取上限处停止，不读后续块',async()=>{let seen=0;await assert.rejects(consumeSse(source(['data: '+'x'.repeat(limit+1),'tail']),()=>seen++),/STREAM_LINE_TOO_LONG/);console.log(`EVIDENCE sse-budget oversized:pulls=${pulls},cancels=${cancels},events=${seen}`);assert.equal(pulls,1);assert.equal(cancels,1);assert.equal(seen,0);});
+test('行精确1Mi允许，少一单位窗口之外拒绝；跨chunk同样受限',async()=>{const raw=event('ok').trimEnd();const line=raw+' '.repeat(limit-raw.length);let count=0;await consumeSse(source([line+'\n\ndata: [DONE]\n\n']),()=>count++);assert.equal(count,1);await assert.rejects(consumeSse(source([line,'x']),()=>{}),/STREAM_LINE_TOO_LONG/);});
+test('精确上限CRLF行与跨chunk CRLF允许，额外正文字符拒绝',async()=>{const raw=event('ok').trimEnd();const line=raw+' '.repeat(limit-raw.length);for(const parts of [[line+'\r\n\r\ndata: [DONE]\r\n\r\n'],[line+'\r','\n\r\ndata: [DONE]\r\n\r\n']]){let n=0;await consumeSse(source(parts),()=>n++);assert.equal(n,1);}await assert.rejects(consumeSse(source([line+'\r','x\n']),()=>{}),/STREAM_LINE_TOO_LONG/);});
+test('未终止多data事件限制累计正文，事件等值允许',async()=>{let count=0;
+// Use a large JSON string split over lines; the existing SSE contract trims each data line.
+const good=JSON.stringify({choices:[{delta:{content:'x'}}]});const pad=limit-good.length;const large=good.replace('"x"','"'+'x'.repeat(pad+1)+'"');assert.equal(large.length,limit);
+await consumeSse(source(['data: '+large.slice(0,500000)+'\ndata: '+large.slice(500000)+'\n\ndata: [DONE]\n\n']),()=>count++);assert.equal(count,1);
+await assert.rejects(consumeSse(source(['data: '+large.slice(0,500000)+'\ndata: '+large.slice(500000)+'x\n','tail']),()=>{}),/STREAM_EVENT_TOO_LARGE/);assert.equal(pulls,1);});
+test('空data行数量也有上限，4096允许4097拒绝',async()=>{await consumeSse(source(['data:\n'.repeat(4095)+'data: [DONE]\n\n']),()=>{});await assert.rejects(consumeSse(source(['data:\n'.repeat(4097),'tail']),()=>{}),/STREAM_EVENT_TOO_LARGE/);assert.equal(cancels,1);});
+test('连续32空分片停止，少量空分片后正常正文允许',async()=>{await assert.rejects(consumeSse(source(Array.from({length:33},()=>new Uint8Array())),()=>{}),/STREAM_NO_PROGRESS/);assert.equal(pulls,32);assert.equal(cancels,1);let n=0;await consumeSse(source([new Uint8Array(),event('ok')+'data: [DONE]\n\n']),()=>n++);assert.equal(n,1);});
+test('巨chunk含多个合法事件不按chunk总大小拒绝，DONE后巨尾不再解析',async()=>{let n=0;const body=event('x'.repeat(100000)).repeat(12)+'data: [DONE]\n\n'+'x'.repeat(limit+1);await consumeSse(source([body]),()=>n++);assert.equal(n,12);assert.equal(pulls,1);});
+test('UTF8小片跨界与多chunk逐字一致，事件预算每次清零',async()=>{let seen=[];const bytes=enc(event('中'.repeat(12000))+'data: [DONE]\n\n');await consumeSse(source([bytes.slice(0,16383),bytes.slice(16383)]),v=>seen.push(v));assert.equal(seen[0].choices[0].delta.content,'中'.repeat(12000));});
+test('超限在实际请求层禁止授权failover和经济升级',async()=>{for(const upgrade of [false,true]){config.saveProviderOverride('qwen',{enabled:true,models:['first','second'],modelCapabilities:{first:{tools:true,contextTokens:200000},second:{tools:true,contextTokens:200000}}});config.saveProviderOverride('deepseek',{enabled:true,models:['last']});config.resetProviderFailure('qwen');config.saveModelRoutingConfig({strategy:'standard',failoverEnabled:true,providerOrder:['qwen','deepseek'],modelOrder:{qwen:['first'],deepseek:['last']},advanced:{attemptsPerProvider:1}});let requests=0;globalThis.fetch=async()=>{requests++;return source(['data: '+'x'.repeat(limit+1)]);};await assert.rejects(streamChatDetailed('qwen','first',[{role:'user',content:'fixture'}],()=>{},undefined,[],'explicit-budget-key',undefined,undefined,{maxAttempts:1,economyUpgrade:upgrade?{from:{providerId:'qwen',model:'first'},to:{providerId:'qwen',model:'second'}}:undefined}),/STREAM_LINE_TOO_LONG/);assert.equal(requests,1);}});
+test('用户取消仍优先，无事件交付，reader有限清理',async()=>{const c=new AbortController();let count=0;const r=new Response(new ReadableStream({pull(){c.abort();return new Promise(()=>{});},cancel(){return new Promise(()=>{});}}));await assert.rejects(consumeSse(r,()=>count++,c.signal),e=>e.name==='AbortError');assert.equal(count,0);});

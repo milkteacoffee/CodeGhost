@@ -1,0 +1,17 @@
+.context-window-field { width: 100%; min-width: 0; }
+#app .context-window-input, .context-window-input { display: flex; align-items: center; width: 100%; min-width: 160px; gap: 6px; min-height: 40px; padding-inline: 10px 4px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, var(--surface-1)); color: var(--ink); }
+#app .context-window-input > input, .context-window-input > input { flex: 1 1 80px; width: 100%; min-width: 50px; min-height: 40px; margin: 0; padding: 8px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; outline: 0; }
+.context-window-input > span { flex: none; color: var(--ink-3); font-size: 12px; }
+.context-window-input > button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 5px; color: var(--ink-3); background: transparent; cursor: pointer; }
+.context-window-input:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.context-window-presets { z-index: 2000; min-width: 180px; padding: 5px; border-radius: 9px; background: var(--surface-dialog, var(--surface-1)); color: var(--ink); box-shadow: 0 8px 30px #0002, 0 0 0 1px var(--hairline); }
+.context-window-presets > button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 34px; padding: 7px 9px; border: 0; border-radius: 5px; background: transparent; color: inherit; text-align: start; font: inherit; font-size: 13px; cursor: pointer; }
+.context-window-presets > button:hover { background: var(--surface-2); }
+.context-window-field > small { display: block; margin-top: 5px; color: var(--danger, #cf6971); font-size: 12px; }
+.autosave-indicator { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.autosave-indicator > span { overflow-wrap: anywhere; }
+.autosave-saved { color: var(--success, #25885d); }
+.autosave-error { color: var(--danger, #cf6971); }
+.autosave-spinner { animation: autosave-spin 1s linear infinite; }
+@keyframes autosave-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .autosave-spinner { animation: none; } }

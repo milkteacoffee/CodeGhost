@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "./node_modules/.tmp/test",
+    "types": ["vite/client", "node"],
+    "module": "commonjs",
+    "moduleResolution": "node"
+  },
+  "include": ["src/api/chat.ts", "src/__tests__/stream-mock.test.ts"]
+}

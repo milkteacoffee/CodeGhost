@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+
+export async function checkWorkbenchSix(page, out) {
+  const shot = name => page.screenshot({path:path.join(out, name + '.png')});
+  const button = name => page.getByRole('button', { name, exact:true });
+  const set = payload => page.evaluate(p => window.__workbenchPC.set(p), payload);
+  try {
+    await set({sidebarCollapsed:false, reviewCollapsed:false, themeMode:'dark'});
+    const filter = page.getByRole('searchbox', {name:'筛选已加载文件'});
+    await filter.waitFor();
+    await button('nested').click();
+    await button('inside.md').waitFor();
+    await button('刷新文件列表').click();
+    await page.locator('[role="tree"][aria-busy="false"]').waitFor();
+    await button('inside.md').waitFor();
+    const count = () => page.evaluate(() => window.__interactionBackend.layerCalls.filter(c => c.command === 'local_file_browser').length);
+    const before = await count();
+    await filter.fill('INSIDE');
+    await button('nested/inside.md').waitFor();
+    assert.equal(await count(), before);
+    await filter.press('Escape');
+    await button('inside.md').waitFor();
+    await page.waitForFunction(() => document.querySelector('.workspace-file-tree').clientWidth >= 180);
+    await shot('workspace-dark');
+    await button('src/main.ts').click();
+    await page.mouse.move(0,0);
+    const view = page.locator('.cg-file-dialog .review-lines');
+    await view.getByLabel('双栏对照',{exact:true}).click();
+    await view.locator('.review-pair .add').waitFor();
+    assert.equal(await view.locator('.cg-diff-changed').count(), 2);
+    await view.getByLabel('下一处变更').click();
+    await view.getByLabel('批注新行 1').click();
+    await view.locator('textarea').fill('核对更新值');
+    await view.getByLabel('统一视图').click();
+    assert.equal(await view.locator('textarea').inputValue(), '核对更新值');
+    await view.getByLabel('双栏对照').click();
+    await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text => {window.feedback=text;}}}));
+    await view.getByLabel('复制批注').click();
+    assert.equal(await page.evaluate(() => window.feedback), '### src/main.ts（任务变更）\n- 新行 1 · 核对更新值');
+    await shot('review-dark');
+    await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
+    await view.getByLabel('复制批注').click();
+    await view.getByLabel('手动复制批注').waitFor();
+    await set({themeMode:'light',sidebarCollapsed:true});
+    await page.setViewportSize({width:1100,height:760});
+    await page.locator('#app[data-theme="light"]').waitFor();
+    await shot('review-light');
+    assert.equal(await view.evaluate(el=>el.scrollWidth > el.clientWidth+1), false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth+1), false);
+    await page.evaluate(()=>window.__workbenchPC.showApproval(true));
+    await page.waitForFunction(()=>document.activeElement?.textContent === '拒绝');
+    await shot('approval-light');
+    await page.mouse.move(0,0);
+    await page.getByRole('tooltip').waitFor({state:'hidden',timeout:1000}).catch(()=>{});
+    if (await page.getByRole('tooltip').count()) {
+      await page.keyboard.press('Escape');
+      await page.getByRole('tooltip').waitFor({state:'hidden'});
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('.approval-modal').waitFor({state:'detached'});
+  } catch(error) {
+    await shot('failure');
+    console.error((await page.locator('body').innerText()).slice(0,750));
+    throw error;
+  }
+}

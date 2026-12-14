@@ -1,0 +1,11 @@
+import type { ToolDefinition } from '../toolSchemas';
+const string = (description: string) => ({ type: 'string', description });
+const item = { prompt: string('素材描述'), path: string('新的工作区相对路径，不能覆盖已有素材'), endpoint_id: string('端点ID，多端点时必须指定'),
+  model: string('端点已配置的模型'), size: string('端点已声明的尺寸，如1024x1024'), reference_path: string('工作区参考位图，须端点支持'), transparent: { type: 'boolean', description: '透明背景，须端点支持' } };
+export const GENERATION_TOOL_DEFINITIONS: ToolDefinition[] = [
+  { name: 'list_generation_endpoints', description: '列出所选模型能力自动适配的原生多模态路由及兼容生成端点、种类、模型、限制、计价和健康。原生模型复用同一供应商分组的地址、协议和密钥，不另配生成服务。元数据不等于真实权限已验证；生成前必须确认。列表为空时提示设置→模型选择对应输出能力，不猜协议、不自动换付费模型或用脚本占位。', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'generate_image', description: '经逐次费用审批调用图像端点，内部接收字节并新增到工作区，返回路径/尺寸/指纹而非base64。未配置或失败不落占位图。另写path.generation.json素材清单，两者均纳入检查点。', inputSchema: { type: 'object', properties: item, required: ['prompt', 'path'], additionalProperties: false } },
+  { name: 'generate_audio', description: '经费用审批生成语音或音效并新增落盘；语音不能冒充音效。返回路径与元数据，不返回base64；另写path.generation.json。', inputSchema: { type: 'object', properties: { ...item, mode: { type: 'string', enum: ['speech', 'sfx'] }, voice: string('已声明音色'), seconds: { type: 'number', minimum: 0.01, maximum: 600 } }, required: ['prompt', 'path', 'mode'], additionalProperties: false } },
+  { name: 'generate_video', description: '使用已启用端点的同步映射、显式自定义异步轮询或百炼wan2.6-t2v协议；百炼必须明确提供尺寸size和整数时长seconds。逐次费用审批，创建仅一次，本地停止不取消远端任务且可能继续计费；不自动重试、不伪造视频，二进制上限32MiB。', inputSchema: { type: 'object', properties: { ...item, seconds: { type: 'number', minimum: 0.01, maximum: 600 } }, required: ['prompt', 'path'], additionalProperties: false } },
+  { name: 'generate_asset_batch', description: '先写素材清单，再按共享风格逐项生成1至24张图。并发上限1；明确报告部分失败与可能计费，不自动重试。全部素材及清单必须在审批范围；共享风格不保证一致。', inputSchema: { type: 'object', properties: { style: string('共享风格前缀'), endpoint_id: string('默认生成端点ID'), reference_path: string('可选的显式风格参考图'), manifest_path: string('新的清单路径，默认assets/素材清单.json'), items: { type: 'array', minItems: 1, maxItems: 24, items: { type: 'object', properties: item, required: ['prompt', 'path'], additionalProperties: false } } }, required: ['style', 'items'], additionalProperties: false } },
+];

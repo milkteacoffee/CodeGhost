@@ -1,0 +1,6 @@
+.interaction-mode-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 7px; flex-shrink: 0; }
+.interaction-mode-switch button { padding: 3px 9px; color: var(--muted); font-size: 12px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.interaction-mode-switch button[aria-pressed="true"] { color: var(--text); background: var(--bg-hover, rgba(128,128,128,.16)); }
+.interaction-mode-switch button:disabled { opacity: .55; cursor: default; }
+.cg-composer-mode-row { display: flex; align-items: center; padding: 2px 0 7px; }
+.cg-composer-mode-row .interaction-mode-switch { border-color: var(--hairline); background: var(--surface-control); }

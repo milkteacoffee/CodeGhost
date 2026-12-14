@@ -1,0 +1,20 @@
+.local-tool-maintenance { width: min(1040px, 100%); }
+.local-tool-maintenance-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; color: var(--ink-2); }
+.local-tool-maintenance-scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; }
+.local-tool-maintenance fieldset { margin: 16px 0; border: 1px solid var(--hairline-2); border-radius: var(--r-md); padding: 12px 16px; }
+.local-tool-maintenance legend { color: var(--ink-3); padding: 0 6px; }
+.local-tool-maintenance-cases, .local-tool-maintenance-versions { display: grid; gap: 12px; margin-top: 20px; }
+.local-tool-maintenance-cases article, .local-tool-maintenance-versions article { padding: 12px 16px; border: 1px solid var(--hairline-2); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
+.local-tool-maintenance h3 span { color: var(--ink-3); font-size: var(--text-caption); font-weight: 400; }
+.local-tool-maintenance button:not(.icon-btn) { margin: 4px 6px 4px 0; white-space: normal; }
+.local-tool-maintenance pre { max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--text-caption)/1.65 var(--font-mono); background: var(--surface-2); padding: 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm); }
+.local-tool-maintenance-diff { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.local-tool-maintenance .local-tool-warning { padding: 12px 16px; border: 1px solid var(--hairline-2); border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: var(--surface-2); }
+.local-tool-maintenance .local-tool-grid { margin: 12px 0; }
+.local-tool-maintenance .local-tool-check { align-items: flex-start; }
+.local-tool-maintenance li { overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .local-tool-maintenance-scopes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .local-tool-maintenance-diff, .local-tool-maintenance .local-tool-grid { grid-template-columns: minmax(0, 1fr); }
+  .local-tool-maintenance-status { align-items: flex-start; }
+}

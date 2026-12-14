@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { scanText, parseCodeBlocks, VIOLATION_MAP } from './locale-output-check';
+
+assert.equal(scanText('```js\nconst text = "ASCII";\n```').passed, true);
+assert.equal(parseCodeBlocks('~~~json\r\n{}\r\n~~~').blocks[0].code, '{}');
+assert.equal(parseCodeBlocks('````js\n```\n````').blocks[0].code, '```');
+assert.equal(scanText('```js\nx()\n~~~').passed, false);
+assert.equal(scanText('没有代码').passed, false);
+assert.equal(scanText('```js\nx(，').unclosedLine, 1);
+assert.equal(scanText('```js\nx(，').violations[0].line, 2);
+assert.equal(scanText('```js\nx(，').violations[0].column, 3);
+for (const character of Object.keys(VIOLATION_MAP)) assert.equal(scanText(`~~~js\n${character}\n~~~`).violations.length, 1);
+const marked = scanText('```js\n// 中文，注释\nconst x = "中文，字符串";\nx（1）\n```');
+assert.deepEqual(marked.violations.map(item => item.context), ['comment', 'string', 'code-or-unknown', 'code-or-unknown']);
+assert.equal(marked.violations[0].possibleFalsePositive, true);
+assert.equal(marked.passed, false, '字符串/注释仅标记，不静默放行');
+const python = scanText('```python\n# 注释，\nx = "字符串，"\n```');
+assert.deepEqual(python.violations.map(item => item.context), ['comment', 'string']);
+assert.equal(scanText('```ts\n/* 多行\n注释， */\n```').violations[0].context, 'comment');
+for (const prefix of ['> ', '> > ', '- ', '1. ', '    ', '\t']) {
+  const nested = scanText('~~~json\n{}\n~~~\n' + prefix + '~~~js\n' + prefix + 'x（1）');
+  assert.equal(nested.passed, false, '无法解析的嵌套/缩进围栏不得静默通过');
+  assert.deepEqual(nested.unsupportedFenceLines, [4]);
+}
+const dir = mkdtempSync(join(tmpdir(), 'locale-scan-test-'));
+const source = join(dir, 'input.txt');
+const cli = fileURLToPath(new URL('./locale-output-check.ts', import.meta.url));
+const tsx = fileURLToPath(new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url));
+const run = (args: string[]) => spawnSync(process.execPath, [tsx, cli, ...args], { encoding: 'utf8', timeout: 15000 });
+assert.equal(run([]).status, 2);
+assert.equal(run([join(dir, 'missing.txt')]).status, 2);
+writeFileSync(source, '~~~json\n{"a":1}\n~~~');
+const valid = run([source]);
+assert.equal(valid.status, 0, valid.stderr);
+assert.equal(JSON.parse(valid.stdout).passed, true);
+writeFileSync(source, '~~~json\n{“a”:1}\n~~~');
+assert.equal(run([source]).status, 1);
+console.log('PASS 扫描器CLI退出码、导出、位置、围栏及字符串/注释词法提示（仅提示，需人工复核）');

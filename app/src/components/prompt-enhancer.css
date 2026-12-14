@@ -1,0 +1,22 @@
+.cg-enhancement-overlay{position:fixed;inset:0;z-index:420;background:#0007}
+.cg-prompt-enhancer{position:fixed;z-index:421;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px);display:flex;flex-direction:column;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-1);color:var(--ink);box-shadow:0 16px 64px #0006;font-size:var(--text-control)}
+.cg-prompt-enhancer header{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--hairline)}
+.cg-prompt-enhancer header h2{margin:0;flex:1;font-size:17px;font-weight:600}
+.cg-enhancement-route{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:var(--surface-2)}
+.cg-enhancement-route>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;overflow-wrap:anywhere}
+.cg-enhancement-route strong{font-weight:500}.cg-enhancement-route span{color:var(--ink-3)}
+.cg-prompt-enhancer button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;padding:7px 12px;border:1px solid var(--hairline);border-radius:6px;background:transparent;color:var(--ink-2);font:inherit;cursor:pointer}
+.cg-prompt-enhancer button:disabled{opacity:.45;cursor:default}
+.cg-prompt-enhancer header button{padding:4px;border:0}
+.cg-enhancement-description{margin:0;padding:10px 20px 0;font-size:var(--text-caption);color:var(--ink-3)}
+.cg-enhancement-fields{display:flex;flex-direction:column;gap:16px;padding:16px 20px;overflow:auto;min-height:0}
+.cg-enhancement-fields label{display:flex;flex-direction:column;gap:8px}
+.cg-enhancement-fields label>span{display:flex;align-items:center;gap:8px;color:var(--ink-3)}
+.cg-enhancement-fields textarea{box-sizing:border-box;width:100%;min-height:88px;max-height:32vh;resize:vertical;padding:12px;border:1px solid var(--hairline);border-radius:8px;background:var(--surface-2);color:var(--ink);font:inherit;line-height:1.65}
+.cg-enhancement-fields textarea:focus{outline:1px solid var(--accent,var(--content-link));outline-offset:0}
+.cg-enhancement-fields p{margin:0;color:var(--ink-3);font-size:var(--text-caption)}
+.cg-prompt-enhancer footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:14px 20px;border-top:1px solid var(--hairline)}
+.cg-prompt-enhancer .cg-enhancement-apply{background:var(--accent,var(--content-link));color:var(--button-primary-ink,#07131e);border-color:transparent}
+.enhancement-settings-card{margin:16px 0;padding:16px;border:1px solid var(--hairline);border-radius:10px;background:var(--surface-1)}
+.enhancement-settings-card>h3{display:flex;gap:8px;align-items:center;margin:0 0 8px;font-size:14px}
+.enhancement-settings-card textarea{width:100%;box-sizing:border-box;padding:10px;background:var(--surface-2);color:var(--ink);border:1px solid var(--hairline);border-radius:6px;font:inherit;line-height:1.6}

@@ -1,0 +1,54 @@
+@import './styles/workbench-readability.css';
+@import './components/composer-frame.css';
+
+/* 统一表面、圆角与高度；旧组件通过别名接入，不改变状态色与代码差异语义。 */
+:root {
+  --surface-dialog: #121214;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --r-sm: var(--radius-sm);
+  --r-md: var(--radius-md);
+  --r-lg: var(--radius-lg);
+  --shadow-elevation-1: inset 0 1px 0 rgb(255 255 255 / .045), 0 2px 8px -4px rgb(0 0 0 / .3);
+  --shadow-elevation-2: inset 0 1px 0 rgb(255 255 255 / .055), 0 8px 24px -8px rgb(0 0 0 / .5);
+  --shadow-elevation-3: inset 0 1px 0 rgb(255 255 255 / .065), 0 24px 80px -16px rgb(0 0 0 / .65);
+  --shadow-card: var(--shadow-elevation-2);
+  --shadow-float: var(--shadow-elevation-2);
+  --shadow-dialog: var(--shadow-elevation-3);
+  --shadow-focus: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+[data-theme="light"] {
+  --surface-dialog: #f8f9fb;
+  --shadow-elevation-1: inset 0 1px 0 rgb(255 255 255 / .9), 0 2px 8px -4px rgb(20 25 40 / .12);
+  --shadow-elevation-2: inset 0 1px 0 rgb(255 255 255 / .9), 0 8px 24px -8px rgb(20 25 40 / .16);
+  --shadow-elevation-3: inset 0 1px 0 rgb(255 255 255 / .95), 0 24px 80px -16px rgb(20 25 40 / .25);
+}
+#app :is(.modal, .command-palette, .project-tools-dialog) { border: 0; border-radius: var(--radius-xl); background: var(--surface-dialog); box-shadow: var(--shadow-elevation-3); }
+#app :is(.session-menu, .account-menu, .branch-menu, .workspace-menu, .composer-add-panel, .context-popover,
+  .bounded-menu, .select-popover, .cg-select-content, .cg-tooltip-content) {
+  border: 0; background: var(--surface-raise); border-radius: var(--radius-lg); box-shadow: var(--shadow-elevation-2);
+}
+#app :is(.settings-disclosure, .agent-settings-group, .custom-skill-card, .mcp-server-card, .preset-card,
+  .builtin-skill-card, .parallel-agent-card, .mm-provider-selector, .mm-model-selection, .model-legacy-endpoints) {
+  border: 0; border-radius: var(--radius-lg); background: var(--surface-raise); box-shadow: var(--shadow-elevation-2);
+}
+#app :is(.settings-content input:not([type="checkbox"]):not([type="range"]),
+  .settings-content textarea, .cg-select-trigger) { border: 0; box-shadow: var(--shadow-elevation-1); border-radius: var(--radius-md); }
+#app :is(input, textarea, button, [role="combobox"]):focus-visible { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+#app .modal-settings > .modal-head { border: 0; }
+#app .modal-settings .settings-sidebar { border: 0; background: var(--canvas); }
+#app .mm-model-choice { border: 0; border-radius: var(--radius-md); box-shadow: var(--shadow-elevation-1); }
+#app .modal :is(button, input, textarea, [role="combobox"]):focus-visible { outline: 0; box-shadow: var(--shadow-focus); }
+[role="tooltip"] { border: 0; border-radius: var(--radius-md); background: var(--surface-dialog); box-shadow: var(--shadow-elevation-2); }
+#app .persistence-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 20px; background: color-mix(in srgb, var(--warning) 7%, var(--canvas)); border: 0; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.6; }
+.persistence-summary { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; }
+.persistence-summary > .ic { flex: none; color: var(--warning); }
+#app .persistence-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; max-width: 100%; }
+#app .persistence-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 0 auto; width: auto; min-width: 96px; height: auto; min-height: 32px; padding: 5px 10px; white-space: nowrap; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.persistence-actions button:disabled { opacity: .45; cursor: default; }
+@media (forced-colors: active) {
+  #app :is(button, input, textarea, [role="combobox"]):focus-visible { outline: 2px solid Highlight; }
+  #app :is(.modal, .context-popover) { outline: 1px solid CanvasText; }
+}

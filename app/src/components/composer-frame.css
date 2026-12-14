@@ -1,0 +1,84 @@
+#app[data-theme] .composer > .composer-box {
+  background: var(--surface-1);
+  border: 0;
+  box-shadow: none;
+}
+#app[data-theme] .composer > .composer-box:focus-within {
+  background: color-mix(in srgb, var(--ink) 2%, var(--surface-1));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 2px 12px #00000008;
+}
+@media (forced-colors: active) {
+  #app[data-theme] .composer > .composer-box { border-color: ButtonText; }
+  #app[data-theme] .composer > .composer-box:focus-within { border-color: Highlight; outline: 2px solid Highlight; outline-offset: 2px; }
+}
+
+/* 按剩余工作区居中；自动外边距在内容过高时归零，避免顶部被裁切。 */
+#app .chat.chat--first-conversation {
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: clamp(20px, 4vh, 48px);
+  box-sizing: border-box;
+}
+
+#app .chat--first-conversation .composer.composer--landing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  width: 100%;
+  max-width: 800px;
+  min-width: 0;
+  margin: auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+/* 不再按窗口高度改回横排，品牌和输入始终共享同一条中轴。 */
+#app .composer--landing .new-conversation-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  padding: 0 0 24px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+#app .composer--landing > .composer-box,
+#app .composer--landing > .quick-start-suggestions {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#app .chat--first-conversation .composer--landing .ctrl-bar {
+  width: 100%;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+@container workbench (max-width: 520px) {
+  #app .chat--first-conversation .composer.composer--landing { padding-inline: 16px; }
+}
+
+/* 只缩减次要文字，保留原按钮、提示、键盘入口与发送动作。 */
+@container composer (max-width: 600px) {
+  #app[data-theme] .composer--landing .ctrl-project { flex: none; max-width: none; }
+  #app[data-theme] .composer--landing .ctrl-project :is(.workspace-session, .branch-trigger) > span {
+    display: none;
+  }
+  #app[data-theme] .composer--landing .ctrl-submit { gap: 4px; }
+}
+
+@container composer (max-width: 520px) {
+  #app[data-theme] .composer--landing > .composer-box { padding-inline: 12px; }
+}
+
+@container composer (max-width: 360px) {
+  #app[data-theme] .composer--landing .sel-model :is(.maxw, .dim) { display: none; }
+  #app[data-theme] .composer--landing .ctrl-workspace .sel { width: 26px; padding-inline: 4px; }
+}

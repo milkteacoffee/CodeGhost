@@ -1,0 +1,167 @@
+{
+  "version": 2,
+  "source": "用户指定：品牌图标/官网（2026-12-09 20:14透明新版）",
+  "processing": "直接使用新版透明PNG，保留图案、高光与抗锯齿，不修改原文件",
+  "sources": {
+    "cg-64.png": {
+      "bytes": 8243,
+      "sha256": "7aeb5725d4b51caf9f679a156ad8533fff73e7f4b8df80a7c311030ee5d0719d",
+      "width": 64,
+      "height": 64,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "cg-192.png": {
+      "bytes": 49431,
+      "sha256": "ca36df8d6105e0e20ec06f9d91dca062ef3067c58788dd61021b56a219e7b151",
+      "width": 192,
+      "height": 192,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "cg-512.png": {
+      "bytes": 270690,
+      "sha256": "1611171fc0637f18f4af989366665517009b7064414fc6c101085c6be8d2ba79",
+      "width": 512,
+      "height": 512,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "dgb-64.png": {
+      "bytes": 8285,
+      "sha256": "2ee9ea5e923117eb2b33009a43041e376481f3a91d5aad0ea76e526209dc02bd",
+      "width": 64,
+      "height": 64,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "dgb-192.png": {
+      "bytes": 50453,
+      "sha256": "b2ea8d5a8cc1a26a99b3f089b17b52fe00ecb0a27f84bce9fb4326b06cf22ef3",
+      "width": 192,
+      "height": 192,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "dgb-512.png": {
+      "bytes": 275516,
+      "sha256": "f42bd547d7bedadc2adfbee6dcedfead0b36f86d886688f1279b65e92308d102",
+      "width": 512,
+      "height": 512,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "logo-64.png": {
+      "bytes": 8359,
+      "sha256": "3cb99b692f8e96eb4c7d8d41e87c1813293e5441eb901fba112d3c892b6e7974",
+      "width": 64,
+      "height": 64,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "logo-192.png": {
+      "bytes": 51190,
+      "sha256": "96f13a7f331b97e63004b57bb2d8bb55db3b0558b3085dd707b2cea0674f949a",
+      "width": 192,
+      "height": 192,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "logo-512.png": {
+      "bytes": 281022,
+      "sha256": "67316bfdaaad51d77c01281412be35474517b35a4a618f2b30f9866ab944a87b",
+      "width": 512,
+      "height": 512,
+      "cornerAlpha": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "outputs": {
+    "client/app/public/icon-codeghost.svg": {
+      "source": "cg-192.png",
+      "bytes": 66142,
+      "sha256": "7eae451d3052b0261b67cada0885189631c4c302b297ecee35bd565e60447658"
+    },
+    "client/app/public/favicon.svg": {
+      "source": "cg-192.png",
+      "bytes": 66142,
+      "sha256": "7eae451d3052b0261b67cada0885189631c4c302b297ecee35bd565e60447658"
+    },
+    "client/app/src-tauri/icons/icon.svg": {
+      "source": "cg-512.png",
+      "bytes": 361160,
+      "sha256": "4a7ed7a9dd94834d845a40d55e8171a42b94b65af97f889150b3589ba6fb0303"
+    },
+    "client/plugins/jetbrains/src/main/resources/icons/codeghost.svg": {
+      "source": "cg-64.png",
+      "bytes": 11226,
+      "sha256": "e36b7bfab84a8f6c4d521324db12099b98f241fef601101525b9592c4f3790ed"
+    },
+    "client/plugins/jetbrains/src/main/resources/META-INF/pluginIcon.svg": {
+      "source": "cg-192.png",
+      "bytes": 66142,
+      "sha256": "3afbedc87a936b6aea5b82dda34b3b4a173d204242d2aa02b6b569db4209b66b"
+    },
+    "website/assets/img/icon-codeghost.svg": {
+      "source": "cg-192.png",
+      "bytes": 66142,
+      "sha256": "3afbedc87a936b6aea5b82dda34b3b4a173d204242d2aa02b6b569db4209b66b"
+    },
+    "website/assets/img/icon-dreamgamebuild.svg": {
+      "source": "dgb-192.png",
+      "bytes": 67511,
+      "sha256": "1ecea0daf49defdbed9ae51f4a6eb2e38b7725aecf1159f27c6e1ab7fa4a4883"
+    },
+    "website/dgbsite/assets/img/icon-dreamgamebuild.svg": {
+      "source": "dgb-192.png",
+      "bytes": 67511,
+      "sha256": "1ecea0daf49defdbed9ae51f4a6eb2e38b7725aecf1159f27c6e1ab7fa4a4883"
+    },
+    "website/assets/img/logo-mark.svg": {
+      "source": "logo-192.png",
+      "bytes": 68491,
+      "sha256": "52595c2684be84d21d095531dfc81adaa2b62c5e92f6d8063abd88e38e7acf7a"
+    },
+    "website/dgbsite/assets/img/logo-mark.svg": {
+      "source": "logo-192.png",
+      "bytes": 68491,
+      "sha256": "52595c2684be84d21d095531dfc81adaa2b62c5e92f6d8063abd88e38e7acf7a"
+    }
+  }
+}

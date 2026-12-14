@@ -1,0 +1,26 @@
+.retry-wait-notice { min-width: 0; width: calc(100% - 48px); max-width: var(--chat-max); align-self: center; margin: 8px auto; overflow-wrap: anywhere; color: var(--ink); text-align: center; }
+.retry-wait-notice p { margin: 0 0 8px; }
+.retry-wait-notice .retry-wait-countdown { font-variant-numeric: tabular-nums; }
+.retry-wait-countdown span { color: var(--ink-2); font-size: var(--text-caption); }
+
+.failure-summary, .failure-action { overflow-wrap: anywhere; }
+.failure-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.failure-notice-details { color: var(--workbench-secondary, var(--ink-3)); font-size: var(--text-caption); }
+.failure-notice-details > summary {
+  display: flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%;
+  min-height: 26px; padding: 3px 6px; border-radius: var(--r-xs); font-weight: 500;
+  cursor: pointer; list-style: none;
+}
+.failure-notice-details > summary::-webkit-details-marker { display: none; }
+.failure-notice-details > summary:hover { color: var(--ink-2); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.failure-notice-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.failure-notice-details[open] > summary svg { transform: rotate(90deg); }
+.failure-detail-body {
+  margin: 4px 0 0 11px; padding-inline-start: 11px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+  line-height: 1.65; overflow-wrap: anywhere;
+}
+.failure-detail-body pre { margin: 4px 0; white-space: pre-wrap; font: inherit; }
+.failure-detail-body ul { padding-inline-start: 18px; }
+.failure-detail-body > .failure-usage-summary { margin-top: 8px; }
+#app .failure-notice .disclosure-collapse { width: fit-content; }

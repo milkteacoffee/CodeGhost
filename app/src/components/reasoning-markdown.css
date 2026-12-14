@@ -1,0 +1,33 @@
+/* 思考是正文的低强调详情；两行预览只裁显示，不截断底层原文。 */
+#app .reasoning-panel { min-width: 0; margin: 6px 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+#app .reasoning-panel > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 26px; padding: 3px 4px; color: var(--ink-3); font-size: var(--text-caption); font-weight: 400; cursor: pointer; list-style: none; background: transparent; }
+#app .reasoning-panel > summary:hover { color: var(--ink-2); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+#app .reasoning-panel > summary::-webkit-details-marker { display: none; }
+#app .reasoning-panel > summary::after { content: '›'; margin-left: auto; color: var(--ink-3); transform: rotate(90deg); transition: transform .15s; }
+#app .reasoning-panel:not([open]) > summary::after { transform: rotate(0deg); }
+#app .reasoning-panel .reasoning-live { margin-left: auto; color: var(--ink-3); font-size: var(--text-caption); font-weight: 400; }
+#app .reasoning-panel > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#app .reasoning-panel .reasoning-content { min-width: 0; max-height: min(40vh, 320px); overflow: auto; overscroll-behavior: contain; margin: 2px 0 0 4px; padding: 2px 0 4px 12px; border: 0; border-inline-start: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); opacity: 1; white-space: normal; color: var(--ink-2); font-family: var(--font-ui); }
+#app .reasoning-markdown .response-markdown { color: var(--ink-2); font-size: var(--text-control, 13px); line-height: 1.65; }
+#app .reasoning-markdown .response-markdown :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 4px; color: var(--ink-2); font-size: inherit; font-weight: 500; border: 0; }
+#app .reasoning-markdown .response-markdown strong { color: var(--ink-2); font-weight: 500; }
+#app .reasoning-markdown .response-markdown :is(p, ul, ol) { margin: 0 0 8px; }
+#app .reasoning-markdown .response-markdown :is(ul, ol) { padding-inline-start: 20px; }
+#app .reasoning-markdown .response-markdown li { margin-bottom: 4px; }
+#app .reasoning-markdown .response-markdown > :first-child { margin-top: 0; }
+#app .reasoning-markdown .response-markdown > :last-child { margin-bottom: 0; }
+#app .reasoning-markdown .response-markdown :not(pre) > code { border: 0; color: var(--ink-2); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.tool-format-recovery { display: flex; align-items: center; gap: 6px; padding: 5px 0; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.65; }
+.reasoning-latest { margin: 4px 0; min-width: 0; }
+.reasoning-latest-text, .reasoning-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-width: 0; max-height: 3.3em; margin: 3px 4px 6px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-control, 13px); font-weight: 400; line-height: 1.65; color: var(--ink-2); }
+.reasoning-latest-text .response-markdown > p { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .reasoning-panel, .reasoning-panel::before, .reasoning-panel::after,
+  .reasoning-panel *, .reasoning-panel *::before, .reasoning-panel *::after { animation: none !important; transition: none !important; }
+}
+[data-reduced-motion="true"] .reasoning-panel,
+[data-reduced-motion="true"] .reasoning-panel::before,
+[data-reduced-motion="true"] .reasoning-panel::after,
+[data-reduced-motion="true"] .reasoning-panel *,
+[data-reduced-motion="true"] .reasoning-panel *::before,
+[data-reduced-motion="true"] .reasoning-panel *::after { animation: none !important; transition: none !important; }

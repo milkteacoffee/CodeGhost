@@ -1,0 +1,12 @@
+.update-notice { position: relative; flex-shrink: 0; -webkit-app-region: no-drag; }
+.update-notice-trigger { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border: 1px solid var(--hairline-2); border-radius: 16px; background: var(--surface-2); color: var(--ink-2); font: var(--text-caption) var(--font-ui); white-space: nowrap; }
+.update-notice-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.update-notice-dot.ready { background: var(--success); }
+.update-notice-panel { width: 340px; padding: 16px; border: 1px solid var(--hairline-2); border-radius: var(--r-md); background: var(--surface-1); color: var(--ink); box-shadow: 0 12px 32px #0004; font: var(--text-control)/1.65 var(--font-ui); text-align: left; }
+.update-notice-panel header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.update-notice-panel p { margin: 10px 0; color: var(--ink-2); }
+.update-notice-panel progress { width: 100%; height: 7px; accent-color: var(--accent); }
+.update-notice-panel button { cursor: pointer; }
+.update-notice-panel button:disabled { cursor: not-allowed; opacity: .55; }
+.update-notice-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.update-notice-panel .update-notice-warning { color: var(--warning); }

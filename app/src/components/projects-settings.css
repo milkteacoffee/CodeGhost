@@ -1,0 +1,18 @@
+.projects-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.projects-search { display:flex; flex:1 1 220px; align-items:center; gap:8px; min-width:0; padding:0 10px; border:1px solid var(--hairline); border-radius:8px; color:var(--ink-3); background:var(--surface-2); }
+.projects-search input { width:100%; min-width:0; background:transparent; border:0; padding:8px 0; color:var(--ink); font-size:13px; }
+.projects-toolbar > .bounded-select { width:140px; }
+.projects-selection { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin:16px 0; font-size:12px; color:var(--ink-3); }
+.projects-table { table-layout:fixed; min-width:580px; }
+.project-col-name { width:46%; }.project-col-device { width:18%; }.project-col-count { width:12%; }.project-col-activity { width:24%; }
+.projects-table tr[aria-selected=true] { background:color-mix(in srgb,var(--accent) 7%,transparent); }
+.projects-table th > label { display:flex; align-items:center; flex-direction:row; gap:10px; margin:0; }
+.projects-table input[type=checkbox] { flex:none; width:14px; height:14px; margin:0; accent-color:var(--accent); }
+.project-name-cell { display:flex; align-items:center; gap:10px; min-width:0; }
+.project-name-cell > svg { flex:none; color:var(--accent); }
+.project-name-cell > div { min-width:0; display:flex; flex-direction:column; gap:4px; }
+.project-name-cell strong { display:block; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.project-path { display:block; font-size:11px; color:var(--ink-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; user-select:text; }
+.project-device { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; color:var(--ink-3); }
+.project-session-link { color:var(--accent); font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+@container settings-content (max-width:360px) { .projects-toolbar > .bounded-select { width:calc(50% - 4px); } .projects-search { flex-basis:100%; } }

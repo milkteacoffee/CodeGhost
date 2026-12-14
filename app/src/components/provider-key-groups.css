@@ -1,0 +1,27 @@
+.mm-key-groups {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid var(--hairline-2);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.mm-key-group-heading, .mm-key-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mm-key-group-heading { justify-content: space-between; }
+.mm-key-group-heading > span { color: var(--ink-2); font-size: var(--text-caption); }
+.mm-key-group-actions > .bounded-select { flex: 1; min-width: 120px; }
+.mm-key-group-actions > .btn { flex-shrink: 0; }
+.mm-key-groups .field { margin-top: 10px; }
+.mm-key-groups .hint { margin: 8px 0; }
+.mm-key-group-options > summary { padding-top: 8px; color: var(--ink-3); font-size: var(--text-caption); cursor: pointer; }
+.mm-key-group-count { margin-left: auto; color: var(--ink-2); font-size: var(--text-caption); white-space: nowrap; }
+.mp-key-group { padding: 8px; border-bottom: 1px solid var(--hairline); }
+.mp-key-group > label { display: block; margin-bottom: 5px; color: var(--ink-2); font-size: var(--text-caption); }
+.mp-key-group .bounded-select { width: 100%; }
+.mm-connection-fields { border: 0; padding: 0; margin: 0; min-width: 0; }

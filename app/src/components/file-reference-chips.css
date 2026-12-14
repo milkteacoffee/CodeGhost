@@ -1,0 +1,5 @@
+.file-reference-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; min-width: 0; }
+.file-reference-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px; border-radius: 5px; background: var(--soft, #8881); font-size: var(--text-small, 12px); color: var(--ink-2); }
+.file-reference-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-reference-chip > svg { flex: none; }
+.file-reference-chip button { flex: none; width: 18px; height: 18px; padding: 2px; }

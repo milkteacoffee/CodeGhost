@@ -1,0 +1,73 @@
+.scheduled-panel { padding: 12px; color: var(--ink); font-size: var(--text-caption); }
+.scheduled-heading, .scheduled-card-title, .scheduled-run > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.scheduled-heading h3 { font-size: var(--text-control); margin: 0 0 4px; }
+.scheduled-heading span, .scheduled-help, .scheduled-next, .scheduled-run time { color: var(--ink-3); }
+.scheduled-add, .scheduled-actions button, .scheduled-run button { border: 1px solid var(--hairline); background: var(--surface-1); color: var(--ink); border-radius: var(--r-sm); cursor: pointer; padding: 5px 8px; }
+.scheduled-add { display: flex; align-items: center; gap: 4px; color: var(--accent); }
+.scheduled-help { line-height: 1.7; font-size: var(--text-caption); margin: 10px 0 14px; }
+.scheduled-empty { display: grid; justify-items: center; gap: 12px; padding: 28px 8px; text-align: center; line-height: 1.8; color: var(--ink-3); }
+.scheduled-empty strong { color: var(--ink); font-weight: 500; }
+.scheduled-card { border: 1px solid var(--hairline); background: var(--surface-1); border-radius: var(--r-md); padding: 12px; margin: 10px 0; }
+.scheduled-card-title strong, .scheduled-run strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.scheduled-status { font-size: var(--text-caption); flex: 0 0 auto; border-radius: var(--r-xs); background: var(--surface-2); color: var(--ink-3); padding: 3px 5px; }
+.scheduled-status.enabled, .scheduled-status.succeeded { color: var(--success); }
+.scheduled-status.running { color: var(--accent); }
+.scheduled-status.failed, .scheduled-status.interrupted { color: var(--danger); }
+.scheduled-prompt { color: var(--ink-2); line-height: 1.7; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.scheduled-meta { display: grid; gap: 6px; color: var(--ink-3); font-size: var(--text-caption); }
+.scheduled-meta span { display: flex; gap: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scheduled-next { font-size: var(--text-caption); line-height: 1.6; margin: 10px 0; }
+.scheduled-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.scheduled-actions button, .scheduled-run button { font-size: var(--text-caption); }
+.scheduled-actions .danger { color: var(--danger); margin-left: auto; }
+.scheduled-panel button:hover:not(:disabled) { border-color: var(--accent); }
+.scheduled-panel button:disabled { cursor: not-allowed; opacity: .45; }
+.scheduled-history { margin-top: 22px; }
+.scheduled-history h4 { font-size: var(--text-caption); color: var(--ink-3); font-weight: 500; }
+.scheduled-run { padding: 12px 0; border-top: 1px solid var(--hairline); }
+.scheduled-run time { display: block; font-size: var(--text-caption); margin-top: 5px; }
+.scheduled-run p { color: var(--ink-2); font-size: var(--text-caption); line-height: 1.7; overflow-wrap: anywhere; }
+.scheduled-modal-bg { z-index: 2000; background: var(--overlay); backdrop-filter: blur(5px); animation: cg-overlay-in 150ms ease-out; }
+.scheduled-editor form { overflow: hidden; }
+.scheduled-editor .scheduled-fields { min-height: 0; }
+.scheduled-editor { width: min(672px, 100%); max-height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-raise); border: 1px solid var(--border-subtle); border-radius: var(--r-lg); box-shadow: var(--shadow-dialog); color: var(--ink); animation: cg-dialog-in 180ms ease-out; }
+.scheduled-editor header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 28px 0; flex: 0 0 auto; }
+.scheduled-editor h2 { font-size: var(--text-heading); margin: 0; font-weight: 600; }
+.scheduled-editor form { display: flex; flex-direction: column; min-height: 0; }
+.scheduled-fields { overflow-y: auto; overscroll-behavior: contain; padding: 24px 28px; display: flex; flex-direction: column; gap: 24px; scrollbar-width: thin; }
+.scheduled-fields > *, .scheduled-core > * { flex-shrink: 0; }
+.scheduled-core { display: flex; flex-direction: column; gap: 24px; }
+.scheduled-fields.space-y-6 > *, .scheduled-core.space-y-6 > * { margin-block: 0; }
+.scheduled-field { display: grid; gap: 9px; min-width: 0; font-size: var(--text-control); color: var(--ink-2); }
+.scheduled-field-label { font-size: var(--text-control); color: var(--ink-2); }
+#app .scheduled-editor .scheduled-fields :is(.cg-field-control, .cg-select-trigger) { width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; border: 0; background: var(--surface-input); color: var(--ink); border-radius: var(--r-sm); padding: 10px 13px; font-size: var(--text-control); box-shadow: none; }
+#app .scheduled-editor .scheduled-fields :is(.cg-field-control, .cg-select-trigger):hover:not(:disabled) { background: var(--surface-control); }
+#app[data-theme] .scheduled-editor .scheduled-fields :is(.cg-field-control, .cg-select-trigger):is(:focus, :focus-visible) { outline: none; border-color: transparent; box-shadow: 0 0 0 1px var(--focus-ring); }
+#app .scheduled-editor .scheduled-fields .scheduled-name-input { height: 40px; }
+#app .scheduled-editor .scheduled-fields .scheduled-prompt-input { height: 160px; min-height: 160px; line-height: 1.7; resize: none; background: var(--canvas); padding: 16px; }
+.scheduled-timing { display: grid; gap: 9px; }
+.scheduled-time-row { display: flex; align-items: stretch; gap: 16px; font-size: var(--text-control); }
+.scheduled-time-row > .scheduled-repeat, #app .scheduled-editor .scheduled-time-row > input { flex: 0 1 calc(50% - 8px); width: calc(50% - 8px); min-width: 0; }
+.scheduled-repeat { display: flex; gap: 8px; }
+#app .scheduled-editor .scheduled-repeat > .cg-select-trigger { flex: 1 1 0; width: 0; }
+.scheduled-fields .scheduled-help { font-size: var(--text-caption); line-height: 1.7; margin: 0; }
+.scheduled-settings { min-width: 0; background: var(--surface-input); border-radius: var(--r-md); }
+.scheduled-settings-toggle { width: 100%; display: flex; align-items: center; gap: 9px; padding: 12px 14px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-caption); text-align: left; cursor: pointer; }
+.scheduled-settings-toggle:hover { background: var(--selection-bg); color: var(--ink); }
+.scheduled-settings-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.scheduled-settings-toggle > .ic:last-child { margin-left: auto; transition: transform 180ms ease; }
+.scheduled-settings-toggle[aria-expanded="true"] > .ic:last-child { transform: rotate(180deg); }
+.scheduled-settings-hint { color: var(--ink-3); font-size: var(--text-caption); }
+.scheduled-settings-content:not([hidden]) { display: grid; gap: 20px; padding: 8px 16px 20px; }
+.scheduled-form-row { display: flex; gap: 16px; }
+.scheduled-form-row > label { flex: 1; min-width: 0; }
+.scheduled-path { display: flex; align-items: center; gap: 8px; }
+.scheduled-path .cg-field-control { flex: 1; }
+.scheduled-path .cg-button { flex: 0 0 auto; }
+.scheduled-fields .scheduled-check { display: flex; align-items: flex-start; gap: 9px; line-height: 1.7; font-size: var(--text-caption); color: var(--ink-2); }
+.scheduled-check input { flex: 0 0 auto; accent-color: var(--accent); margin: 4px 0 0; }
+.scheduled-consent { margin: 0; }
+.scheduled-editor footer { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin: 0 28px; padding: 20px 0 24px; flex: 0 0 auto; border-top: 1px solid var(--border-subtle); }
+.scheduled-error { color: var(--danger); font-size: var(--text-caption); line-height: 1.7; overflow-wrap: anywhere; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .scheduled-modal-bg, .scheduled-editor { animation: none; } .scheduled-settings-toggle > .ic:last-child { transition: none; } }
+@media (forced-colors: active) { #app .scheduled-editor .scheduled-fields :is(.cg-field-control, .cg-select-trigger) { border-color: ButtonText; } #app .scheduled-editor .scheduled-fields :is(.cg-field-control, .cg-select-trigger):focus-visible { outline: 2px solid Highlight; } }

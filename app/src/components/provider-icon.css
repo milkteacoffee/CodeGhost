@@ -1,0 +1,12 @@
+/* 同一公式以宿主真实前景色提亮或压暗品牌原色，不依赖系统主题检测或远程图像。 */
+.brand-icon, .local-model-settings { --brand-foreground: color-mix(in srgb, var(--brand-color, var(--ink-2)) 65%, var(--ink, #eceef2)); }
+.brand-icon[data-brand-variant="color"], .local-model-settings .ollama-accent { color: var(--brand-foreground); }
+.brand-icon[data-brand-variant="mono"] { color: inherit; }
+.provider-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; line-height: 1; vertical-align: middle; }
+.provider-icon > svg { display: block; flex: none; max-width: 100%; max-height: 100%; }
+.provider-icon[data-brand-variant="mono"] .provider-avatar { color: inherit; background: color-mix(in srgb, currentColor 10%, transparent); }
+.local-model-settings .ollama-heading { display: inline-flex; align-items: center; gap: 8px; }
+.local-model-settings .ollama-model-count { color: var(--brand-foreground); font-size: var(--text-caption, 12px); font-weight: 500; }
+@media (forced-colors: active) {
+  .brand-icon[data-brand-variant], .local-model-settings .ollama-accent, .local-model-settings .ollama-model-count { color: CanvasText; }
+}

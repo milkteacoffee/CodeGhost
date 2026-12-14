@@ -1,0 +1,50 @@
+#app #conversation-workspace[hidden] { display: none; }
+#app .automation-dashboard { scrollbar-width: thin; scrollbar-color: var(--border-subtle) transparent; }
+#app :is(.automation-dashboard, .cg-workspace-navigation) .text-sm { font-size: var(--text-control); }
+#app .automation-dashboard .text-xs { font-size: var(--text-caption); }
+#app .automation-dashboard .text-base { font-size: var(--text-section); }
+#app .cg-workspace-navigation button { cursor: pointer; }
+#app .automation-icon-button { min-width: 36px; min-height: 36px; border: 0; box-shadow: none; }
+#app .automation-dashboard input[type="search"] { box-shadow: none; }
+#app .automation-dashboard button:disabled { cursor: not-allowed; opacity: .45; }
+@media (prefers-reduced-motion: reduce) {
+  #app :is(.automation-dashboard, .cg-workspace-navigation) * { animation: none; transition: none; }
+}
+@media (forced-colors: active) {
+  #app .cg-workspace-navigation button[aria-pressed="true"] { outline: 1px solid Highlight; }
+  #app :is(.automation-task-card, .automation-run) { border: 1px solid CanvasText; }
+}
+
+/* 已有未分层 reset 会覆盖工具类的留白；本模块以局部 Tailwind 原语隔离，不修改其他页面。 */
+#app .cg-workspace-navigation { display: grid; gap: 4px; padding: 12px 12px 8px; }
+#app .cg-workspace-navigation .cg-navigation-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 8px 12px; margin: 0; border: 0; border-radius: 8px; background: transparent; color: var(--workbench-label, var(--ink-2)); text-align: left; font: 500 var(--text-control)/20px var(--font-ui); cursor: pointer; }
+#app .cg-workspace-navigation .cg-navigation-item.is-emphasized { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+#app .cg-workspace-navigation .cg-navigation-item:is(:hover, [aria-pressed="true"]) { background: var(--surface-2); color: var(--ink); }
+#app .cg-workspace-navigation .cg-navigation-item:focus-visible { outline: 0; box-shadow: var(--shadow-focus); }
+#app .cg-workspace-navigation .cg-navigation-item svg { flex: none; width: 16px; height: 16px; }
+#app .automation-dashboard > div { @apply mx-auto w-full max-w-6xl px-8 py-9; }
+#app .automation-dashboard > div > header { @apply mb-8; }
+#app .automation-dashboard > div > header p { @apply mt-2; }
+#app .automation-dashboard .automation-view-row { @apply mb-5; }
+#app .automation-dashboard .automation-view-tabs { @apply rounded-xl bg-card p-1; }
+#app .automation-dashboard .automation-view-tabs button { @apply rounded-lg border-0 bg-transparent px-4 py-2 text-muted; font-size: var(--text-control); }
+#app .automation-dashboard .automation-view-tabs button:hover { @apply text-foreground; }
+#app .automation-dashboard .automation-view-tabs button[aria-pressed="true"] { @apply bg-elevated font-medium text-foreground; }
+#app .automation-dashboard .automation-search-row { @apply mb-6; }
+#app .automation-dashboard .automation-search-field { @apply rounded-xl bg-input px-3 py-2; }
+#app .automation-dashboard input[type="search"] { @apply border-0 bg-transparent py-1 text-foreground outline-none; font-size: var(--text-control); }
+#app .automation-dashboard .automation-search-clear { @apply rounded-md border-0 bg-transparent text-muted; }
+#app .automation-dashboard .automation-search-clear:hover { @apply bg-selection; }
+#app .automation-task-card { @apply rounded-2xl bg-card p-6 shadow-soft ring-1 ring-line; }
+#app .automation-task-card .automation-status { @apply rounded-full bg-elevated px-2.5 py-1; }
+#app .automation-task-card > p { @apply my-4; }
+#app .automation-task-card > div:last-child { @apply mt-5 border-t border-line pt-4; }
+#app .automation-run { @apply rounded-xl bg-card px-6 py-5 shadow-soft ring-1 ring-line; }
+#app .automation-run > p { @apply mb-3 mt-2; }
+#app .automation-dashboard .automation-empty { @apply px-6 py-12; }
+#app .automation-dashboard .automation-empty > span { @apply mb-6; }
+#app .automation-dashboard .automation-empty > p { @apply mb-6 mt-2; }
+#app .automation-dashboard .automation-storage-error { @apply mb-6 rounded-xl px-5 py-4; }
+#app .automation-dashboard .automation-loading { @apply py-5; }
+#app .automation-dashboard > div > footer { @apply mt-8; }
+@media (min-width: 1400px) { #app .automation-dashboard > div { @apply px-12 py-12; } }

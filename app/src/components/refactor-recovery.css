@@ -1,0 +1,7 @@
+.refactor-recovery { padding: 8px 12px; font-size: var(--text-caption); border-bottom: 1px solid var(--border); }
+.refactor-recovery summary { cursor: pointer; }
+.refactor-recovery p { margin: 8px 0; overflow-wrap: anywhere; }
+.refactor-recovery > div { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; }
+.refactor-recovery > div span { min-width: 0; overflow-wrap: anywhere; }
+.refactor-recovery button { flex-shrink: 0; padding: 4px 6px; font: inherit; cursor: pointer; }
+.refactor-recovery button:disabled { cursor: wait; opacity: .5; }

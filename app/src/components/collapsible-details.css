@@ -1,0 +1,15 @@
+/* 长详情保留就近收起；轨迹与思考不用不透明 sticky 底块遮住正文。 */
+.collapsible-details { min-width: 0; }
+#app .disclosure-collapse { display: flex; justify-content: flex-start; align-items: center; gap: 4px; width: fit-content; max-width: 100%; min-height: 26px; margin: 4px 0 0; padding: 3px 4px; border: 0; border-radius: 0; background: transparent; color: var(--ink-3); font-size: var(--text-caption); font-weight: 400; cursor: pointer; }
+#app .disclosure-collapse:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink-2); }
+#app .disclosure-collapse:focus-visible, .collapsible-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .collapsible-details, .collapsible-details::before, .collapsible-details::after,
+  .collapsible-details *, .collapsible-details *::before, .collapsible-details *::after { animation: none !important; transition: none !important; }
+}
+[data-reduced-motion="true"] .collapsible-details,
+[data-reduced-motion="true"] .collapsible-details::before,
+[data-reduced-motion="true"] .collapsible-details::after,
+[data-reduced-motion="true"] .collapsible-details *,
+[data-reduced-motion="true"] .collapsible-details *::before,
+[data-reduced-motion="true"] .collapsible-details *::after { animation: none !important; transition: none !important; }

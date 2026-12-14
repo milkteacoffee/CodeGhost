@@ -1,0 +1,3 @@
+.model-cache-policy .cache-policy-ack { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; line-height: 1.6; }
+.model-cache-policy .cache-policy-ack > input { flex: none; width: 16px; height: 16px; margin-top: 3px; padding: 0; }
+.model-cache-policy .hint { overflow-wrap: anywhere; }

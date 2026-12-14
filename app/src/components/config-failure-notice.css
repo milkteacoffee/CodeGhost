@@ -1,0 +1,5 @@
+.config-failure-notice { margin: 12px 0; padding: 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface-2); color: var(--ink); min-width: 0; }
+.config-failure-notice > p { margin: 0 0 10px; }
+.config-failure-notice details { margin-top: 10px; color: var(--ink-2); }
+.config-failure-notice summary { cursor: pointer; }
+.config-failure-notice pre { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 240px; overflow: auto; margin-bottom: 0; font: inherit; }

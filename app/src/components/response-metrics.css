@@ -1,0 +1,8 @@
+.task-usage { min-width: 0; }
+.task-usage > summary { padding: 8px 0; cursor: pointer; font-size: var(--text-caption); color: var(--ink-3); }
+.task-usage .response-metrics { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 4px 12px; margin: 0 0 8px; padding-top: 8px; border: 0; color: var(--ink-3); font: var(--text-caption) var(--font-mono); font-variant-numeric: tabular-nums; }
+.task-usage .response-metrics > span { max-width: 100%; overflow-wrap: anywhere; }
+.task-usage .response-metrics details { flex-basis: auto; min-width: 0; overflow-wrap: anywhere; text-align: left; }
+.task-usage .response-metrics details[open] { flex-basis: 100%; }
+.task-usage .usage-route-details > summary { padding: 0; cursor: pointer; }
+.task-usage .usage-route-details > div { padding: 4px 0; line-height: 1.6; overflow-wrap: anywhere; }

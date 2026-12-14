@@ -1,0 +1,30 @@
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+const require = createRequire(process.env.CODEGHOST_VUE_PACKAGE || import.meta.url);
+const { parse, compileScript, compileTemplate } = require('@vue/compiler-sfc');
+const output = resolve(import.meta.dirname, '../../outputs/vue-toolchain-20260922');
+mkdirSync(output, { recursive: true });
+const runner = `const {createRequire}=require('node:module');const req=createRequire(require('node:path').resolve(process.env.CODEGHOST_VUE_PACKAGE || 'package.json'));const {createSSRApp}=req('vue');const {renderToString}=req('@vue/server-renderer');const vm=require('node:vm');const fs=require('node:fs');const assert=require('node:assert/strict');const context={require:req,exports:{}};vm.runInNewContext(fs.readFileSync(process.argv[2],'utf8'),context);renderToString(createSSRApp(context.exports.default)).then(html=>{assert.equal(html,'<output>5</output>');console.log(html)}).catch(e=>{console.error(e);process.exitCode=1});`;
+writeFileSync(join(output, 'verify.cjs'), runner);
+const attempts = [];
+for (const operator of ['-', '+']) {
+  const source = `<script setup>const total = 2 ${operator} 3;</script><template><output>{{ total }}</output></template>`;
+  const filename = join(output, operator === '-' ? 'before.vue' : 'after.vue');
+  writeFileSync(filename, source);
+  const { descriptor, errors } = parse(source, { filename });
+  if (errors.length) throw new Error(errors.join('\n'));
+  const script = compileScript(descriptor, { id: 'sum', genDefaultAs: 'component' });
+  const template = compileTemplate({ source: descriptor.template.content, filename, id: 'sum', compilerOptions: { mode: 'function', bindingMetadata: script.bindings } });
+  if (template.errors.length) throw new Error(template.errors.join('\n'));
+  const compiled = script.content + '\ncomponent.render=(function(Vue){' + template.code + '\n})(require("vue"));\nexports.default=component;';
+  const target = join(output, operator === '-' ? 'before.cjs' : 'after.cjs');
+  writeFileSync(target, compiled);
+  const result = spawnSync(process.execPath, [join(output, 'verify.cjs'), target], { encoding: 'utf8', timeout: 20000 });
+  attempts.push({ exitCode: result.status, stdout: result.stdout, stderr: result.stderr, error: result.error?.message });
+}
+const report = { passed: attempts[0].exitCode === 1 && /AssertionError/.test(attempts[0].stderr) && attempts[0].stderr.includes('<output>-1</output>') && attempts[1].exitCode === 0 && attempts[1].stdout.trim() === '<output>5</output>', attempts, compilerVersion: require('@vue/compiler-sfc/package.json').version, boundary: '真实Vue SFC编译及SSR结果断言，主代理编写的工具链自检，不是CodeGhost模型驱动验收' };
+writeFileSync(join(output, 'report.json'), JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));
+process.exitCode = report.passed ? 0 : 1;

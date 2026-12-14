@@ -1,0 +1,16 @@
+.review-file-label { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.review-file-label-main { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.review-file-basename { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-control); color: var(--ink-2); font-weight: 500; }
+.review-file-directory { padding-left: 24px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: var(--text-caption); line-height: 1.5; color: var(--ink-3); text-align: left; }
+.review-file-summary { display: flex; align-items: center; padding-left: 24px; gap: 5px; font-size: var(--text-caption); white-space: nowrap; }
+.review-file-state { flex: 1; text-align: left; color: var(--ink-3); font-size: var(--text-caption); }
+.review-file-delta { min-width: 28px; padding: 2px 5px; border-radius: var(--r-xs); text-align: right; font: var(--text-caption)/1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
+.review-file-delta.added { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
+.review-file-delta.deleted { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+#app .task-change-files { gap: 0; }
+#app .task-change-file { border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 0; background: transparent; }
+#app .task-change-file > summary, #app .task-change-open, #app .review-file-row { min-height: 0; padding: 6px 4px; gap: 6px; }
+#app .task-change-file > summary { align-items: center; }
+#app .review-file-row { height: auto; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent); border-radius: 0; }
+.review-file-icon.review-file-icon--react { color: var(--content-link); }
+.review-file-icon.review-file-icon--typescript { color: var(--warning); }

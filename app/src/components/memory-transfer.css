@@ -1,0 +1,36 @@
+.memory-transfer { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--hairline); min-width: 0; }
+.memory-transfer :is(h3, h4, p) { margin: 0; }
+.memory-transfer h3 { font-size: var(--text-body); font-weight: 600; }
+.memory-transfer h4 { font-size: var(--text-control); font-weight: 600; }
+.memory-transfer p { font-size: var(--text-caption); line-height: 1.8; overflow-wrap: anywhere; }
+.memory-transfer .settings-section-head p { margin-top: 6px; color: var(--ink-3); }
+.memory-transfer-scope { margin-top: 12px !important; color: var(--ink-2); }
+.memory-transfer-sources { display: grid; gap: 10px; margin-top: 16px; padding: 14px; border: 1px solid var(--hairline); border-radius: var(--r-sm); min-width: 0; }
+.memory-transfer-sources .memory-transfer-actions { margin-top: 0; }
+.memory-transfer-sources ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.memory-transfer-sources li { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.memory-transfer-sources li > div { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.memory-transfer-sources li span { color: var(--ink-3); font-size: var(--text-caption); }
+.memory-transfer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.memory-transfer-actions .btn { min-height: 32px; flex: none; }
+.memory-transfer-actions > span { font-size: var(--text-caption); color: var(--ink-3); line-height: 1.7; }
+.memory-transfer-alert, .memory-transfer-notice { padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm); margin-top: 12px !important; }
+.memory-transfer-alert { color: var(--ink); background: var(--panel); border-left: 3px solid var(--warn, #b7791f); }
+.memory-transfer-notice { color: var(--ink-2); background: var(--canvas); }
+.memory-transfer-preview { display: grid; gap: 12px; margin-top: 18px; padding: 16px; border: 1px solid var(--hairline); border-radius: var(--r-md); min-width: 0; }
+.memory-transfer-meta { color: var(--ink-3); }
+.memory-transfer code { font-family: var(--font-mono); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.memory-transfer-source { display: grid; gap: 7px; color: var(--ink-2); font-size: var(--text-caption); }
+.memory-transfer-source .bounded-select { width: 100%; min-width: 0; min-height: 34px; padding: 7px 10px; border: 1px solid var(--hairline); border-radius: var(--r-sm); color: var(--ink); background: var(--canvas); font: inherit; }
+.memory-transfer-check { display: flex; align-items: flex-start; gap: 9px; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.8; cursor: pointer; }
+.memory-transfer input[type="checkbox"] { width: 15px; height: 15px; flex: 0 0 15px; margin: 3px 0 0; accent-color: var(--accent); }
+.memory-transfer-list { display: grid; gap: 10px; max-height: 460px; overflow-y: auto; min-width: 0; padding: 2px; }
+.memory-transfer-item { padding: 12px; border: 1px solid var(--hairline); border-radius: var(--r-sm); min-width: 0; }
+.memory-transfer-item-head { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; line-height: 1.7; }
+.memory-transfer-item-head strong { font-size: var(--text-control); font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.memory-transfer-kind { color: var(--ink-3); border: 1px solid var(--hairline); border-radius: 4px; padding: 0 5px; font-size: var(--text-caption); flex: none; }
+.memory-transfer details { margin-top: 8px; }
+.memory-transfer summary { font-size: var(--text-caption); color: var(--ink-3); cursor: pointer; line-height: 1.7; }
+.memory-transfer pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 260px; margin: 9px 0 0; padding: 10px; color: var(--ink-2); background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--r-sm); font-family: var(--font-mono); font-size: var(--text-caption); line-height: 1.8; }
+.memory-transfer :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 600px) { .memory-transfer-preview { padding: 12px; } .memory-transfer-actions .btn { white-space: normal; height: auto; } }

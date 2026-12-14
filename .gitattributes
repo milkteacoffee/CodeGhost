@@ -1,0 +1,44 @@
+# 二进制文件禁止行尾转换。
+# core.autocrlf=true 环境下缺少本文件会导致 checkout 时 CRLF 转换破坏二进制，
+# 已实测使 release/CodeGhost.exe 从 37,845,504 字节损坏为 15,612,416 字节。
+*.exe   binary
+*.dll   binary
+*.pdb   binary
+*.ico   binary
+*.icns  binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.otf   binary
+*.zip   binary
+*.gz    binary
+*.tgz   binary
+*.7z    binary
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.pptx  binary
+
+# 文本文件统一以 LF 入库，检出时按平台处理。
+*.rs    text
+*.ts    text
+*.tsx   text
+*.js    text
+*.mjs   text
+*.json  text
+*.css   text
+*.html  text
+*.md    text
+*.toml  text
+*.yml   text
+*.yaml  text
+
+# PowerShell 在 Windows 上保留 CRLF，避免签名与解析差异。
+*.ps1   text eol=crlf
+
+app/scripts/licenses/webview2-fixed-version.html text eol=lf -whitespace

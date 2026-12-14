@@ -1,0 +1,57 @@
+/* 技能仓库嵌入全屏设置，不创建第二层弹窗或遮罩。 */
+.skills-workspace { display: flex; flex-direction: column; min-height: 0; min-width: 0; height: 100%; }
+.skills-workspace-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 36%); min-height: 0; height: 100%; }
+.skills-catalog { min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 24px 24px; }
+.skills-catalog-tools { display: flex; gap: 10px; align-items: center; }
+.skills-search { display: flex; min-width: 0; flex: 1; align-items: center; gap: 9px; padding-left: 12px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink-3); }
+.skills-search input { width: 100%; min-width: 0; background: transparent !important; box-shadow: none !important; }
+.skills-search:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.skills-catalog-tools .btn { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; white-space: nowrap; }
+.skills-filters { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
+.skills-filters button { border: 0; padding: 8px 11px; border-radius: var(--radius-md); background: transparent; color: var(--ink-3); font: inherit; font-size: var(--text-caption); cursor: pointer; transition: background .15s ease; }
+.skills-filters button:hover { background: var(--surface-2); color: var(--ink); }
+.skills-filters button[aria-pressed="true"] { color: var(--ink); background: var(--surface-3); }
+.skills-catalog-options { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 14px 0; }
+.skills-catalog-options > label { display: flex; align-items: center; gap: 10px; font-size: var(--text-caption); color: var(--ink-3); }
+.skills-card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.skills-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--settings-card-edge); border-radius: var(--radius-lg); background: var(--surface-1); color: var(--ink); box-shadow: var(--settings-card-shadow); transition: background .16s ease; }
+.skills-card:hover { background: var(--surface-2); }
+.skills-card.selected { background: color-mix(in srgb, var(--accent) 6%, var(--surface-2)); }
+.skills-card-open { display: flex; flex: 1; align-items: flex-start; gap: 13px; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; color: inherit; cursor: pointer; border-radius: var(--radius-sm); }
+.skills-card-icon { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: var(--radius-md); }
+.skills-card-icon.blue { background: rgb(59 130 246 / 10%); color: #60a5fa; }
+.skills-card-icon.green { background: rgb(16 185 129 / 10%); color: #34d399; }
+.skills-card-icon.violet { background: rgb(139 92 246 / 10%); color: #a78bfa; }
+.skills-card-icon.amber { background: rgb(245 158 11 / 10%); color: #d9ad60; }
+.skills-card-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.skills-card-name { display: flex; align-items: baseline; gap: 9px; min-width: 0; flex-wrap: wrap; }
+.skills-card-name strong { font-size: var(--settings-label-size); font-weight: 550; line-height: 1.45; overflow-wrap: anywhere; }
+.skills-card-name small { font-size: 10px; color: var(--ink-3); white-space: nowrap; }
+.skills-card-description { color: var(--ink-3); font-size: var(--settings-description-size); line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.skills-card-state { color: var(--ink-3); font-size: 10px; line-height: 1.5; }
+.skills-card-state .connected { color: var(--success); }
+.skills-card-control { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.skills-configure { border: 0; background: transparent; color: var(--ink-3); font: inherit; font-size: var(--text-caption); padding: 7px; border-radius: var(--radius-sm); cursor: pointer; }
+.skills-configure:hover { color: var(--ink); background: var(--surface-3); }
+.skills-detail { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; background: var(--surface-1); animation: skills-detail-in .16s ease-out; }
+.skills-detail-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.skills-detail-heading small { color: var(--ink-3); font-size: var(--text-caption); }
+.skills-detail-heading h2 { margin-top: 8px; font-size: var(--text-section); overflow-wrap: anywhere; line-height: 1.5; }
+.skills-detail-heading .icon-btn { flex-shrink: 0; }
+.skills-detail-description { color: var(--ink-3); font-size: var(--text-caption); line-height: 1.8; margin-bottom: 24px; overflow-wrap: anywhere; }
+.skill-detail-form { display: grid; gap: 20px; }
+.skill-detail-form label { display: grid; gap: 9px; font-size: var(--text-caption); color: var(--ink-3); }
+.skills-workspace :is(input, textarea, [role="combobox"]) { width: 100%; min-width: 0; padding: 10px 12px; color: var(--ink); background: var(--surface-2); border: 0; border-radius: var(--radius-md); font: inherit; }
+.skills-workspace textarea { resize: vertical; line-height: 1.7; }
+.skills-workspace .skill-detail-toggle { display: flex; justify-content: space-between; align-items: center; gap: 20px; font-size: var(--text-caption); color: var(--ink-2); }
+.skill-detail-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.skill-document { font-size: var(--text-control); line-height: 1.85; color: var(--ink-2); overflow-wrap: anywhere; }
+.skill-document :is(h1,h2,h3,p,ul,ol,pre) { margin-bottom: 14px; }
+.skill-document :is(ul,ol) { padding-left: 20px; }
+.skill-document pre { overflow: auto; padding: 14px; background: var(--canvas); border-radius: var(--radius-md); }
+.skills-empty { display: grid; place-content: center; justify-items: center; gap: 14px; min-height: 240px; color: var(--ink-3); font-size: var(--text-caption); text-align: center; line-height: 1.8; }
+.skills-empty h2 { font-size: var(--text-control); font-weight: 500; color: var(--ink-2); }
+.skills-error { padding: 12px; margin-bottom: 16px; background: color-mix(in srgb, var(--error) 7%, transparent); color: var(--error); border-radius: var(--radius-md); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.skill-remove { margin-top: 28px; }
+@keyframes skills-detail-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .skills-card, .skills-detail { transition: none; animation: none; } }

@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ExternalOperationJournal } from '../api/externalOperations';
+import { needsContextCompaction } from '../api/agentContextWindow';
+import { mandatoryApprovalIdentity, mandatoryApprovalStillValid } from '../api/agentCommandPolicy';
+import { getStopUnconfirmed, markStopUnconfirmed } from '../api/executionFailure';
+
+function fixture() {
+  const disk = new Map<string, string>();
+  const store = {
+    async read(key: string) { return disk.get(key) ?? null; },
+    async exchange(key: string, before: string | null, after: string) {
+      if ((disk.get(key) ?? null) !== before) return { swapped: false };
+      disk.set(key, after); return { swapped: true };
+    },
+  };
+  return { disk, store, journal: new ExternalOperationJournal('session', 'D:/fixture', store) };
+}
+const call = { name: 'mcp_call_tool', arguments: { server_id: 'deploy', tool_name: 'publish', arguments: { secret: 'must-not-persist' } } };
+
+test('写前落盘，重建对象保留未知状态，重复调用不能重放，参数不落盘', async () => {
+  const { journal, store, disk } = fixture();
+  const id = await journal.begin(call);
+  const restarted = new ExternalOperationJournal('session', 'd:/FIXTURE/', store);
+  assert.equal((await restarted.pending())[0].id, id);
+  await assert.rejects(restarted.begin(call), /OPERATION_OUTCOME_UNKNOWN/);
+  await assert.rejects(restarted.begin({ ...call, arguments: { ...call.arguments, timeout_secs: 999, irrelevant: true } }), /OPERATION_OUTCOME_UNKNOWN/,
+    '修改没有传给实际工具的附加字段不能绕过重复执行拦截');
+  assert(![...disk.values()].join('').includes('must-not-persist'));
+  await restarted.settle(id, call, { success: false, outcomeUnknown: true });
+  assert.equal((await journal.pending())[0].state, 'unknown');
+  assert.equal((await new ExternalOperationJournal('other', 'D:/fixture', store).pending()).length, 0);
+  assert.equal((await new ExternalOperationJournal('session', 'D:/other', store).pending()).length, 0);
+});
+
+test('CAS 并发只能开始一次，同一回执幂等且不接受迟到覆盖', async () => {
+  const { journal, store } = fixture();
+  const other = new ExternalOperationJournal('session', 'D:/fixture', store);
+  const attempts = await Promise.allSettled([journal.begin(call), other.begin(call)]);
+  assert.equal(attempts.filter(item => item.status === 'fulfilled').length, 1);
+  const id = (await journal.pending())[0].id;
+  await journal.settle(id, call, { success: true });
+  await other.settle(id, call, { success: true });
+  await assert.rejects(journal.settle(id, call), /不能被旧回执覆盖/);
+  assert.deepEqual(await journal.pending(), []);
+});
+
+test('损坏和持久化失败不能静默创建空日志', async () => {
+  const { journal, disk } = fixture();
+  disk.set(journal.key, '{invalid');
+  await assert.rejects(journal.begin(call));
+  const broken = new ExternalOperationJournal('s', 'D:/fixture', {
+    async read() { throw new Error('disk unavailable'); }, async exchange() { throw new Error('unexpected'); },
+  });
+  await assert.rejects(broken.begin(call), /disk unavailable/);
+});
+
+test('只有可信远端核验才能解除未知，错误或不匹配不能解除', async () => {
+  const { journal } = fixture();
+  const push = { name: 'git_push', arguments: {} };
+  const proof = { repository: 'a'.repeat(64), repoPath: 'D:/fixture', remote: 'origin', remoteDigest: 'b'.repeat(64),
+    ref: 'refs/heads/main', commit: 'c'.repeat(40) };
+  await journal.begin(push, proof);
+  await journal.reconcile(async () => false);
+  assert.equal((await journal.pending()).length, 1);
+  await assert.rejects(journal.reconcile(async () => { throw new Error('network'); }), /network/);
+  assert.equal((await journal.pending()).length, 1);
+  await journal.reconcile(async entry => { assert.deepEqual(entry, proof); return true; });
+  assert.equal((await journal.pending()).length, 0);
+});
+
+test('恢复查询有总次数与时间上限，未查询项目不会饿死，停止未确认不得吞掉', async () => {
+  const { journal } = fixture();
+  for (let index = 1; index <= 6; index++) await journal.begin({ name: 'git_push', arguments: {} }, {
+    repository: 'a'.repeat(64), repoPath: 'D:/fixture', remote: 'origin', remoteDigest: 'b'.repeat(64),
+    ref: 'refs/heads/main', commit: String(index).repeat(40),
+  });
+  const queried: string[] = [];
+  await journal.reconcile(async evidence => { queried.push(evidence.commit); return false; });
+  assert.equal(queried.length, 4);
+  await journal.reconcile(async evidence => { queried.push(evidence.commit); return false; }, { maximumQueries: 2 });
+  assert.equal(new Set(queried).size, 6);
+  let cancelled = false;
+  await journal.reconcile(async (_evidence, signal) => {
+    await new Promise<void>(resolve => signal.addEventListener('abort', () => { cancelled = true; resolve(); }, { once: true }));
+    throw signal.reason;
+  }, { maximumMs: 5 });
+  assert(cancelled); assert.equal((await journal.pending()).length, 6);
+  const uncertain = markStopUnconfirmed(new Error('query not stopped'), { kind: 'git_stop_unconfirmed',
+    operation: 'ls-remote', cleanup_timeout_ms: 1, process_exited: false, stdout_eof: false,
+    stderr_eof: false, close_received: false, stream_error: true, kill_error: 'fixture' });
+  await assert.rejects(journal.reconcile(async () => { throw uncertain; }), error => !!getStopUnconfirmed(error));
+});
+
+test('70% 自动压缩阈值独立于硬上限且拒绝无效预算', () => {
+  assert.equal(needsContextCompaction(699, 1000), false);
+  assert.equal(needsContextCompaction(700, 1000), true);
+  assert.equal(needsContextCompaction(800, 1000), true);
+  assert.equal(needsContextCompaction(1, 0), false);
+  assert.equal(needsContextCompaction(Infinity, 1000), false);
+});
+
+test('危险操作批准不能被 Hook 改参复用，Code Mode 也须保留同一强制审批合同', () => {
+  const original = { name: 'exec_command', arguments: { cmd: 'git', args: ['push'], cwd: 'D:/one' } };
+  const approved = mandatoryApprovalIdentity(original);
+  assert.equal(mandatoryApprovalStillValid(original, approved, true), true);
+  assert.equal(mandatoryApprovalStillValid({ ...original, arguments: { ...original.arguments, cwd: 'D:/other' } }, approved, true), false);
+  assert.equal(mandatoryApprovalStillValid({ name: 'exec_command', arguments: { cmd: 'python', args: ['changed.py'] } }, approved, true), false);
+  assert.equal(mandatoryApprovalStillValid(original), false);
+  assert.equal(mandatoryApprovalStillValid({ name: 'exec_command', arguments: { cmd: 'git', args: ['status'] } }), true);
+});

@@ -1,0 +1,50 @@
+#app[data-theme] .sidebar { padding-bottom: 80px; }
+#app[data-theme] .sidebar-system-tray { position: fixed; z-index: 90; bottom: 12px; left: 10px; display: flex; align-items: center; gap: 6px; width: calc(var(--sidebar-w) - 20px); padding-top: 12px; border: 0; background: color-mix(in srgb, var(--canvas) 55%, var(--surface-1)); }
+#app[data-theme] .sidebar-system-tray[data-compact="true"] { width: auto; padding: 5px; border-radius: 12px; background: var(--surface-1); }
+#app[data-theme] .sidebar-account, #app[data-theme] .sidebar-account > .cg-tooltip { flex: 1; min-width: 0; }
+#app[data-theme] .account-identity { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 6px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); text-align: left; }
+#app[data-theme] .account-identity:hover:not(:disabled), #app[data-theme] .account-settings:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+#app[data-theme] .account-identity-avatar { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; overflow: hidden; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-3); font-size: var(--text-control); }
+#app[data-theme] .account-identity-avatar img { width: 100%; height: 100%; object-fit: cover; }
+#app[data-theme] .account-identity-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+#app[data-theme] .account-identity-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-control); font-weight: 500; }
+#app[data-theme] .account-identity-copy small { color: var(--ink-3); font-size: var(--text-caption); }
+#app[data-theme] .signed-out .account-identity-avatar { background: transparent; }
+#app[data-theme] .signed-out .account-identity-copy small { display: none; }
+#app[data-theme] .sidebar-system-tray[data-compact="true"] .account-identity-copy { display: none; }
+#app[data-theme] .account-settings { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; flex: none; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); }
+#app[data-theme] .sidebar-system-tray .account-menu { width: 250px; border: 0; border-radius: 12px; background: var(--surface-raise); box-shadow: var(--shadow-dialog); }
+#app[data-theme] .sidebar-system-tray :is(button, input):focus-visible { outline: none; box-shadow: 0 0 0 1px var(--focus-ring); }
+#app[data-theme] .composer .ctrl-bar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; min-height: 34px; padding-top: 2px; }
+#app[data-theme] .composer .ctrl-project { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; max-width: 50%; }
+#app[data-theme] .composer .ctrl-shortcuts { flex: none; }
+#app[data-theme] .composer .ctrl-models { flex: 0 1 auto; justify-content: flex-start; margin: 0; min-width: 0; }
+#app[data-theme] .composer .ctrl-models > *, #app[data-theme] .ctrl-project .workspace-picker { min-width: 0; }
+#app[data-theme] .composer .ctrl-models > .composer-control-anchor:has(.sel-model) { flex: 0 1 auto; }
+#app[data-theme] .composer .ctrl-models > :is(.agent-select, .tooltip-disabled-trigger:has(.agent-select)) { flex: 0 0 72px; width: 72px; max-width: 72px; }
+#app[data-theme] .composer .ctrl-models .agent-select { min-width: 0; background: transparent; border: 0; box-shadow: none; }
+#app[data-theme] .composer .ctrl-models .sel-model { width: auto; min-width: 0; }
+#app[data-theme] .composer .ctrl-models .sel-model > :not(.maxw) { flex: none; }
+#app[data-theme] .composer .ctrl-models .sel-model .maxw { min-width: 0; }
+#app[data-theme] .composer .ctrl-workspace { flex: none; }
+#app[data-theme] .composer .ctrl-submit { margin-inline-start: auto; gap: 4px; flex: none; }
+#app[data-theme] .ctrl-project .branch-switcher { min-width: 0; margin: 0; padding: 0; border: 0; box-shadow: none; }
+#app[data-theme] .ctrl-project :is(.workspace-session, .branch-trigger) { display: inline-flex; align-items: center; gap: 5px; width: auto; min-width: 0; min-height: 26px; max-width: 100%; padding: 3px 7px; border: 0; border-radius: var(--r-full); background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink-3); box-shadow: none; font-size: var(--text-caption); white-space: nowrap; }
+#app[data-theme] .ctrl-project :is(.workspace-session, .branch-trigger) > span { display: inline; min-width: 0; max-width: clamp(64px, 14cqw, 150px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app[data-theme] .ctrl-project .branch-trigger > span { max-width: clamp(42px, 9cqw, 100px); }
+#app[data-theme] .ctrl-project .tooltip-disabled-trigger { min-width: 0; max-width: 100%; }
+#app[data-theme] .ctrl-project :is(.workspace-session, .branch-trigger) > .ic { flex: none; }
+#app[data-theme] .ctrl-project :is(.workspace-session, .branch-trigger):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-2); }
+#app[data-theme] .ctrl-project :is(.workspace-session, .branch-trigger) > .dim { display: none; }
+#app[data-theme] .ctrl-project :is(.branch-menu, .workspace-menu) { border: 0; border-radius: 12px; box-shadow: var(--shadow-dialog); }
+#app[data-theme] .ctrl-project :is(button, input):focus-visible { outline: none; box-shadow: 0 0 0 1px var(--focus-ring); }
+#app[data-theme] .composer .ctrl-bar :is(button, input):focus-visible { outline: none; box-shadow: 0 0 0 1px var(--focus-ring); }
+@container composer (max-width: 720px) {
+  #app[data-theme] .composer .ctrl-bar { gap: 4px; }
+  #app[data-theme] .composer .ctrl-models > :is(.agent-select, .tooltip-disabled-trigger:has(.agent-select)) { flex-basis: 52px; width: 52px; max-width: 52px; }
+  #app[data-theme] .composer .ctrl-models .agent-select { padding-inline: 4px; }
+  #app[data-theme] .composer .composer-execution-badge > span { display: none; }
+  #app[data-theme] .composer .composer-execution-badge { width: 26px; padding-inline: 4px; justify-content: center; }
+  #app[data-theme] .composer .sel-model .maxw { max-width: 100%; }
+}
+@media (forced-colors: active) { #app[data-theme] :is(.sidebar-system-tray, .composer .ctrl-bar) :is(button, input):focus-visible { outline: 2px solid Highlight; } }

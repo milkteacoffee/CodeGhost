@@ -1,0 +1,110 @@
+[package]
+name = "codeghost"
+version = "0.1.0"
+description = "CodeGhost · Agent 管控中心"
+authors = ["CodeGhost Team"]
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+name = "codeghost_lib"
+crate-type = ["rlib"]
+
+[features]
+native-cli-runtime = ["dep:rquickjs", "dep:tokio", "dep:reqwest"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+# Windows 上使用系统证书链。部分国内云服务的 TLS 链无法被插件默认的
+# rustls WebPKI 根证书正确识别，导致请求在收到 HTTP 响应前失败。
+tauri-plugin-http = { version = "2", default-features = false, features = ["native-tls", "http2", "charset", "system-proxy", "cookies", "unsafe-headers"] }
+native-tls = "0.2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+same-file = "1.0"
+time = { version = "0.3", features = ["formatting"] }
+tempfile = "3"
+fs2 = "=0.4.3"
+rquickjs = { version = "=0.11.0", features = ["futures"], optional = true }
+getrandom = "0.3"
+png = "=0.17.16"
+tokio = { version = "1", features = ["time", "macros", "sync"], optional = true }
+encoding_rs = { version = "=0.8.35" }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"], optional = true }
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+walkdir = "2"
+ignore = "0.4"
+regex = "1"
+tree-sitter = "=0.25.10"
+tree-sitter-typescript = "=0.23.2"
+tree-sitter-javascript = "=0.23.1"
+tree-sitter-rust = "=0.24.0"
+tree-sitter-python = "=0.23.6"
+tree-sitter-go = "=0.23.4"
+tree-sitter-java = "=0.23.5"
+tree-sitter-c-sharp = "=0.23.5"
+tree-sitter-c = "=0.23.4"
+tree-sitter-cpp = "=0.23.4"
+tantivy = { version = "=0.25.0", default-features = false, features = ["mmap", "lz4-compression"] }
+notify = "=8.2.0"
+toml = "0.8"
+url = "2"
+base64 = "0.22"
+portable-pty = "0.9"
+pdf-extract = "=0.8.2"
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.38.2"
+windows = { version = "=0.61.3", features = ["Foundation", "Globalization", "Media_SpeechRecognition", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_Media_Speech", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_WinRT"] }
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_System_Console",
+  "Win32_System_Com",
+  "Win32_System_JobObjects",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Performance",
+  "Win32_System_Pipes",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging"
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[profile.release]
+panic = "unwind"
+codegen-units = 16
+lto = "thin"
+opt-level = "s"
+strip = true
+
+[patch.crates-io]
+portable-pty = { path = "vendor/portable-pty" }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"
+lopdf = "=0.34.0"

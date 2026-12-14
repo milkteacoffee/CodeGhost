@@ -1,0 +1,89 @@
+/* PC 与 IDE 共享外观变量；不下载字体，不改变窗口原生透明度。 */
+#app { font-family: var(--font-ui, system-ui, sans-serif); --font-mono: var(--font-code, ui-monospace, Consolas, monospace); }
+#app :is(button, input, textarea, select) { font-family: inherit; }
+#app .user-message-footer .message-actions { transition: opacity var(--motion-duration, 160ms) ease; }
+#app, #app * { scrollbar-width: var(--scrollbar-width, thin); }
+#app ::-webkit-scrollbar { width: var(--scrollbar-size, 6px); height: var(--scrollbar-size, 6px); }
+#app .response-markdown.md-typography { line-height: var(--reading-line-height, 1.75); }
+#app[data-theme] .response-markdown .response-code-block { background: var(--code-background, var(--surface-1)); border-radius: var(--component-radius, 8px); }
+#app[data-theme] .response-markdown .response-code-block pre { background: var(--code-background, var(--surface-1)); color: var(--code-foreground, var(--ink-2)); }
+#app .response-code-block .response-code-head { background: transparent; color: color-mix(in srgb, var(--code-foreground, var(--ink)) 68%, var(--code-background, var(--surface-1))); }
+#app .response-code-block pre { color: var(--code-foreground, var(--ink-2)); font-family: var(--font-code, var(--font-mono)); }
+#app[data-theme] .response-markdown .response-code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal) { color: var(--code-keyword, var(--think)); }
+#app[data-theme] .response-markdown .response-code-block :is(.hljs-string, .hljs-template-string) { color: var(--code-string, var(--success)); }
+#app[data-theme] .response-markdown .response-code-block :is(.hljs-attr, .hljs-attribute, .hljs-property) { color: var(--code-key, #79c0ff); }
+#app[data-theme] .response-markdown .response-code-block :is(.hljs-number, .hljs-built_in, .hljs-title) { color: var(--code-number, var(--accent)); }
+#app[data-theme] .response-markdown .response-code-block .hljs-comment { color: var(--code-comment, var(--ink-3)); }
+#app[data-acrylic="true"] :is(.sidebar, .settings-sidebar, .ide-settings-layout > nav, .popover-panel) {
+  background: var(--material-background); backdrop-filter: var(--material-blur);
+}
+#app[data-reduced-motion="true"], #app[data-reduced-motion="true"] * {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+  transition-duration: 0s !important; scroll-behavior: auto !important;
+}
+#app :is(.session-managed-row, .ide-history-item) { min-height: var(--appearance-row-height, 48px); }
+#app .ide-workbench { --r-md: var(--component-radius, 8px); --radius-md: var(--component-radius, 8px); --radius-lg: var(--component-radius, 8px); }
+@media (prefers-reduced-motion: reduce) {
+  #app, #app * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+.appearance-settings { display: flex; flex-direction: column; gap: var(--settings-section-gap, 12px); min-width: 0; }
+.appearance-settings .settings-card > h3 { margin: 0 0 8px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.appearance-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.appearance-colors .appearance-color { display: grid; place-items: center; padding: 0; width: 24px; height: 24px; border: 0; border-radius: 50%; color: #fff; cursor: pointer; }
+.appearance-color[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.appearance-colors input[type="color"] { appearance: none; display: block; flex: none; width: 24px; min-width: 24px; height: 24px; padding: 0 !important; border: 0; border-radius: 50%; overflow: hidden; background: transparent; cursor: pointer; }
+.appearance-colors input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.appearance-colors input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.appearance-code-preview { padding: 0 12px; margin-top: 8px; }
+.appearance-code-preview .response-code-block { margin: 0; }
+.appearance-settings .bounded-select { max-width: 200px; }
+/* 每一级只负责自身间距，避免 Accordion、行和旧表单 margin 叠加。 */
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .set-sec { display: flex; flex-direction: column; gap: 8px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.settings-card, .mm-setup-section) { padding: var(--settings-card-padding, 12px); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .diagnostics-card { padding: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .settings-disclosure-body { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.settings-disclosure-body, .set-sec, .settings-preference-group, .appearance-settings .settings-card) > :is(.set-row, .setting-card-row, .settings-disclosure) { margin-block: 0; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .appearance-settings .setting-card-row { background: transparent; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .appearance-settings .setting-card-row + .setting-card-row { border-top: 1px solid var(--border-subtle); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .support-pane .diagnostics-card { display: block; padding: 0; background: var(--settings-row-bg); }
+.cg-settings-system .support-pane .diagnostics-section { margin: 0; }
+.cg-settings-system :is(.support-pane, .agent-settings-pane) > .settings-disclosure { margin-block: 0; }
+.local-model-services, .local-service-settings { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.local-service-selector { display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 13px; }
+.local-service-selector > .bounded-select { flex: 1; max-width: 360px; }
+.local-service-add { display: flex; align-items: center; gap: 8px; }
+.local-service-add input { flex: 1; min-width: 0; }
+.local-service-settings .setting-card-actions { flex: 1; min-width: 0; max-width: 68%; }
+.local-service-settings input { min-width: 0; width: 100%; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system :is(.usage-metrics, .usage-provider-trend, .usage-details-card) {
+  border: 1px solid var(--border-subtle); border-radius: var(--settings-radius); background: var(--settings-row-bg);
+  padding: var(--settings-card-padding, 12px);
+}
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-metrics { gap: 16px; }
+:is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system .usage-metrics strong { font-size: 30px; line-height: 1.3; }
+.usage-metrics small { white-space: nowrap; }
+.usage-metrics .usage-summary-date { white-space: normal; }
+.usage-details-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.usage-details-card > h3 { margin: 0 0 4px; font-size: 14px; color: var(--ink-2); }
+.usage-details-card > * { margin-block: 0; }
+#app .cg-settings-system .usage-details-card > .usage-budget { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+#app .cg-settings-system .usage-details-card > .usage-budget > * { margin-block: 0; }
+#app .usage-provider-trend .usage-trend-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.usage-trend-header > h3 { flex: 1 1 140px; margin: 0; font-size: 14px; }
+#app .usage-trend-header .usage-trend-metrics { margin: 0; padding: 2px; }
+.usage-trend-controls { display: flex; align-items: center; gap: 6px; }
+#app .usage-trend-header .bounded-select { width: 100px; }
+#app .usage-trend-axis:not(.usage-trend-baseline) line { stroke-opacity: .25; }
+#app .usage-provider-trend .usage-trend-footer { display: flex; align-items: center; justify-content: flex-end; margin: 8px 0; }
+#app .usage-trend-date-control { margin: 0; }
+.usage-trend-footer > .usage-trend-legend { flex: 1; order: 0; }
+.usage-trend-footer > .usage-trend-date-control { order: 1; }
+#app .usage-provider-trend .usage-trend-footer { gap: 12px; flex-wrap: wrap; }
+#app .usage-trend-plot > svg { min-width: 0; }
+#app .usage-trend-empty { padding: 24px 8px; margin: 0; }
+@container settings-content (max-width: 420px) {
+  .appearance-settings .setting-card-row { gap: 8px; }
+  .appearance-settings .setting-card-actions { width: 100%; justify-content: flex-start; }
+  .appearance-settings .bounded-select { max-width: 100%; }
+  .local-service-settings .setting-card-actions { max-width: 100%; width: 100%; }
+}

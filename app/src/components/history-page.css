@@ -1,0 +1,9 @@
+.chat-history-page { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; max-height: 64px; padding: 6px 0; }
+.history-load-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 5px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-3); font: var(--text-caption)/18px var(--font); cursor: pointer; }
+.history-load-pill:hover:not(:disabled) { color: var(--ink-2); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.history-load-pill:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+.history-load-pill:disabled { cursor: wait; }
+.chat-history-page > p { max-width: 100%; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--warning); font-size: var(--text-caption); line-height: 16px; }
+.history-load-spinner { flex: none; animation: history-load-spin 1s linear infinite; }
+@keyframes history-load-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .history-load-spinner { animation: none; } }

@@ -1,0 +1,8 @@
+.cache-observations { margin-block: 10px; padding: 10px; border: 1px solid var(--hairline); border-radius: var(--r-sm); }
+.cache-observations > p { overflow-wrap: anywhere; }
+.cache-observations > details { margin-top: 8px; }
+.cache-observation-table { max-width: 100%; overflow-x: auto; }
+.cache-observation-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-caption); }
+.cache-observation-table th, .cache-observation-table td { padding: 6px; border-bottom: 1px solid var(--hairline); }
+.cache-observation-table th { font-weight: 500; overflow-wrap: anywhere; }
+.cache-observation-table td { white-space: nowrap; }

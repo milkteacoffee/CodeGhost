@@ -1,0 +1,23 @@
+/* 同一气泡服务桌面与插件，保留 top-layer、缩放换算及单实例互斥。 */
+#app .cg-tooltip, .cg-tooltip {
+  position: fixed; inset: auto; margin: 0; overflow: visible; z-index: 12000; width: max-content;
+  max-width: var(--tooltip-max-width, min(360px, calc(100vw - 20px))); padding: 8px 10px;
+  border: 0; border-radius: 7px; background: #18181b; color: #fafafa;
+  font: 12px/1.55 Inter, system-ui, 'Microsoft YaHei', sans-serif;
+  box-shadow: 0 5px 18px #0004; pointer-events: none; animation: cg-tooltip-in .12s ease-out;
+}
+#app .cg-tooltip::after, .cg-tooltip::after { content: ''; position: absolute; width: 8px; height: 8px; border: 0; background: #18181b; transform: rotate(45deg); }
+.cg-tooltip::backdrop { background: transparent; pointer-events: none; }
+.cg-tooltip-top::after { left: var(--tooltip-arrow); bottom: -4px; }
+.cg-tooltip-bottom::after { left: var(--tooltip-arrow); top: -4px; }
+.cg-tooltip-left::after { right: -4px; top: var(--tooltip-arrow); }
+.cg-tooltip-right::after { left: -4px; top: var(--tooltip-arrow); }
+.cg-tooltip-head { display: flex; align-items: center; gap: 12px; }
+#app .cg-tooltip .cg-tooltip-title, .cg-tooltip .cg-tooltip-title { color: #fafafa; font-size: 12px; font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; }
+#app .cg-tooltip .cg-tooltip-desc, .cg-tooltip .cg-tooltip-desc { max-width: 336px; margin-top: 4px; color: #c4c4cc; font-size: 12px; line-height: 1.55; white-space: normal; overflow-wrap: anywhere; }
+.cg-tooltip-head kbd { flex: none; padding: 1px 4px; border: 0; border-radius: 4px; background: #ffffff10; color: #c4c4cc; font: 11px/1.5 monospace; }
+.cg-tooltip-status { margin-top: 4px; color: #c4c4cc; font-size: 11px; }
+.tooltip-disabled-trigger { display: inline-flex; flex: none; border-radius: inherit; cursor: not-allowed; }
+.tooltip-disabled-trigger > button { pointer-events: none; }
+@keyframes cg-tooltip-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .cg-tooltip { animation: none; } }

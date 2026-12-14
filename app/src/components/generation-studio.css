@@ -1,0 +1,59 @@
+.generation-studio { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); color: var(--ink); }
+.generation-studio-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 22px 28px 12px; flex: none; }
+.generation-studio-header h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 23px; font-weight: 650; }
+.generation-studio .hint { color: var(--ink-2); font-size: var(--text-control); line-height: 1.7; overflow-wrap: anywhere; }
+.generation-studio-header p { margin: 0; }
+.generation-studio .btn { padding: 7px 12px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); color: var(--ink); background: var(--surface-2); font: var(--text-control)/1.5 var(--font-ui); cursor: pointer; }
+.generation-studio .btn:disabled { opacity: .5; cursor: not-allowed; }
+.generation-studio .btn:focus-visible, .generation-studio summary:focus-visible { outline: 2px solid var(--content-link); outline-offset: 3px; }
+.generation-studio .btn[aria-pressed="true"] { color: var(--content-link); border-color: var(--content-link); background: var(--surface-1); }
+.generation-studio .generation-studio-primary { color: var(--content-link); border-color: var(--content-link); font-weight: 600; white-space: nowrap; }
+.generation-studio-stage { flex: 1; min-height: 100px; overflow: auto; padding: 12px 28px 24px; scrollbar-gutter: stable; }
+.generation-studio-empty { min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 26px 16px; text-align: center; color: var(--ink-2); }
+.generation-studio-empty > svg { color: var(--content-link); margin-bottom: 12px; }
+.generation-studio-empty h2 { margin: 8px 0; color: var(--ink); font-size: var(--text-heading); font-weight: 600; }
+.generation-studio-empty p { margin: 6px 0; font-size: var(--text-control); line-height: 1.7; }
+.generation-studio-examples { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
+.generation-studio-examples span { padding: 10px 14px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); font-size: var(--text-control); }
+.generation-studio-onboarding { max-width: 600px; margin-top: 18px; }
+.generation-studio-onboarding .btn { margin: 10px 0; }
+.generation-studio-composer { flex: none; max-height: 62%; overflow: auto; margin: 0 28px 14px; padding: 16px 18px 10px; border: 1px solid var(--hairline-2); border-radius: var(--r-lg); background: var(--surface-1); scrollbar-gutter: stable; }
+.generation-studio-form { border: 0; margin: 0; padding: 0; min-width: 0; }
+.generation-studio-kinds, .generation-studio-history { display: flex; flex-wrap: wrap; gap: 8px; }
+.generation-studio-kinds { margin-bottom: 12px; }
+.generation-studio-source { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.generation-studio-source > label { flex: 1 1 220px; max-width: 420px; }
+.generation-studio-model { flex: 1 1 200px; margin: 0 0 7px; }
+.generation-studio label { font-size: var(--text-control); line-height: 1.65; }
+.generation-studio input:not([type="checkbox"]), .generation-studio textarea { font-size: var(--text-control); line-height: 1.65; }
+.generation-studio .generation-studio-prompt { margin: 12px 0 8px; }
+.generation-studio .generation-studio-prompt textarea { min-height: 88px; max-height: 260px; padding: 12px; background: var(--canvas); }
+.generation-studio-options { margin: 10px 0; font-size: var(--text-control); }
+.generation-studio-options summary, .generation-studio-provenance summary, .generation-studio-review summary { cursor: pointer; color: var(--ink-2); line-height: 1.8; }
+.generation-studio-options summary span { margin-left: 8px; color: var(--ink-3); }
+.generation-studio-options-grid { display: grid; grid-template-columns: repeat(2, minmax(200px, 1fr)); gap: 12px; padding: 12px 0; }
+.generation-studio-footer { display: flex; align-items: end; gap: 16px; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
+.generation-studio-location { display: flex; align-items: end; gap: 8px; flex: 1 1 280px; min-width: 0; }
+.generation-studio-location > label { flex: 1; min-width: 0; }
+.generation-studio-location > .btn { flex: none; }
+.generation-studio-safety { margin: 10px 0 0; }
+.generation-studio-review { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--content-link); border-radius: var(--r-sm); overflow-wrap: anywhere; font-size: var(--text-control); line-height: 1.7; }
+.generation-studio-review h3 { margin: 0 0 8px; font-size: var(--text-section); }
+.generation-studio-review p { margin: 6px 0; }
+.generation-studio-review-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.generation-studio-progress { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: var(--text-control); }
+.generation-studio-notice { flex: none; margin: 0 28px 10px; font-size: var(--text-control); line-height: 1.7; }
+.generation-studio-notice .btn { margin-left: 10px; }
+.generation-studio-error { color: var(--danger, #e96565); overflow-wrap: anywhere; line-height: 1.7; }
+.generation-studio-setup { flex: 1; min-height: 0; overflow: auto; padding: 0 28px 24px; }
+.generation-studio-setup .set-sec { max-width: 1000px; margin: 0 auto; }
+.generation-studio-result { max-width: 1100px; margin: 0 auto; font-size: var(--text-control); line-height: 1.7; }
+.generation-studio-result-prompt { color: var(--ink-2); padding: 10px 14px; border-left: 3px solid var(--content-link); background: var(--surface-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.generation-studio-preview { display: grid; place-items: center; min-height: 140px; border: 1px solid var(--hairline-2); border-radius: var(--r-lg); background: var(--surface-2); overflow: hidden; }
+.generation-studio-preview .artifact-preview-image, .generation-studio-preview .artifact-preview-video { display: block; width: auto; max-width: 100%; max-height: 420px; object-fit: contain; border: 0; margin: 0; }
+.generation-studio-preview audio { width: min(560px, 90%); margin: 24px; }
+.generation-studio-result-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0 0; }
+.generation-studio-result-meta code { flex: 1; overflow-wrap: anywhere; min-width: 180px; font-size: var(--text-control); }
+.generation-studio-result-meta span { color: var(--ink-2); }
+.generation-studio-history { padding: 0 0 12px; }
+.generation-studio-back { align-self: flex-start; margin: 0 28px 12px; padding: 0; border: 0; background: none; color: var(--ink-2); font: var(--text-control)/1.6 var(--font-ui); cursor: pointer; }

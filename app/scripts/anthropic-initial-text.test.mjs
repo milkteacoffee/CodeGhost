@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {installGlobals} from './headless-run.mjs';
+installGlobals(fs.mkdtempSync(path.join(tmpdir(),'anthropic-initial-text-')),true);window.__CODEGHOST_TEST__=true;
+const config=await import('../src/api/providerConfig.ts');
+const {streamChatDetailed}=await import('../src/api/chat.ts');
+const event=o=>'data: '+JSON.stringify(o)+'\n\n';
+const start=(text,index=0)=>({type:'content_block_start',index,content_block:{type:'text',text}});
+const delta=text=>({type:'content_block_delta',index:0,delta:{type:'text_delta',text}});
+const stop={type:'message_stop'};
+let frames,requests,pulls,cancels,observed;
+function setup(events){requests=pulls=cancels=0;observed=[];frames=events.map(event);config.saveProviderOverride('qwen',{enabled:true,protocol:'anthropic',baseUrl:'https://initial-text-fixture.invalid/v1',models:['first']});config.resetProviderFailure('qwen');config.saveModelRoutingConfig({strategy:'standard',failoverEnabled:false,providerOrder:['qwen'],modelOrder:{qwen:['first']},advanced:{attemptsPerProvider:1}});}
+globalThis.fetch=async()=>{requests++;let i=0;return new Response(new ReadableStream({pull(s){pulls++;if(i<frames.length)s.enqueue(new TextEncoder().encode(frames[i++]));else s.close();},cancel(){cancels++;}},{highWaterMark:0}));};
+const call=(onDelta=s=>observed.push(s),signal)=>streamChatDetailed('qwen','first',[{role:'user',content:'fixture'}],onDelta,signal,[],'explicit-initial-text-fixture-key',undefined,undefined,{maxAttempts:1,localeEnhancement:{profile:'off',autoByProvider:true,glossaryOverrides:{},stacks:[]}});
+test('initial-only text is a successful complete response',async()=>{setup([start('initial正文'),stop]);let result,error;try{result=await call();}catch(e){error=e;}console.log('EVIDENCE initial-only',JSON.stringify({text:result?.text,error:error?.message,observed,requests}));assert.equal(error,undefined);assert.equal(result.text,'initial正文');assert.deepEqual(observed,['initial正文']);assert.equal(requests,1);});
+test('initial text precedes subsequent deltas without loss',async()=>{setup([start('first '),delta('second'),stop]);const r=await call();console.log('EVIDENCE initial-delta',JSON.stringify({text:r.text,observed,requests}));assert.equal(r.text,'first second');assert.deepEqual(observed,['first ','first second']);assert.equal(requests,1);});
+test('multiple initial blocks retain their order and utf16 text',async()=>{setup([start('😀',0),start('正文',1),stop]);assert.equal((await call()).text,'😀正文');assert.deepEqual(observed,['😀','😀正文']);});
+test('empty initial block leaves normal delta flow intact',async()=>{setup([start(''),delta('normal'),stop]);assert.equal((await call()).text,'normal');assert.deepEqual(observed,['normal']);});
+test('initial text participates in cumulative exact boundary and overflow',async()=>{const chunk='x'.repeat(262144);setup([start(chunk),...Array.from({length:15},()=>delta(chunk)),stop]);assert.equal((await call()).text.length,4194304);assert.equal(observed.at(-1).length,4194304);setup([start(chunk),...Array.from({length:15},()=>delta(chunk)),start('x',1),stop]);await assert.rejects(call(),/STREAM_TEXT_TOO_LARGE/);assert.equal(requests,1);assert.equal(pulls,17);assert.equal(cancels,1);assert.equal(observed.at(-1).length,4194304);});
+test('initial text observer error retains identity and stops reading',async()=>{setup([start('initial'),delta('unread'),stop]);const original=new Error('local initial view failed');let caught;try{await call(()=>{throw original;});}catch(e){caught=e;}assert.equal(caught,original);assert.equal(requests,1);assert.equal(pulls,1);assert.equal(cancels,1);});
+test('initial text does not hide missing terminal event',async()=>{setup([start('partial')]);await assert.rejects(call(),/STREAM_INCOMPLETE/);assert.deepEqual(observed,['partial']);assert.equal(requests,1);});
+test('initial text does not hide provider failed event',async()=>{setup([start('partial'),{type:'error',error:{message:'explicit initial failed'}}]);await assert.rejects(call(),/STREAM_PROVIDER_ERROR: explicit initial failed/);assert.deepEqual(observed,['partial']);assert.equal(requests,1);});

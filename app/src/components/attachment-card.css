@@ -1,0 +1,21 @@
+.attachment-card { display: inline-flex; align-items: center; max-width: 260px; min-width: 0; border-radius: 9px; background: var(--surface-2, #242426); }
+.attachment-card-trigger { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px; color: inherit; text-align: start; }
+.attachment-card-trigger > span { display: grid; min-width: 0; gap: 3px; }
+.attachment-card strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.attachment-card small { color: var(--ink-3, #909096); font-size: 11px; }
+.attachment-thumbnail { width: 42px; height: 38px; max-height: 96px; border-radius: 5px; object-fit: cover; }
+.attachment-remove { padding: 7px; color: var(--ink-3, #909096); }
+.attachment-preview { z-index: 10000; display: grid; gap: 6px; max-width: min(440px, 85vw); padding: 12px; color: var(--ink, #eee); background: var(--surface-dialog, #222225); border-radius: 12px; box-shadow: 0 12px 48px #0005; overflow-wrap: anywhere; }
+.attachment-preview > img { max-width: 100%; max-height: 330px; object-fit: contain; border-radius: 6px; }
+.attachment-preview pre { max-height: 200px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+.attachment-preview small, .attachment-preview p { color: var(--ink-3, #aaa); font-size: 12px; }
+.attachment-card button:focus-visible { outline: 2px solid var(--accent, #58a6ff); outline-offset: 2px; }
+.attachment-card-image { position: relative; background: transparent; }
+.attachment-card-image .attachment-card-trigger { padding: 0; }
+.attachment-card-image .attachment-thumbnail { width: 112px; height: 80px; max-height: 96px; object-fit: contain; background: var(--surface-2, #242426); border-radius: 8px; }
+.attachment-card-image .attachment-remove { position: absolute; right: 3px; top: 3px; padding: 3px; border-radius: 50%; background: #161618c9; color: #fff; }
+.attachment-dialog { max-width: min(94vw, 1400px); max-height: 90vh; padding: 24px; border: 0; border-radius: 12px; background: var(--surface-dialog, #222225); color: var(--ink, #eee); box-shadow: 0 12px 48px #0005; }
+.attachment-dialog::backdrop { background: #000a; }
+.attachment-dialog > img { display: block; max-width: 100%; max-height: 80vh; object-fit: contain; }
+.attachment-dialog > button { display: block; margin: 0 0 8px auto; padding: 4px; }
+.attachment-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; }

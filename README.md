@@ -1,10 +1,39 @@
-# CodeGhost · CSV & Diff
+# CodeGhost
 
-[English](#english) · [Apache-2.0](LICENSE)
+本地优先的桌面开发 Agent。打开自己的项目，选择模型，用自然语言描述任务，再从对话查看执行过程、审批操作、检查文件差异和验证结果。
+
+[Windows 预览版](https://modelghost.cn/codeghost.html#download) · [从源码运行](app/README.md) · [反馈使用体验](https://github.com/milkteacoffee/CodeGhost/issues/new/choose) · [English](#english) · [Apache-2.0](LICENSE)
+
+## 先试一个真实任务
+
+在可恢复的测试项目中选择模型，先让 Agent 只读查找入口和运行命令。再尝试一个小改动，如给已有表单增加必填校验。核对目标路径与费用，确认后查看差异和测试结果，最后再提出第二次修改。
+
+模型请求可能传输所选项目内容并产生费用。请先检查模型端点、授权范围和预算。工具可以执行本机操作，使用隔离的示例项目，保留独立备份。不要把真实密钥写进代码或工单。
+
+## 源码地图
+
+| 路径 | 内容 |
+| --- | --- |
+| [app/src/api](app/src/api) | Agent 循环、上下文、模型调用、调度与费用控制 |
+| [app/src/components](app/src/components) | React 对话、工作区、预览、审批及设置 |
+| [app/src-tauri](app/src-tauri) | Rust 桌面宿主、原生工具、终端、存储和权限 |
+| [app/portable-launcher](app/portable-launcher) | Windows 便携启动器 |
+| [app/skills](app/skills) | 内置技能和第三方声明 |
+| [plugins/jetbrains](plugins/jetbrains) | 暂停维护的插件源码 |
+| [tools](tools) | 评测与开发工具 |
+| [review](review) · [src](src) | 可独立使用的差异排版及 CSV 模块 |
+
+首个完整桌面公开快照对应 v0.0.6.0。源码版使用独立版本元数据，开发脚本使用本机工具路径。工作区快照、历史发布物、个人配置、签名与生产运维环境不随源码分发。主分支可能包含尚未打包的改动。
+
+## 参与
+
+欢迎提交最小复现、改进方案或合成测试。尤其想了解你第一次遇到阻碍的位置、结果是否可以直接使用，以及第二次修改是否保留了原来的行为。请先阅读 [贡献指南](CONTRIBUTING.md) 和 [安全说明](SECURITY.md)。
+
+## 独立工具
 
 CSV 是 CodeGhost 首个独立开源组件，包含 Rust 库和命令行工具。它在本地检查 CSV 列数、规范引号和换行，保留前导零、空字段及引号内的换行。无需模型、账号或第三方 Rust 依赖。
 
-本仓库另提供独立的 [Diff 排版与批注模块](review/reviewLayout.ts)。桌面 Agent、模型调度和成本优化仍由私有项目维护。
+
 
 ## 双栏差异与批注
 
@@ -48,9 +77,11 @@ cargo run --locked --offline -- examples/next.csv --columns examples/columns.csv
 
 ## English
 
+CodeGhost is a local-first coding agent built with React, Tauri and Rust. The full desktop source includes the agent loop, model routing, cost controls, native tools and review UI. See [build instructions](app/README.md) for Windows development. Model services can receive project data and incur charges. Back up your work and review tool permissions. Original source is licensed under Apache-2.0. See [NOTICE](NOTICE) for third-party terms.
+
 [Review layout](review/reviewLayout.ts) pairs parsed deletion and addition runs by position and exports line comments as Markdown in Chinese. Run the two Node.js 24 commands above without dependencies. Use trusted input and sanitize Markdown before rendering. No filesystem or model access is required.
 
-CodeGhost CSV is a standalone Rust library and command-line tool for UTF-8 delimited files. The desktop agent is developed separately. Run the commands above with stable Rust. The CLI checks row widths and writes normalized CSV to stdout, preserving field values. It does not neutralize spreadsheet formulas.
+CodeGhost CSV is a standalone Rust library and command-line tool for UTF-8 delimited files. Run the commands above with stable Rust. The CLI checks row widths and writes normalized CSV to stdout, preserving field values. It does not neutralize spreadsheet formulas.
 
 ```rust
 use codeghost_csv::{parse, encode, Delimiter};

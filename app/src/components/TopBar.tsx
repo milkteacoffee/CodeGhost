@@ -1,0 +1,141 @@
+// ══════════════════════════════════════════════════
+// 顶栏：品牌、全局入口与系统状态
+// ══════════════════════════════════════════════════
+import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isTauri } from '../api/keyring';
+import { isConversationSidebarAvailable, isFirstConversation } from '../api/firstConversation';
+import { useAppDispatch, useAppState, useAppSelector, useToast } from '../store/store';
+import { I } from './Icons';
+import { Tooltip } from './Tooltip';
+import { WindowControls } from './WindowControls';
+import { UpdateNotice } from './UpdateNotice';
+import { BackgroundManager } from './BackgroundManager';
+import { ProjectTools } from './ProjectTools';
+import { checkForCodeGhostUpdate, getAutoUpdateCheck } from '../api/clientConfig';
+import { useShortcutSettings } from '../api/shortcutSettings';
+import {
+  formatResourceBytes,
+  formatResourcePercent,
+  getSavedAgentMemoryLimitMiB,
+  getSystemResources,
+  RESOURCE_SETTINGS_CHANGED,
+  setAgentMemoryLimit,
+  type ResourceSnapshot,
+} from '../api/systemResources';
+
+function toggleMaximize(event: ReactMouseEvent<HTMLElement>) {
+  if (!isTauri()) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('button, a, input, select, textarea, [role="menuitem"]')) return;
+  getCurrentWindow().toggleMaximize().catch(() => undefined);
+}
+
+export function TopBar() {
+  return <WorkbenchTopBar />;
+}
+
+function WorkbenchTopBar() {
+  const firstConversation = useAppSelector(isFirstConversation);
+  const sidebarAvailable = useAppSelector(isConversationSidebarAvailable);
+  const dispatch = useAppDispatch();
+  const state = useAppState(['sidebarCollapsed', 'reviewCollapsed', 'sideTab']);
+  const toast = useToast();
+  const shortcuts = useShortcutSettings();
+  const [resources, setResources] = useState<ResourceSnapshot | null>(null);
+  const [resourceError, setResourceError] = useState('');
+  useEffect(() => {
+    if (!getAutoUpdateCheck()) return;
+    checkForCodeGhostUpdate().then(result => {
+      if (result.updateAvailable) toast(`CodeGhost ${result.config.release.version} 已发布，可在“设置 → 关于”中直接下载更新`);
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let refreshing = false;
+    const refreshResources = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const snapshot = await getSystemResources();
+        if (!disposed) {
+          setResources(snapshot);
+          setResourceError('');
+        }
+      } catch {
+        if (!disposed) setResourceError('系统资源采样暂不可用');
+      } finally {
+        refreshing = false;
+      }
+    };
+    void setAgentMemoryLimit(getSavedAgentMemoryLimitMiB()).catch(() => undefined);
+    void refreshResources();
+    const timer = window.setInterval(() => void refreshResources(), 2000);
+    const handleSettingsChanged = (event: Event) => {
+      const snapshot = (event as CustomEvent<ResourceSnapshot>).detail;
+      if (snapshot) setResources(snapshot);
+    };
+    window.addEventListener(RESOURCE_SETTINGS_CHANGED, handleSettingsChanged);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener(RESOURCE_SETTINGS_CHANGED, handleSettingsChanged);
+    };
+  }, []);
+
+  return (
+    // 整条顶栏就是窗口标题栏（已关闭系统装饰），因此标为拖拽区：
+    // 空白处可拖动窗口、双击可最大化，按钮单独取消拖拽以免吃掉点击。
+    <header className="topbar" data-tauri-drag-region onDoubleClick={toggleMaximize}>
+      <div className="topbar-start" data-tauri-drag-region>
+      <Tooltip label="命令面板" description="搜索并执行新建会话、查看任务、审查变更和打开设置等全局操作。" shortcut={shortcuts.palette || 'Ctrl+Shift+P'} placement="bottom">
+        <button className="icon-btn" aria-label="打开命令面板" onClick={() => window.dispatchEvent(new Event('codeghost:command-palette'))}>
+          <I name="i-search" size={15} />
+        </button>
+      </Tooltip>
+      {!sidebarAvailable && state.sideTab !== 'tasks' && <Tooltip label="自动化" description="打开定时任务工作台。" placement="bottom"><button type="button" className="btn ghost" aria-label="自动化" onClick={() => dispatch({ type: 'SET', payload: { sideTab: 'tasks', sidebarCollapsed: false } })}><I name="i-clock" size={16} />自动化</button></Tooltip>}
+      {(sidebarAvailable || state.sideTab === 'tasks') && <Tooltip label={state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏'} description="查看会话、归档分组与自动化；收起后获得完整工作区。" placement="bottom">
+        <button className="icon-btn" aria-label={state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏'} aria-expanded={!state.sidebarCollapsed} aria-controls="sidebar-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'left', exclusive: window.innerWidth <= 900 } })}>
+          <I name="i-panel-left" size={16} />
+        </button>
+      </Tooltip>}
+      {!firstConversation && state.sideTab !== 'tasks' && <ProjectTools />}
+      <BackgroundManager />
+      </div>
+      <div className="topbar-center">
+        <Tooltip label="CodeGhost" description="AI 原生开发工作台：在一个会话里理解代码、执行任务并审查结果。" placement="bottom">
+          <div className="brand">
+            <I name="i-logo" size={18} />
+            <span className="brand-name">CodeGhost</span>
+          </div>
+        </Tooltip>
+      </div>
+      <div className="topbar-end" data-tauri-drag-region>
+      {/* 资源监控贴着右侧面板开关与窗口控制：一眼能看到系统状态，
+          又不占用左侧功能键的位置。 */}
+      <UpdateNotice />
+      <div className="resource-strip" aria-label="系统资源">
+        <Tooltip label="CPU 使用率" description="来自 Windows GetSystemTimes 的系统 CPU 实时采样。" placement="bottom">
+          <span className="resource-stat"><I name="i-cpu" size={13} /><b>CPU</b><strong>{formatResourcePercent(resources?.cpuPercent ?? null)}</strong></span>
+        </Tooltip>
+        <Tooltip label="GPU 使用率" description="来自 Windows GPU Engine 性能计数器；驱动不提供计数器时显示不可用。" placement="bottom">
+          <span className="resource-stat"><I name="i-gpu" size={13} /><b>GPU</b><strong>{formatResourcePercent(resources?.gpuPercent ?? null)}</strong></span>
+        </Tooltip>
+        <Tooltip label="应用内存与已分配上限" description={`应用已用 ${formatResourceBytes(resources?.processMemoryBytes ?? null)}；用户分配上限 ${formatResourceBytes(resources?.agentMemoryLimitBytes ?? null)}。物理内存总量 ${formatResourceBytes(resources?.systemMemoryTotalBytes ?? null)}。应用工作集与子进程限额口径不同，分配上限不代表预占内存。`} placement="bottom">
+          <span className="resource-stat resource-memory"><I name="i-mem" size={13} /><strong>{resources?.processMemoryBytes == null ? '--' : `${Math.round(resources.processMemoryBytes / 1048576)}MB`}/{resources?.agentMemoryLimitBytes == null ? '--' : `${Number((resources.agentMemoryLimitBytes / 1073741824).toFixed(1))}GB`}</strong></span>
+        </Tooltip>
+        {resourceError && <span className="resource-error" title={resourceError}>资源不可用</span>}
+      </div>
+      {!firstConversation && state.sideTab !== 'tasks' && <Tooltip label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} description="查看本地 Git 历史、本机文件和内置浏览器。文件变更在每轮对话结果末尾展示。" placement="bottom">
+        <button className="icon-btn" aria-label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} aria-expanded={!state.reviewCollapsed} aria-controls="review-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'right', exclusive: window.innerWidth <= 900 } })}>
+          <I name="i-panel-right" size={16} />
+        </button>
+      </Tooltip>}
+      {/* 窗口控制排在整条顶栏的末尾，右侧栏切换紧贴其左，方便一手够到两个面板开关。 */}
+      <WindowControls />
+      </div>
+    </header>
+  );
+}

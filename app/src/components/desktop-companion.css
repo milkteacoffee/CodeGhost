@@ -1,0 +1,19 @@
+html[data-desktop-pet], html[data-desktop-pet] body, html[data-desktop-pet] #root { background: transparent !important; background-image: none !important; border: 0; box-shadow: none; width: 100%; height: 100%; min-width: 0; margin: 0; overflow: hidden; }
+html[data-desktop-pet] #boot-screen { background: transparent; }
+.desktop-pet { position: relative; width: 220px; height: 240px; background: transparent; user-select: none; }
+.desktop-pet-body { position: absolute; left: 20px; top: 40px; width: 180px; height: 168px; border: 0; padding: 0; background: transparent; cursor: grab; touch-action: none; }
+.desktop-pet-body:active { cursor: grabbing; }
+.desktop-pet-body .companion-art { display: block; width: 180px; height: 168px; }
+.desktop-pet-body:focus-visible { outline: none; filter: drop-shadow(0 0 4px #72e4ff); }
+.desktop-pet-bubble { position: absolute; z-index: 2; top: 4px; left: 8px; width: 204px; padding: 7px 9px; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink); font-size: var(--text-caption); text-align: center; }
+.desktop-pet-menu-toggle { position: absolute; top: 40px; right: 10px; opacity: 0; background: transparent; color: var(--ink); border: 0; font-size: var(--text-heading); cursor: pointer; }
+.desktop-pet:hover .desktop-pet-menu-toggle, .desktop-pet-menu-toggle:focus-visible { opacity: 1; }
+.desktop-pet-menu { position: absolute; bottom: 4px; left: 12px; right: 12px; display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.desktop-pet-rotation { display: flex; gap: 4px; justify-content: center; }
+.desktop-pet-exercises { display: flex; flex-basis: 100%; gap: 4px; justify-content: center; }
+.desktop-pet-menu button { background: var(--surface-2); color: var(--ink); border: 0; border-radius: var(--r-xs); font-size: var(--text-caption); line-height: 1.3; padding: 4px 7px; cursor: pointer; }
+.desktop-pet-menu button:disabled { opacity: .45; cursor: not-allowed; }
+.desktop-pet .ghost-shadow { display: none; }
+html[data-desktop-pet][data-theme="light"] { --surface-2: #eef3f9; --ink: #162033; --ink-2: #506078; --ink-3: #687991; --hairline: #d8e0ea; }
+html[data-desktop-pet] .cg-tooltip { max-width: 200px; }
+

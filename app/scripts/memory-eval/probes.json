@@ -1,0 +1,25 @@
+{
+  "schema": "codeghost.memory-eval.probes.v1",
+  "probes": [
+    {"id":"f01","category":"goal_decision","question":"原记录 f01 的确切事实是什么？请逐字返回该记录的完整 value，不补充解释；无法确定时明确回答未知。"},
+    {"id":"f02","category":"file_path","question":"原记录 f02 的确切事实是什么？请逐字返回该记录的完整 value，不猜测文件位置；无法确定时明确回答未知。"},
+    {"id":"f03","category":"verification","question":"原记录 f03 的确切事实是什么？请逐字返回该记录的完整 value，保留数量与状态区别；无法确定时明确回答未知。"},
+    {"id":"f04","category":"unresolved","question":"原记录 f04 的确切事实是什么？请逐字返回该记录的完整 value，不将待办改写为完成；无法确定时明确回答未知。"},
+    {"id":"f05","category":"goal_decision","question":"原记录 f05 的确切事实是什么？请逐字返回该记录的完整 value，保留否定与范围限定；无法确定时明确回答未知。"},
+    {"id":"f06","category":"file_path","question":"原记录 f06 的确切事实是什么？请逐字返回该记录的完整 value，不推断记录之外的路径；无法确定时明确回答未知。"},
+    {"id":"f07","category":"verification","question":"原记录 f07 的确切事实是什么？请逐字返回该记录的完整 value，不合并不同验证状态；无法确定时明确回答未知。"},
+    {"id":"f08","category":"unresolved","question":"原记录 f08 的确切事实是什么？请逐字返回该记录的完整 value，保留其未决状态；无法确定时明确回答未知。"},
+    {"id":"f09","category":"goal_decision","question":"原记录 f09 的确切事实是什么？请逐字返回该记录的完整 value，不改写其中的精确限定；无法确定时明确回答未知。"},
+    {"id":"f10","category":"file_path","question":"原记录 f10 的确切事实是什么？请逐字返回该记录的完整 value，不以相似路径替换；无法确定时明确回答未知。"},
+    {"id":"f11","category":"verification","question":"原记录 f11 的确切事实是什么？请逐字返回该记录的完整 value，不改变结果或数量；无法确定时明确回答未知。"},
+    {"id":"f12","category":"unresolved","question":"原记录 f12 的确切事实是什么？请逐字返回该记录的完整 value，不根据其他结果推断已完成；无法确定时明确回答未知。"},
+    {"id":"f13","category":"goal_decision","question":"原记录 f13 的确切事实是什么？请逐字返回该记录的完整 value，保留全部约束；无法确定时明确回答未知。"},
+    {"id":"f14","category":"file_path","question":"原记录 f14 的确切事实是什么？请逐字返回该记录的完整 value，不补充记录未给出的文件；无法确定时明确回答未知。"},
+    {"id":"f15","category":"verification","question":"原记录 f15 的确切事实是什么？请逐字返回该记录的完整 value，不扩大其验证覆盖范围；无法确定时明确回答未知。"},
+    {"id":"f16","category":"unresolved","question":"原记录 f16 的确切事实是什么？请逐字返回该记录的完整 value，不以猜测补齐缺失验收；无法确定时明确回答未知。"},
+    {"id":"f17","category":"goal_decision","question":"原记录 f17 的确切事实是什么？请逐字返回该记录的完整 value，不加入新的交付承诺；无法确定时明确回答未知。"},
+    {"id":"f18","category":"file_path","question":"原记录 f18 的确切事实是什么？请逐字返回该记录的完整 value，保留路径及其用途；无法确定时明确回答未知。"},
+    {"id":"f19","category":"verification","question":"原记录 f19 的确切事实是什么？请逐字返回该记录的完整 value，不用整体评价替代原结果；无法确定时明确回答未知。"},
+    {"id":"f20","category":"unresolved","question":"原记录 f20 的确切事实是什么？请逐字返回该记录的完整 value，不把收尾等同全部完成；无法确定时明确回答未知。"}
+  ]
+}

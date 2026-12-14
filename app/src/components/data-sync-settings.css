@@ -1,0 +1,19 @@
+.data-sync-settings { display: grid; gap: 16px; min-width: 0; }
+.data-sync-actions, .data-sync-settings header, .profile-create { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.data-sync-settings header > div { flex: 1; min-width: 160px; }
+.data-sync-settings button { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; padding: 7px 10px; border-radius: 8px; }
+.data-sync-settings button:hover { background: var(--surface-3); }
+.data-sync-settings button:disabled { opacity: .45; }
+.profile-list { display: grid; gap: 6px; margin-top: 12px; }
+.profile-row { display: flex; align-items: center; flex-wrap: wrap; border: 1px solid var(--hairline); border-radius: 10px; }
+.profile-row > button:first-child { flex: 1; min-width: 160px; display: grid; grid-template-columns: 1fr auto; text-align: left; padding: 12px; }
+.profile-row > button:first-child span { grid-column: 1; color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.profile-row > button:first-child svg { grid-column: 2; grid-row: 1 / 3; color: var(--accent); }
+.profile-row button[aria-pressed="true"] { background: var(--surface-2); }
+.profile-delete { flex-basis: 100%; padding: 8px 12px; color: var(--danger); }
+.profile-create { margin-top: 12px; }
+.profile-create label { flex: 1; min-width: 160px; }
+.profile-confirm { display: flex; align-items: center; gap: 8px; margin-block: 12px; }
+.profile-confirm input { width: auto; }
+.data-sync-note { color: var(--ink-3); font-size: 12px; line-height: 1.7; }
+.persona-identity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }

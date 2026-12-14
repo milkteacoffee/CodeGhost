@@ -1,0 +1,35 @@
+#app[data-theme] .settings-workspace.modal-settings .settings-card { min-width: 0; padding: 20px; border: 1px solid var(--settings-card-edge); border-radius: 12px; background: var(--surface-1); box-shadow: var(--settings-card-shadow); }
+#app[data-theme] .settings-workspace.modal-settings .diagnostics-card { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.settings-card > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.setting-card-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding: 14px 16px; border: 1px solid var(--settings-card-edge, var(--hairline)); border-radius: 10px; background: var(--surface-2); }
+.setting-card-copy { flex: 1; min-width: 0; font-size: var(--text-control); }
+.setting-card-copy strong { color: var(--ink); font-weight: 500; }
+.setting-card-copy :is(p, small) { display: block; margin: 5px 0 0; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; overflow-wrap: anywhere; }
+.setting-card-actions, .settings-card-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+.settings-card-actions { margin-bottom: 12px; }
+.settings-card-subtitle { margin: 0; color: var(--ink-2); font-size: var(--text-control); font-weight: 600; }
+#app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button).danger { color: var(--danger, #f18c8c); background: color-mix(in srgb, var(--danger, #ef4444) 10%, transparent); border: 0; box-shadow: none; }
+#app[data-theme="light"] .settings-workspace.modal-settings :is(.btn, .cg-button).danger { color: #b91c1c; }
+#app[data-theme] .settings-workspace.modal-settings .support-pane .diagnostics-card > .settings-disclosure { margin: 0; box-shadow: none; background: var(--surface-2); }
+#app[data-theme] .settings-workspace.modal-settings .support-pane .help-details { margin: 0; }
+#app[data-theme] .settings-workspace.modal-settings .support-pane .settings-disclosure-trigger { height: auto; min-height: 44px; }
+#app[data-theme] .settings-workspace.modal-settings .support-pane .setting-card-row + .setting-card-row { margin-top: 10px; }
+#app[data-theme] .settings-workspace.modal-settings .about-version-update.settings-card { padding: 22px; }
+.about-release-timeline { list-style: none; padding: 0 0 0 16px; margin: 16px 0 8px; border-left: 1px solid var(--hairline-2); }
+.about-release-timeline li { position: relative; }
+.about-release-timeline li::before { content: ''; position: absolute; width: 6px; height: 6px; border-radius: 50%; left: -19.5px; top: 7px; background: var(--accent); }
+.about-release-timeline p { color: var(--ink-2); font-size: var(--text-control); line-height: 1.65; margin: 0 0 6px; }
+.about-release-timeline small { color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; }
+#app[data-theme] .settings-workspace .skills-catalog-tools { flex-wrap: wrap; }
+#app[data-theme] .settings-workspace .skills-catalog-tools .skills-search { flex: 1 1 200px; }
+#app[data-theme] .settings-workspace .skills-catalog-tools :is(.btn, .cg-button) { display: inline-flex; align-items: center; gap: 6px; }
+.skills-filters button[aria-selected="true"] { color: var(--ink); background: var(--surface-3); }
+.skills-catalog [role="tabpanel"] { padding-top: 14px; }
+.skills-catalog .setting-card-row { margin: 8px 0; padding: 12px; }
+.skills-catalog .preset-category-label { font-size: var(--text-caption); color: var(--ink-3); margin: 12px 0 6px; }
+.skills-catalog .mcp-audit-item { align-items: flex-start; gap: 8px; padding: 10px 0; font-size: var(--text-caption); }
+.skills-catalog .mcp-audit-item > div { min-width: 0; }
+.skills-catalog .mcp-audit-item small { display: block; overflow-wrap: anywhere; }
+.skills-catalog .mcp-audit-search { margin: 0 0 8px; }
+.recovery-point-row > div:first-child { min-width: 0; }
+@media (max-width: 1150px) { .setting-card-row { flex-wrap: wrap; } .setting-card-row > .setting-card-actions { margin-left: auto; } }

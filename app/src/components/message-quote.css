@@ -1,0 +1,8 @@
+.message-quote { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; min-width: 0; padding: 9px 12px; margin: 0 0 10px; border: 0; border-inline-start: 2px solid color-mix(in srgb, var(--ink-3) 40%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink-3); text-align: start; cursor: pointer; font: 13px/1.6 var(--font-ui); }
+.message-quote small { color: var(--ink-2); font-size: 12px; font-weight: 500; }
+.message-quote > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.message-quote:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.message-quote:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes message-locate { 0%, 100% { background-color: transparent; } 20%, 55% { background-color: color-mix(in srgb, var(--accent) 12%, transparent); } }
+.message-located { animation: message-locate 1.6s ease; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { .message-located { animation-duration: 1ms; outline: 1px solid var(--accent); } }

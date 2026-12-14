@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { clampCompanionPosition, companionSnapEdge, readCompanionPosition } from '../lib/companionPosition';
+const size = { width: 280, height: 360 };
+assert.deepEqual(clampCompanionPosition({ x: -100, y: -100 }, size, { width: 1024, height: 640 }), { x: 8, y: 48 });
+assert.deepEqual(clampCompanionPosition({ x: 3000, y: 900 }, size, { width: 1024, height: 640 }), { x: 736, y: 272 });
+assert.deepEqual(clampCompanionPosition({ x: NaN, y: Infinity }, size, { width: 390, height: 700 }), { x: 102, y: 332 });
+assert.equal(companionSnapEdge({ x: 8, y: 60 }, 280, 1024), 'left');
+assert.equal(companionSnapEdge({ x: 736, y: 60 }, 280, 1024), 'right');
+assert.equal(companionSnapEdge({ x: 320, y: 60 }, 280, 1024), null);
+assert.equal(readCompanionPosition({ x: '30', y: 0 }), undefined);
+assert.equal(readCompanionPosition({ x: NaN, y: 0 }), undefined);
+assert.deepEqual(readCompanionPosition({ x: 120, y: 90 }), { x: 120, y: 90 });
+console.log('精灵位置：窗口约束、越界恢复、吸附和损坏存储校验通过');

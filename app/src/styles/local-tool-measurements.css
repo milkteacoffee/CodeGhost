@@ -1,0 +1,14 @@
+.local-tool-measurement-mask { z-index: 1300; }
+.local-tool-measurement-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.local-tool-measurements label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.local-tool-measurements .local-tool-check { flex-direction: row; align-items: flex-start; }
+.local-tool-measurements input, .local-tool-measurements select { box-sizing: border-box; max-width: 100%; min-width: 0; padding: 8px; }
+.local-tool-measurement-total { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.local-tool-measurement-total p { margin: 8px 0; line-height: 1.7; }
+.local-tool-measurement-unit { font-weight: 600; }
+.local-tool-measurement-activity { margin-top: 14px; overflow-wrap: anywhere; }
+.local-tool-measurement-annotation { margin-top: 16px; }
+.local-tool-measurement-annotation button { margin-top: 16px; }
+.local-tool-measurements pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; font-size: var(--text-caption); line-height: 1.6; }
+.local-tool-measurement-preview { max-height: 360px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+@media (max-width: 600px) { .local-tool-measurement-grid { grid-template-columns: 1fr; } }
