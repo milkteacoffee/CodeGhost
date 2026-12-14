@@ -31,3 +31,24 @@ test('CLI 文字输出清除控制符、限制大小；工作区和执行器分�
   rememberExternalRun('D:/fixture-one', 'codex', next);
   assert.equal(rememberExternalRun('D:/fixture-one', 'codex', ended, run.runId), next);
 });
+
+test('CLI 回执只认本次运行和递增序号，终态允许追加用量但不能改写退出结果', () => {
+  const root = 'D:/fixture-order';
+  const initial = { runId: 'active', sequence: 1, timedOut: false, probe: false,
+    snapshot: { running: true, exit_code: null, stdout: '', stderr: '' } };
+  const accept = (run: ExternalAgentRun) => rememberExternalRun(root, 'zcode', run, initial.runId);
+  rememberExternalRun(root, 'zcode', initial);
+  const latest = { ...initial, sequence: 3, snapshot: { ...initial.snapshot, stdout: 'hello' } };
+  assert.equal(accept(latest), latest);
+  for (const sequence of [1, 2, 3, undefined]) assert.equal(accept({ ...initial, sequence }), latest);
+  assert.throws(() => accept({ ...latest, runId: 'foreign' }), /身份/);
+  assert.throws(() => accept({ ...latest, sequence: -1 }), /序号/);
+  assert.equal(rememberedExternalRun(root, 'zcode'), latest);
+  const ended = { ...latest, sequence: 4, snapshot: { ...latest.snapshot, running: false, exit_code: 1 } };
+  assert.equal(accept(ended), ended);
+  assert.equal(accept({ ...latest, sequence: 5 }), ended);
+  assert.equal(accept({ ...ended, sequence: 6, snapshot: { ...ended.snapshot, exit_code: 0 } }), ended);
+  const accounted = { ...ended, sequence: 7, usagePersisted: true };
+  assert.equal(accept(accounted), accounted);
+  assert.equal(accept(ended), accounted);
+});

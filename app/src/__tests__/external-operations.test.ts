@@ -141,6 +141,62 @@ test('CAS 并发只能开始一次，同一回执幂等且不接受迟到覆盖'
   assert.deepEqual(await journal.pending(), []);
 });
 
+test('超时后旧执行方返回成功或失败都不能解除未知，只有只读核对能确认', async () => {
+  const { journal, store, disk } = fixture();
+  const id = await journal.begin(push, target);
+  await journal.settle(id, push, { success: false, outcomeUnknown: true });
+  const before = disk.get(journal.key);
+  const restarted = new ExternalOperationJournal('session', 'D:/fixture', store);
+  for (const success of [true, false]) {
+    await assert.rejects(journal.settle(id, push, { success }), /核对/);
+    await assert.rejects(restarted.begin(push, target), /OPERATION_OUTCOME_UNKNOWN/);
+    assert.equal(disk.get(journal.key), before);
+  }
+  await restarted.reconcile(async evidence => evidence.commit === target.commit);
+  assert.deepEqual(await journal.pending(), []);
+});
+
+test('两窗口交接后，即使只读核对没有找到结果，旧窗口也不能再签收', async () => {
+  const { journal, store } = fixture();
+  const id = await journal.begin(push, target);
+  const other = new ExternalOperationJournal('session', 'D:/fixture', store);
+  await other.reconcile(async () => {
+    await assert.rejects(journal.settle(id, push, { success: true }), /核对/);
+    return false;
+  });
+  await assert.rejects(journal.settle(id, push, { success: true }), /核对/);
+  assert.equal((await other.pending()).length, 1);
+  await other.reconcile(async () => true);
+  assert.deepEqual(await other.pending(), []);
+});
+
+test('签收时遇到其他窗口抢先核对，CAS 重试不得覆盖已接手的记录', async () => {
+  const { journal, store } = fixture();
+  const id = await journal.begin(push, target);
+  const other = new ExternalOperationJournal('session', 'D:/fixture', store);
+  const exchange = store.exchange;
+  store.exchange = async (...args) => {
+    store.exchange = exchange;
+    await other.reconcile(async () => false);
+    return exchange(...args);
+  };
+  await assert.rejects(journal.settle(id, push, { success: true }), /核对/);
+  await assert.rejects(other.begin(push, target), /OPERATION_OUTCOME_UNKNOWN/);
+  await other.reconcile(async () => true);
+  assert.deepEqual(await journal.pending(), []);
+});
+
+test('相同回执不会改变持久日志的序号或时间', async () => {
+  for (const result of [{ success: true }, { success: false, outcomeUnknown: true }]) {
+    const { journal, disk } = fixture();
+    const id = await journal.begin(call);
+    await journal.settle(id, call, result);
+    const before = disk.get(journal.key);
+    await journal.settle(id, call, result);
+    assert.equal(disk.get(journal.key), before);
+  }
+});
+
 test('损坏和持久化失败不能静默创建空日志', async () => {
   const { journal, disk } = fixture();
   disk.set(journal.key, '{invalid');

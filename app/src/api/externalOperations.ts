@@ -245,7 +245,12 @@ export class ExternalOperationJournal {
       const state: OperationState = !result || result.outcomeUnknown || result.stopFailure ? 'unknown'
         : commandDidNotStart(result) ? 'not-started'
           : result.success ? 'confirmed' : classifyToolFailure(call, result) === 'outcome-unknown' ? 'unknown' : 'failed';
-      if (!UNSETTLED.has(entry.state) && entry.state !== state) throw new Error('已终结操作不能被旧回执覆盖');
+      if (entry.state === state) return false;
+      if (!UNSETTLED.has(entry.state)) throw new Error('已终结操作不能被旧回执覆盖');
+      // 超时或只读核对开始后，原执行方已失去签收权。CAS 重试时也要重新检查。
+      if (entry.state === 'unknown' || entry.lastInspectedAt !== undefined) {
+        throw new Error('OPERATION_OUTCOME_UNKNOWN: 操作已进入核对阶段，旧回执不能解除未知状态');
+      }
       entry.state = state;
       entry.updatedAt = Date.now();
     });

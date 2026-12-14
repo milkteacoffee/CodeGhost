@@ -7,6 +7,7 @@ export type ExternalAgentKind = 'codex' | 'claude' | 'gemini' | 'qwen' | 'kimi' 
 export interface ExternalAgentConfig { kind: ExternalAgentKind; program: string; model: string }
 export interface ExternalAgentRun {
   runId: string; timedOut: boolean; probe: boolean;
+  sequence?: number;
   outputOmitted?: boolean;
   usage?: unknown;
   usagePersisted?: boolean;
@@ -59,8 +60,16 @@ const runs = new Map<string, ExternalAgentRun>();
 const key = (workspace: string, kind: ExternalAgentKind) => JSON.stringify([workspace, kind]);
 export function rememberExternalRun(workspace: string, kind: ExternalAgentKind, run: ExternalAgentRun, expectedRunId?: string): ExternalAgentRun {
   const previous = runs.get(key(workspace, kind));
-  if (expectedRunId && previous && previous.runId !== expectedRunId) return previous;
-  if (previous?.runId === run.runId && !previous.snapshot.running && run.snapshot.running) return previous;
+  if (!run.runId || (expectedRunId !== undefined && expectedRunId !== run.runId)) throw new Error('CLI 回执身份不匹配');
+  if (run.sequence !== undefined && (!Number.isSafeInteger(run.sequence) || run.sequence < 1)) throw new Error('CLI 回执序号无效');
+  if (expectedRunId !== undefined && previous && previous.runId !== expectedRunId) return previous;
+  if (previous?.runId === run.runId) {
+    if (previous.sequence !== undefined && (run.sequence === undefined || run.sequence <= previous.sequence)) return previous;
+    if (run.probe !== previous.probe || previous.timedOut && !run.timedOut) return previous;
+    // 进程退出后仍可能收到输出尾部和用量，终态本身不能回退。
+    if (!previous.snapshot.running && (run.snapshot.running || run.snapshot.exit_code !== previous.snapshot.exit_code
+      || previous.timedOut !== run.timedOut)) return previous;
+  }
   runs.set(key(workspace, kind), run);
   observeExternalAgentUsage(kind,run);
   return run;

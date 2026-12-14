@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use super::config::{AgentConfig, resolve_program, task_args};
 
-struct Run { process_id: String, workspace: PathBuf, lease: Option<String>, locks: PathBuf,
+struct Run { process_id: String, workspace: PathBuf, lease: Option<String>, locks: PathBuf, sequence: u32,
     deadline: Instant, timed_out: bool, probe: bool, usage: Option<Arc<crate::external_usage_collector::Collector>> }
 struct Runtime { processes: ProcessState, resources: ResourceState, runs: Mutex<HashMap<String, Run>> }
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -62,7 +62,7 @@ pub fn start(data: &Path, root: &Path, config: &AgentConfig, prompt: Option<&str
             if let Some(lease) = lease { crate::workspace_lock::release_in(&locks, &lease)?; } return Err(error); }
     };
     processes::close_managed_input(&runtime.processes, &snapshot.id)?;
-    runs.insert(id.clone(), Run { process_id: snapshot.id.clone(), workspace: root, lease, locks,
+    runs.insert(id.clone(), Run { process_id: snapshot.id.clone(), workspace: root, lease, locks, sequence: 1,
         deadline: Instant::now() + Duration::from_secs(if prompt.is_some() { TASK_SECONDS } else { PROBE_SECONDS }),
         timed_out: false, probe: prompt.is_none(), usage });
     let ticket = id.clone();
@@ -70,7 +70,7 @@ pub fn start(data: &Path, root: &Path, config: &AgentConfig, prompt: Option<&str
         if let Some(run) = runs.get_mut(&id) { refresh(runtime, run, true)?; }
         return Err("CLI 监测线程未能启动，进程已停止".into());
     }
-    Ok(json!({ "runId": id, "snapshot": snapshot, "timedOut": false, "probe": prompt.is_none(), "outputOmitted": false }))
+    Ok(json!({ "runId": id, "sequence": 1, "snapshot": snapshot, "timedOut": false, "probe": prompt.is_none(), "outputOmitted": false }))
 }
 
 fn monitor(id: String) {
@@ -109,10 +109,11 @@ pub fn observe(root: &Path, id: &str, stop: bool) -> Result<Value, String> {
     let mut runs = runtime.runs.lock().map_err(|_| "CLI 运行记录不可用")?;
     let run = runs.get_mut(id).filter(|run| run.workspace == root).ok_or("CLI 任务不属于此项目或此运行宿主；不能从历史 PID 恢复控制")?;
     let mut snapshot = refresh(runtime, run, stop)?;
+    run.sequence = run.sequence.checked_add(1).ok_or("CLI 回执序号超出范围")?;
     let output_omitted = snapshot.stdout.chars().count() > 16000;
     snapshot.stdout = tail(&snapshot.stdout, 16000);
     snapshot.stderr = tail(&snapshot.stderr, 16000);
-    Ok(json!({ "runId": id, "snapshot": snapshot, "timedOut": run.timed_out, "probe": run.probe, "outputOmitted": output_omitted,
+    Ok(json!({ "runId": id, "sequence": run.sequence, "snapshot": snapshot, "timedOut": run.timed_out, "probe": run.probe, "outputOmitted": output_omitted,
         "usage":run.usage.as_ref().and_then(|usage| usage.snapshot()), "usagePersisted":run.usage.as_ref().is_some_and(|usage| usage.persisted()) }))
 }
 
@@ -177,6 +178,9 @@ mod tests {
             runs.get_mut(id).unwrap().deadline = Instant::now();
         }
         let stopped = observe(&root, id, false).unwrap();
+        assert_eq!(result["sequence"], 1);
+        assert_eq!(stopped["sequence"], 2);
+        assert_eq!(observe(&root, id, false).unwrap()["sequence"], 3);
         assert_eq!(stopped["timedOut"], true);
         assert_eq!(stopped["snapshot"]["running"], false);
         assert!(project(&directory.path().join("missing")).is_err());
