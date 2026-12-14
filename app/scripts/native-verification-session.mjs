@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { isAbsolute } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 
 // A receipt is only comparable inside its originating Rust process. Never stitch
 // together fingerprints from separate invocations or retry a command after EOF.
@@ -7,7 +7,8 @@ export function openVerificationSession(workspace, allowWrite, executable = proc
   if (!executable || !isAbsolute(executable)) throw new Error('版本核对需要 CODEGHOST_NATIVE_EXE');
   const child = spawn(executable, ['refactor', '--verification-session', '--workspace', workspace,
     ...(allowWrite ? ['--allow-write'] : [])], {
-    shell: false, cwd: workspace, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+    // 只读会话显式传递授权根，工具探测不从项目目录搜索程序。
+    shell: false, cwd: allowWrite ? workspace : dirname(executable), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
   });
   let active, idle;
   let sequence = 0;

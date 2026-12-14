@@ -33,6 +33,10 @@ test('检查发现有省略时不冻结部分合同，模型与门禁均保留�
     assert.match(verificationDiscoverySummary(report), /discovery_incomplete/);
   }
   assert.equal(automaticVerificationCalls('D:/fixture', { checks, unavailable: [], complete: true, omitted_checks: 0 }).length, 1);
+  const missing = { checks, unavailable: [], incomplete_manifests: 1, omitted_checks: 0 };
+  assert.deepEqual(automaticVerificationCalls('D:/fixture', missing), []);
+  assert.match(verificationDiscoverySummary(missing), /工作区清单不完整/);
+  assert.match(verificationDiscoverySummary({ checks, unavailable: [{ check: checks[0] }] }), /environment_missing/);
 });
 
 test('宿主合同身份、退出码和当前代码版本全部匹配才通过，并逐文件绑定范围', () => {

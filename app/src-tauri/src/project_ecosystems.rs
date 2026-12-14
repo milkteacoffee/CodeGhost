@@ -36,24 +36,72 @@ pub enum WorkspaceKind {
     DotNet { projects: Vec<WorkspaceMember> },
 }
 
-/// 判定根目录属于哪种工作区，并列出其中真实存在的子包。
-///
-/// 没有识别到任何工作区时返回 `WorkspaceKind::None`。任何读取/解析失败都降级为
-/// `None`，绝不抛错——识别失败不应阻断验证命令发现。
+#[cfg(test)]
 pub fn detect_workspace(root: &Path) -> WorkspaceKind {
-    if let Some(kind) = detect_cargo(root) {
-        return kind;
+    scan_workspaces(root).kinds.into_iter().next().unwrap_or(WorkspaceKind::None)
+}
+
+/// 发现和依赖分析共用一份清单快照。缺失与无法读取分开处理。
+#[derive(Default)]
+pub(super) struct WorkspaceScan {
+    pub kinds: Vec<WorkspaceKind>,
+    pub manifests: std::collections::HashMap<PathBuf, String>,
+    pub incomplete: usize,
+    bytes: usize,
+    entries: usize,
+}
+
+pub(super) fn scan_workspaces(root: &Path) -> WorkspaceScan {
+    let mut scan = WorkspaceScan::default();
+    if let Some(cargo) = scan.read(root, &root.join("Cargo.toml")) {
+        match cargo.parse::<toml::Value>() {
+            Ok(value) => {
+                if let Some(workspace) = value.get("workspace") {
+                    if workspace.get("exclude").is_some() { scan.incomplete += 1; }
+                    if let Some(list) = workspace.get("members") {
+                        let patterns = list.as_array().and_then(|a| a.iter().map(toml::Value::as_str).collect::<Option<Vec<_>>>());
+                        if let Some(patterns) = patterns {
+                            let members = scan.resolve(root, &patterns, "Cargo.toml");
+                            if !members.is_empty() { scan.kinds.push(WorkspaceKind::Cargo { members }); }
+                        } else { scan.incomplete += 1; }
+                    }
+                }
+            }
+            Err(_) => scan.incomplete += 1,
+        }
     }
-    if let Some(kind) = detect_maven(root) {
-        return kind;
+    let mut patterns = Vec::new();
+    for file in ["package.json", "lerna.json"] {
+        let Some(text) = scan.read(root, &root.join(file)) else { continue };
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { scan.incomplete += 1; continue };
+        if !value.is_object() { scan.incomplete += 1; continue; }
+        let list = if file == "lerna.json" { value.get("packages") } else { value.get("workspaces") };
+        if let Some(list) = list {
+            let list = list.get("packages").unwrap_or(list);
+            match serde_json::from_value::<Vec<String>>(list.clone()) {
+                Ok(items) => patterns.extend(items),
+                Err(_) => scan.incomplete += 1,
+            }
+        }
     }
-    if let Some(kind) = detect_dotnet(root) {
-        return kind;
+    if let Some(text) = scan.read(root, &root.join("pnpm-workspace.yaml")) {
+        if pnpm_patterns(&text, &mut patterns).is_none() { scan.incomplete += 1; }
     }
-    if let Some(kind) = detect_node(root) {
-        return kind;
+    let patterns: Vec<_> = patterns.iter().map(String::as_str).collect();
+    let members = scan.resolve(root, &patterns, "package.json");
+    if !members.is_empty() {
+        scan.kinds.push(WorkspaceKind::Node { manager: node_manager(root), members });
     }
-    WorkspaceKind::None
+    scan.kinds.extend(detect_maven(root));
+    scan.kinds.extend(detect_dotnet(root));
+    scan
+}
+
+pub(super) fn node_manager(root: &Path) -> &'static str {
+    if root.join("pnpm-lock.yaml").is_file() || root.join("pnpm-workspace.yaml").is_file() { "pnpm" }
+    else if root.join("yarn.lock").is_file() { "yarn" }
+    else if root.join("bun.lock").is_file() || root.join("bun.lockb").is_file() { "bun" }
+    else { "npm" }
 }
 
 /// 把改动文件映射到它所属的子包（取相对路径最长前缀的那个成员）。
@@ -98,216 +146,128 @@ pub fn within_root(root: &Path, candidate: &Path) -> bool {
 
 // ---- 各工作区类型的探测实现 ----
 
-fn detect_node(root: &Path) -> Option<WorkspaceKind> {
-    let package_path = root.join("package.json");
-    let text = fs::read_to_string(&package_path).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-
-    let mut globs: Vec<String> = Vec::new();
-    if let Some(workspaces) = value.get("workspaces") {
-        match workspaces {
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    if let Some(pattern) = item.as_str() {
-                        globs.push(pattern.to_string());
-                    }
-                }
-            }
-            serde_json::Value::Object(object) => {
-                if let Some(packages) = object.get("packages").and_then(|value| value.as_array()) {
-                    for item in packages {
-                        if let Some(pattern) = item.as_str() {
-                            globs.push(pattern.to_string());
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    // pnpm 用独立文件，Lerna 用 lerna.json 声明工作区。
-    if globs.is_empty() {
-        if let Ok(pnpm) = fs::read_to_string(root.join("pnpm-workspace.yaml")) {
-            for line in pnpm.lines() {
-                let trimmed = line.trim();
-                if let Some(pattern) = trimmed.strip_prefix('-') {
-                    let pattern = pattern.trim().trim_matches('"').to_string();
-                    if !pattern.is_empty() {
-                        globs.push(pattern);
-                    }
-                }
-            }
-        }
-    }
-    if globs.is_empty() {
-        if let Ok(lerna) = fs::read_to_string(root.join("lerna.json")) {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&lerna) {
-                if let Some(packages) = value.get("packages").and_then(|value| value.as_array()) {
-                    globs.extend(
-                        packages
-                            .iter()
-                            .filter_map(serde_json::Value::as_str)
-                            .map(str::to_string),
-                    );
-                }
-            }
-        }
-    }
-
-    if globs.is_empty() {
-        return None;
-    }
-
-    let manager = if root.join("pnpm-lock.yaml").is_file() {
-        "pnpm"
-    } else if root.join("yarn.lock").is_file() {
-        "yarn"
-    } else {
-        "npm"
-    };
-
-    let members = resolve_node_globs(root, &globs);
-    if members.is_empty() {
-        return None;
-    }
-    Some(WorkspaceKind::Node { manager, members })
-}
-
-/// 解析真实存在的Node子包目录；支持精确路径和单层尾通配 `packages/*`。
-///
-/// 更复杂的 `apps/*/packages` 之类不在本轮范围，如实标注。
-fn resolve_node_globs(root: &Path, globs: &[String]) -> Vec<WorkspaceMember> {
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for glob in globs {
-        let pattern = glob.trim();
-        if let Some(base) = pattern
-            .strip_suffix("/*")
-            .or_else(|| (pattern == "*").then_some(""))
-        {
-            let directory = if base.is_empty() {
-                root.to_path_buf()
-            } else {
-                root.join(base)
-            };
-            let Ok(entries) = fs::read_dir(directory) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                add_node_member(root, &entry.path(), &mut out, &mut seen);
-            }
-        } else if !pattern.is_empty() && !pattern.contains('*') && !pattern.contains('?') {
-            add_node_member(root, &root.join(pattern), &mut out, &mut seen);
-        }
-    }
-    out
-}
-
-fn add_node_member(
-    root: &Path,
-    path: &Path,
-    out: &mut Vec<WorkspaceMember>,
-    seen: &mut HashSet<String>,
-) {
-    let manifest = path.join("package.json");
-    if !path.is_dir()
-        || !within_root(root, path)
-        || !manifest.is_file()
-        || !within_root(root, &manifest)
-    {
-        return;
-    }
-    let Ok(relative) = path.strip_prefix(root) else {
-        return;
-    };
-    let relative = relative.to_string_lossy().replace('\\', "/");
-    if relative.is_empty() || relative == "." {
-        return;
-    }
-    let name = read_package_name(path).unwrap_or_else(|| relative.clone());
-    if seen.insert(name.clone()) {
-        out.push(WorkspaceMember { name, relative });
-    }
-}
-
-fn read_package_name(directory: &Path) -> Option<String> {
-    let text = fs::read_to_string(directory.join("package.json")).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    value
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-}
-
-fn detect_cargo(root: &Path) -> Option<WorkspaceKind> {
-    let text = fs::read_to_string(root.join("Cargo.toml")).ok()?;
-    let value: toml::Value = toml::from_str(&text).ok()?;
-    let members = value
-        .get("workspace")
-        .and_then(|workspace| workspace.get("members"))
-        .and_then(toml::Value::as_array)?;
-
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for member in members {
-        let Some(pattern) = member.as_str() else {
+// 只接受 packages 下的简单块列表。其他 YAML 形式需要完整解析器，不能据此缩小检查范围。
+fn pnpm_patterns(text: &str, out: &mut Vec<String>) -> Option<()> {
+    let mut packages = false;
+    let mut found = false;
+    let mut count = 0;
+    for line in text.lines() {
+        let item = line.trim();
+        if item.is_empty() || item.starts_with('#') { continue; }
+        if !line.starts_with(char::is_whitespace) && !item.starts_with('-') {
+            packages = item.starts_with("packages:");
+            if packages {
+                if found || item.split('#').next()?.trim() != "packages:" { return None; }
+                found = true;
+            } else if !item.contains(':') || item.starts_with(['"', '\'', '{', '<']) { return None; }
             continue;
+        }
+        if !packages { continue; }
+        let value = item.strip_prefix("- ")?.split('#').next()?.trim();
+        let value = match value.chars().next()? {
+            quote @ ('\'' | '"') => value.strip_prefix(quote)?.strip_suffix(quote)?,
+            _ => value,
         };
-        for relative in resolve_cargo_glob(root, pattern) {
-            if seen.insert(relative.clone()) {
-                let name = read_cargo_name(&root.join(&relative)).unwrap_or_else(|| relative.clone());
-                out.push(WorkspaceMember { name, relative });
+        if value.contains(['"', '\'', '\\']) { return None; }
+        out.push(value.to_string());
+        count += 1;
+    }
+    (!found || count > 0).then_some(())
+}
+
+fn directory_inside(root: &Path, candidate: &Path) -> bool {
+    let Ok(relative) = candidate.strip_prefix(root) else { return false; };
+    let mut current = root.to_path_buf();
+    for part in relative.components() {
+        let Component::Normal(part) = part else { return false };
+        current.push(part);
+        let Ok(meta) = current.symlink_metadata() else { return false };
+        if !meta.is_dir() || crate::refactor_fs::is_link(&meta) { return false; }
+    }
+    within_root(root, candidate)
+}
+
+impl WorkspaceScan {
+    fn read(&mut self, root: &Path, path: &Path) -> Option<String> {
+        if path.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) { return None; }
+        if self.bytes < 16 * 1024 * 1024 {
+            if let Some(text) = super::verification_impact::read_manifest(root, path) {
+                self.bytes += text.len();
+                if self.bytes <= 16 * 1024 * 1024 {
+                    self.manifests.insert(path.to_owned(), text.clone());
+                    return Some(text);
+                }
             }
         }
-    }
-    if out.is_empty() {
+        self.incomplete += 1;
         None
-    } else {
-        Some(WorkspaceKind::Cargo { members: out })
     }
-}
 
-fn resolve_cargo_glob(root: &Path, pattern: &str) -> Vec<String> {
-    if let Some(prefix) = pattern.strip_suffix("/*") {
-        let directory = root.join(prefix);
-        let Ok(entries) = fs::read_dir(&directory) else {
-            return Vec::new();
+    fn resolve(&mut self, root: &Path, patterns: &[&str], file: &str) -> Vec<WorkspaceMember> {
+        let mut members = Vec::new();
+        let mut seen = HashSet::new();
+        let mut globs = std::collections::BTreeSet::new();
+        if patterns.len() > 512 { self.incomplete += 1; return members; }
+        for &pattern in patterns {
+            let pattern = pattern.strip_prefix("./").unwrap_or(pattern).trim_end_matches('/');
+            let wildcard = pattern == "*" || pattern.ends_with("/*");
+            let base = if pattern == "*" { "" } else { pattern.strip_suffix("/*").unwrap_or(pattern) };
+            if pattern.is_empty() || pattern.len() > 512 || pattern.starts_with(['/', '-', '!'])
+                || base.contains(['*', '?', '[', ']', '{', '}', ':', '\\', '(', ')', '|'])
+                || base.chars().any(char::is_control)
+                || (!base.is_empty() && base.split('/').any(|s| s.is_empty() || s.trim() != s || s == "." || s == "..")) {
+                self.incomplete += 1;
+                continue;
+            }
+            if !globs.insert(pattern) { continue; }
+            let dir = root.join(base);
+            if !directory_inside(root, &dir) { self.incomplete += 1; continue; }
+            if !wildcard {
+                self.add_member(root, &dir, file, true, &mut seen, &mut members);
+                continue;
+            }
+            let Ok(entries) = fs::read_dir(&dir) else { self.incomplete += 1; continue };
+            for entry in entries {
+                self.entries += 1;
+                if self.entries > 4096 { self.incomplete += 1; return members; }
+                let Ok(entry) = entry else { self.incomplete += 1; continue };
+                let Ok(meta) = entry.path().symlink_metadata() else { self.incomplete += 1; continue };
+                if crate::refactor_fs::is_link(&meta) { self.incomplete += 1; continue; }
+                if !meta.is_dir() || entry.file_name() == "node_modules" || entry.file_name() == ".git" { continue; }
+                if !directory_inside(root, &entry.path()) { self.incomplete += 1; continue; }
+                self.add_member(root, &entry.path(), file, false, &mut seen, &mut members);
+            }
+        }
+        members.sort_by(|a, b| a.relative.cmp(&b.relative));
+        members
+    }
+
+    fn add_member(&mut self, root: &Path, dir: &Path, file: &str, exact: bool,
+        seen: &mut HashSet<String>, members: &mut Vec<WorkspaceMember>) {
+        let Some(relative) = dir.strip_prefix(root).ok().and_then(Path::to_str) else { self.incomplete += 1; return };
+        let relative = relative.replace('\\', "/");
+        if relative.is_empty() || relative.starts_with('-') || relative.len() > 512 || relative.chars().any(char::is_control) {
+            self.incomplete += 1;
+            return;
+        }
+        if seen.contains(&relative) { return; }
+        if members.len() >= 512 { self.incomplete += 1; return; }
+        let path = dir.join(file);
+        let Some(text) = self.read(root, &path) else {
+            if exact { self.incomplete += 1; }
+            return;
         };
-        let mut out = Vec::new();
-        for entry in entries.flatten() {
-            if !entry.path().is_dir() {
-                continue;
-            }
-            if !entry.path().join("Cargo.toml").is_file() {
-                continue;
-            }
-            if !within_root(root, &entry.path()) {
-                continue;
-            }
-            if let Ok(relative) = entry.path().strip_prefix(root) {
-                out.push(relative.to_string_lossy().replace('\\', "/"));
-            }
-        }
-        out
-    } else {
-        let directory = root.join(pattern);
-        if directory.join("Cargo.toml").is_file() && within_root(root, &directory) {
-            vec![pattern.to_string()]
+        let name = if file == "package.json" {
+            serde_json::from_str::<serde_json::Value>(&text).ok()
+                .and_then(|v| Some(v.get("name")?.as_str()?.to_owned()))
         } else {
-            Vec::new()
-        }
+            text.parse::<toml::Value>().ok()
+                .and_then(|v| Some(v.get("package")?.get("name")?.as_str()?.to_owned()))
+        };
+        let name = name.filter(|s| s.len() <= 256 && !s.chars().any(char::is_control)).unwrap_or_default();
+        seen.insert(relative.clone());
+        members.push(WorkspaceMember { name, relative });
     }
-}
-
-fn read_cargo_name(directory: &Path) -> Option<String> {
-    let text = fs::read_to_string(directory.join("Cargo.toml")).ok()?;
-    let value: toml::Value = toml::from_str(&text).ok()?;
-    value
-        .get("package")
-        .and_then(|package| package.get("name"))
-        .and_then(toml::Value::as_str)
-        .map(str::to_string)
 }
 
 fn detect_maven(root: &Path) -> Option<WorkspaceKind> {

@@ -1336,6 +1336,10 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   let possibleWorkspaceWrites = false;
   const verificationState = createVerificationState(verificationRoot, args.verificationSeed);
   const changedFiles = new Set<string>();
+  // 部分路径仍用于展示，但后续一次完整写入无法补回先前漏掉的路径。
+  let incompleteChangeSet = false;
+  const discoveryPaths = () => incompleteChangeSet || changedFiles.size > 64 ? [] : [...changedFiles];
+  const evidencePaths = () => !incompleteChangeSet && changedFiles.size ? [...changedFiles] : ['.'];
   let verificationRepairPrompts = Math.min(args.verificationSeed?.repairRounds || 0, MAX_VERIFICATION_REPAIR_ROUNDS);
   let verificationFailures = verificationRepairPrompts + (args.verificationSeed?.status === 'failed' ? 1 : 0);
   let verificationExecutionRecoveryPrompts = 0;
@@ -1369,6 +1373,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   };
   const invalidateVerification = (paths: string[], diagnostic?: string, requireWriteGate = true) => {
     verificationObligation ||= requireWriteGate;
+    incompleteChangeSet ||= paths.length === 0;
     paths.forEach(path => changedFiles.add(path));
     needsVerification = true;
     verification = verificationState.invalidate(verificationRepairPrompts, diagnostic, requireWriteGate);
@@ -1390,6 +1395,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
     }
     if (observation.status === 'changed') verificationObservationUnavailable = false;
     mutated ||= (observation.changes?.total || 0) > 0;
+    incompleteChangeSet ||= observation.status === 'unavailable' || observation.changes?.total !== observation.changes?.paths.length;
     invalidateVerification(observation.changes?.paths || [], observation.diagnostic, observation.status === 'changed' && (observation.changes?.total || 0) > 0);
     result.verification = { status: 'not-run', diagnosticPreview: [observation.diagnostic!] };
     if (result.success && commandResult?.success === true && commandResult.exit_code === 0 && !commandResult.cancelled) {
@@ -1427,7 +1433,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
     publishPlatformVerification();
     needsVerification = verification.status !== 'passed';
     if (passed && !pending && observed.check.status === 'passed') {
-      recordVerificationSuccess(verificationRoot, observed.check, Array.from(changedFiles));
+      recordVerificationSuccess(verificationRoot, observed.check, discoveryPaths());
     } else if (observed.check.status === 'failed') {
       if (!expectedVersion) verificationFailures++;
       recordVerificationFailure(verificationRoot, observed.check);
@@ -1844,7 +1850,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             break completeWithoutTools;
           }
         }
-        const discoveryCall: ToolCall = { name: 'discover_project_checks', arguments: { changed_files: Array.from(changedFiles), include_unavailable: true } };
+        const discoveryCall: ToolCall = { name: 'discover_project_checks', arguments: { changed_files: discoveryPaths(), include_unavailable: true } };
         if (isToolAllowed(discoveryCall.name, args.allowedTools)) args.onToolStart?.(discoveryCall);
         const discovery = isToolAllowed(discoveryCall.name, args.allowedTools)
           ? await executeTool(discoveryCall, { workspacePath: verificationRoot, sessionId: args.sessionId, signal, executionMode })
@@ -1923,7 +1929,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
           && !blockedVerificationCommands.size && !rejectedCalls && !readOnly && !args.isSubAgent && !retry
           && isToolAllowed('discover_project_checks', args.allowedTools) && isToolAllowed('exec_command', args.allowedTools)) {
           const discovery: ToolCall = { name: 'discover_project_checks', arguments: {
-            changed_files: changedFiles.size > 64 ? [] : [...changedFiles], include_unavailable: true } };
+            changed_files: discoveryPaths(), include_unavailable: true } };
           args.onToolStart?.(discovery);
           const result = await executeTool(discovery, { workspacePath: verificationRoot, sessionId: args.sessionId, signal, executionMode });
           toolCallCount++;
@@ -1935,7 +1941,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             if (version && verificationVersionStatus(verification.codeVersion, version) === 'valid') {
               scheduledDiscovery = discoveryDigest(discovered, verificationRoot);
               const checked = enforceVerificationGate(verificationRoot, discovered, verification, version, {
-                runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: changedFiles.size ? [...changedFiles] : ['.'] });
+                runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: evidencePaths() });
               const missing = args.verificationSeed && verification === args.verificationSeed
                 && !sameDiscovery(discovered, verification, verificationRoot)
                 ? discovered : pendingProjectChecks(discovered, checked, verificationRoot);
@@ -2808,7 +2814,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       invalidateVerification([], '脚本、MCP、Hook或后台通道后的工作区版本无法证明未变化，需要当前版本验证。');
     }
     if (verificationObligation) {
-      const discoveryCall: ToolCall = { name: 'discover_project_checks', arguments: { changed_files: changedFiles.size > 64 ? [] : Array.from(changedFiles), include_unavailable: true } };
+      const discoveryCall: ToolCall = { name: 'discover_project_checks', arguments: { changed_files: discoveryPaths(), include_unavailable: true } };
       let report: unknown;
       if (isToolAllowed(discoveryCall.name, args.allowedTools)) {
         args.onToolStart?.(discoveryCall);
@@ -2823,7 +2829,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       const finalVersion = await readWorkspaceCodeVersion(verificationRoot).catch(() => undefined);
       signal?.throwIfAborted();
       verification = enforceVerificationGate(verificationRoot, expected, verification, finalVersion,
-        { runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: changedFiles.size ? [...changedFiles] : ['.'], discovered,
+        { runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: evidencePaths(), discovered,
           reason: !discovered.length ? '宿主未发现完整可执行的验证合同，或存在缺失的环境；改动保持未验证。'
             : changedDiscovery ? '项目检查命令已变化或缺少历史清单，需要重新验证。' : undefined });
       needsVerification = verification.status !== 'passed';

@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { installNodeRuntime } from './node-command-bridge.mjs';
+import { openVerificationSession } from './native-verification-session.mjs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,6 +15,43 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; }
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
 }
+
+test('只读检查发现与原生会话选取相同的依赖方，不执行脚本或接受根目录替换', { timeout: 30000 }, async t => {
+  const workspace = await mkdtemp(path.join(tmpdir(), 'cg-discovery-'));
+  const runtime = installNodeRuntime(workspace, false);
+  const host = openVerificationSession(workspace, false);
+  t.after(async () => {
+    runtime.close();
+    host.close();
+    assert.equal(path.dirname(workspace), path.resolve(tmpdir()));
+    await rm(workspace, { recursive: true, maxRetries: 5 });
+  });
+  const scripts = { test: "node -e \"require('fs').writeFileSync('executed','bad')\"" };
+  await writeFile(path.join(workspace, 'package.json'), JSON.stringify({ workspaces: ['packages/*'], scripts }));
+  for (const name of ['lib', 'consumer', 'unrelated']) {
+    const dir = path.join(workspace, 'packages', name);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 'package.json'), JSON.stringify({ name, scripts,
+      dependencies: name === 'consumer' ? { lib: 'workspace:*' } : {} }));
+  }
+  const changedFiles = ['packages/lib/src/index.js'];
+  const report = await runtime.invoke('discover_project_check_report', { changedFiles });
+  assert.deepEqual(report, await host.run({ discover: changedFiles }).promise);
+  assert.equal(report.complete, true);
+  assert.deepEqual(report.checks.map(check => check.args[1]), ['packages/lib', 'packages/consumer']);
+  assert.match(report.checks[1].source, /packages\/lib.*packages\/consumer/);
+  await assert.rejects(host.run({ discover: changedFiles, workspacePath: tmpdir() }).promise, /请求无效/);
+  await assert.rejects(runtime.invoke('discover_project_check_report', { workspacePath: tmpdir() }), /未登记/);
+  await assert.rejects(runtime.invoke('discover_project_checks', { changedFiles: [1] }), /字符串数组/);
+  const all = await runtime.invoke('discover_project_checks', { changedFiles: Array(65).fill(changedFiles[0]) });
+  assert.equal(all.length, 4);
+  await writeFile(path.join(workspace, 'packages/lib/package.json'), '{');
+  assert.deepEqual(await runtime.invoke('discover_project_checks', { changedFiles }), []);
+  assert.equal((await runtime.invoke('discover_project_check_report', { changedFiles })).complete, false);
+  for (const dir of ['.', 'packages/lib', 'packages/consumer', 'packages/unrelated']) {
+    await assert.rejects(readFile(path.join(workspace, dir, 'executed')), { code: 'ENOENT' });
+  }
+});
 
 for (const mode of ['eof', 'host-exit', 'readonly']) {
   test('Windows 原生验证会话与派生命令 / ' + mode, {

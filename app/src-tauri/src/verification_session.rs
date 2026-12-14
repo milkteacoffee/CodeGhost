@@ -19,6 +19,12 @@ struct Frame {
     request: Value,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Discovery {
+    discover: Vec<String>,
+}
+
 fn execute(
     workspace: &WorkspaceState,
     path: &str,
@@ -29,6 +35,14 @@ fn execute(
     if request == "version" {
         let version = crate::workspace_version::version_in_workspace(workspace, path)?;
         return serde_json::to_value(version).map_err(|e| e.to_string());
+    }
+    if request.get("discover").is_some() {
+        let query: Discovery = serde_json::from_value(request).map_err(|_| "检查发现请求无效")?;
+        let changed = if query.discover.len() > 64 { vec![] } else { query.discover };
+        let report = crate::verification::discover_project_check_report_in_workspace(
+            workspace, Some(changed), Some(path.to_owned()), &crate::system_resources::ResourceState::default(),
+        )?;
+        return serde_json::to_value(report).map_err(|e| e.to_string());
     }
     if !writable {
         return Err("只读核对会话不能执行命令".into());

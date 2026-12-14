@@ -446,48 +446,33 @@ export function createCommandBridge(config) {
         return { success: false, error: `执行失败：${error instanceof Error ? error.message : String(error)}` };
       }
     },
-    async discover_project_checks() {
-      const packagePath = pathApi.join(workspace, 'package.json');
-      try {
-        const raw = await fsApi.readFile(packagePath, 'utf8');
-        const parsed = JSON.parse(raw);
-        const scripts = parsed.scripts ?? {};
-        const preferred = ['test', 'lint', 'typecheck', 'build'];
-        const data = preferred
-          .filter(name => typeof scripts[name] === 'string')
-          .map(name => ({ name, label: `npm run ${name}`, cmd: 'npm', args: ['run', name], source: 'package.json' }));
-        if (Object.keys(data).length) return { success: true, data };
-      } catch { /* 无 package.json 或无法解析 */ }
-      // 退化到语言通用的验证命令，并且只报告**探测到的**事实。
-      const checks = [];
-      if (await fileExists(pathApi.join(workspace, 'Cargo.toml'))) checks.push({ name: 'cargo test', label: 'cargo test', cmd: 'cargo', args: ['test'], source: 'Cargo.toml' });
-      if (await fileExists(pathApi.join(workspace, 'go.mod'))) checks.push({ name: 'go test', label: 'go test', cmd: 'go', args: ['test', './...'], source: 'go.mod' });
-      if (await fileExists(pathApi.join(workspace, 'pyproject.toml'))) checks.push({ name: 'pytest', label: 'pytest', cmd: 'python', args: ['-m', 'pytest'], source: 'pyproject.toml' });
-      return { success: true, data: checks };
+    async discover_project_checks(args) {
+      const result = await handlers.discover_project_check_report(args);
+      if (!result.success) return result;
+      const { checks, unavailable, complete } = result.data;
+      if (!complete || (args.requireComplete && unavailable.length)) return { success: true, data: [] };
+      // 兼容原有 Node 查询接口，保留缺失工具的候选名称。自动验收必须要求完整环境。
+      const data = [...checks, ...unavailable.map(item => item.check)].map(check => ({
+        ...check, name: check.args[0] === 'run' ? check.args[1] : [check.cmd, ...check.args].join(' '),
+      }));
+      return { success: true, data };
     },
-    async discover_project_check_report() {
-      const discovered = await handlers.discover_project_checks();
-      if (!discovered.success) return discovered;
-      const report = { checks: [], unavailable: [] };
-      const capabilities = new Map();
-      for (const check of discovered.data) {
-        if (!capabilities.has(check.cmd)) {
-          capabilities.set(check.cmd, (await handlers.command_exists({ cmd: check.cmd })).data === true);
-        }
-        let reason;
-        let requirement = check.cmd;
-        if (!capabilities.get(check.cmd)) reason = 'program_missing';
-        else if (check.cmd === 'python' && check.args[0] === '-m') {
-          requirement = `python -m ${check.args[1]}`;
-          try {
-            const probe = await runProcess(check.cmd, ['-I', '-S', '-c', "import sys,sysconfig,importlib.machinery; p=sysconfig.get_paths(); sys.exit(0 if importlib.machinery.PathFinder.find_spec(sys.argv[1], [p['purelib'],p['platlib']]) is not None else 1)", check.args[1]], workspace, 2_000);
-            if (probe.exitCode !== 0) reason = 'python_module_missing';
-          } catch { reason = 'python_module_missing'; }
-        }
-        if (reason) report.unavailable.push({ check, reason, requirement });
-        else report.checks.push(check);
+    async discover_project_check_report(args) {
+      const changed = args.changedFiles ?? [];
+      if (!Array.isArray(changed) || !changed.every(value => typeof value === 'string')) {
+        throw new CommandBridgeError('changedFiles 必须是字符串数组');
       }
-      return { success: true, data: report };
+      if (args.workspacePath != null && pathApi.resolve(args.workspacePath) !== pathApi.resolve(workspace)) {
+        throw new CommandBridgeError('检查发现只允许当前工作区');
+      }
+      // 只读探测继承当前 PATH，避免复用旧工具环境或占用正在验证的会话。
+      const host = openVerificationSession(workspace, false);
+      try {
+        const data = await host.run({ discover: changed.length > 64 ? [] : changed }).promise;
+        return { success: true, data };
+      } finally {
+        host.close();
+      }
     },
 
     // ---- Git（只读子集 + 基础写操作）----
@@ -720,11 +705,6 @@ async function isDirectorySafe(target) {
     return (await fsApi.stat(target)).isDirectory();
   } catch { return false; }
 }
-
-async function fileExists(target) {
-  try { await fsApi.access(target); return true; } catch { return false; }
-}
-
 
 /** 简易 glob → RegExp：支持 `*`、`**`、`?`，足够覆盖 Agent 的常见用法。 */
 function globToRegex(pattern) {

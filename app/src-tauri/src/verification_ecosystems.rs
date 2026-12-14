@@ -22,27 +22,48 @@ use crate::verification::ProjectCheck;
 /// 完整版检查发现：覆盖全部 16 生态 + monorepo 子包定向。
 ///
 /// `changed_files` 为相对工作区根的路径列表；空列表表示全量分析。
+#[cfg(test)]
 pub fn discover_checks_full(root: &Path, changed_files: Vec<String>) -> Vec<ProjectCheck> {
     discover_check_contract(root, changed_files).0
 }
 
-/// 同时返回因资源上限省略的检查数，门禁不得把部分发现当作完整合同。
+#[cfg(test)]
 pub fn discover_check_contract(root: &Path, changed_files: Vec<String>) -> (Vec<ProjectCheck>, usize) {
-    let changed = super::normalize_changed_files(changed_files);
+    let (checks, omitted, incomplete) = discover_with_scope(root, changed_files);
+    (checks, omitted + incomplete)
+}
+
+pub(super) fn discover_with_scope(root: &Path, changed_files: Vec<String>) -> (Vec<ProjectCheck>, usize, usize) {
+    let input_complete = changed_files.len() <= 64 && changed_files.iter().all(|s| {
+        s.len() <= 512 && !s.contains(':') && !s.chars().any(char::is_control)
+            && s.split(['/', '\\']).all(|p| !p.is_empty() && p.trim() == p && p != "." && p != "..")
+    });
+    let changed = if input_complete { super::normalize_changed_files(changed_files) } else { Vec::new() };
     let mut collector = Collector::new(28);
-
-    // 先判定 monorepo，决定是否需要把检查收敛到子包。
-    let workspace = super::project_ecosystems::detect_workspace(root);
-    let affected: Vec<String> = collect_affected_members(&workspace, &changed);
-    let confined = !affected.is_empty();
-
-    detect_node(root, &changed, &mut collector, confined);
-    detect_rust(root, &changed, &mut collector, confined);
+    let scan = super::project_ecosystems::scan_workspaces(root);
+    use super::project_ecosystems::WorkspaceKind;
+    let mut incomplete = scan.incomplete;
+    let mut node_confined = false;
+    let mut cargo_confined = false;
+    let mut plans = Vec::new();
+    for workspace in &scan.kinds {
+        let mut impact = super::verification_impact::plan(root, &scan, workspace, &changed, input_complete);
+        match workspace {
+            WorkspaceKind::Node { .. } => node_confined = impact.confined,
+            WorkspaceKind::Cargo { .. } => cargo_confined = impact.confined,
+            _ => impact.targets = collect_affected_members(workspace, &changed).into_iter()
+                .map(|path| (path, "改动所属子项目".into())).collect(),
+        }
+        incomplete += impact.incomplete;
+        plans.push((workspace, impact.targets));
+    }
+    detect_node(root, &scan, &changed, &mut collector, node_confined);
+    detect_rust(root, &changed, &mut collector, cargo_confined);
     detect_python(root, &changed, &mut collector);
-    detect_go(root, &changed, &mut collector, confined);
-    detect_maven(root, &mut collector, confined);
+    detect_go(root, &changed, &mut collector, false);
+    detect_maven(root, &mut collector, false);
     detect_gradle(root, &mut collector);
-    detect_dotnet(root, &mut collector, confined);
+    detect_dotnet(root, &mut collector, false);
 
     // 文档列出的其余生态（之前未覆盖的部分）。
     detect_c_cpp(root, &mut collector);
@@ -57,12 +78,11 @@ pub fn discover_check_contract(root: &Path, changed_files: Vec<String>) -> (Vec<
     detect_harmony(root, &mut collector);
 
     // monorepo：对受影响的子包追加"参数化工作目录"的定向检查。
-    if confined {
-        apply_monorepo_targeting(root, &workspace, &affected, &mut collector);
+    for (workspace, targets) in plans {
+        apply_monorepo_targeting(root, &scan, workspace, &targets, &mut collector);
     }
-
     let omitted = collector.seen.len().saturating_sub(collector.checks.len());
-    (collector.checks, omitted)
+    (collector.checks, omitted, incomplete)
 }
 
 /// 能力过滤：只保留本机可用的检查。
@@ -72,6 +92,7 @@ pub fn discover_check_contract(root: &Path, changed_files: Vec<String>) -> (Vec<
 /// - `dotnet_sdk()`：探测当前工作区能否选择可用的 .NET SDK；只有 host 不足以运行 test。
 ///
 /// 返回的新列表保持原顺序。.NET SDK 每次过滤最多探测一次，不跨工作区缓存。
+#[cfg(test)]
 pub fn filter_checks_by_capability(
     checks: Vec<ProjectCheck>,
     program_exists: &dyn Fn(&str) -> bool,
@@ -88,7 +109,7 @@ pub fn assess_checks_by_capability(
     python_module: &dyn Fn(&str) -> bool,
     dotnet_sdk: &dyn Fn() -> bool,
 ) -> super::ProjectCheckReport {
-    let mut report = super::ProjectCheckReport { checks: vec![], unavailable: vec![], complete: true, omitted_checks: 0 };
+    let mut report = super::ProjectCheckReport { checks: vec![], unavailable: vec![], complete: true, omitted_checks: 0, incomplete_manifests: 0 };
     let mut programs = std::collections::HashMap::new();
     let mut modules = std::collections::HashMap::new();
     let mut sdk = None;
@@ -199,10 +220,16 @@ fn collect_affected_members(workspace: &super::project_ecosystems::WorkspaceKind
     affected
 }
 
+pub(super) fn has_member_test(package: &serde_json::Value) -> bool {
+    package.get("scripts").and_then(|value| value.as_object())
+        .is_some_and(|scripts| script_is_bounded("test", scripts, &mut HashSet::new()))
+}
+
 fn apply_monorepo_targeting(
     root: &Path,
+    scan: &super::project_ecosystems::WorkspaceScan,
     workspace: &super::project_ecosystems::WorkspaceKind,
-    affected: &[String],
+    affected: &[(String, String)],
     collector: &mut Collector,
 ) {
     use super::project_ecosystems::{WorkspaceKind, WorkspaceMember};
@@ -213,24 +240,22 @@ fn apply_monorepo_targeting(
         WorkspaceKind::DotNet { projects } => projects,
         WorkspaceKind::None => return,
     };
-    for relative in affected {
+    for (relative, source) in affected {
         let Some(member) = members.iter().find(|member| &member.relative == relative) else {
             continue;
         };
         match workspace {
             WorkspaceKind::Node { manager, .. } => {
                 let manifest = root.join(&member.relative).join("package.json");
-                if !super::project_ecosystems::within_root(root, &manifest) { continue; }
-                let Some(package) = fs::read_to_string(manifest).ok()
-                    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else { continue; };
-                let Some(scripts) = package.get("scripts").and_then(|value| value.as_object()) else { continue; };
-                if !script_is_bounded("test", scripts, &mut HashSet::new()) { continue; }
+                let Some(package) = scan.manifests.get(&manifest)
+                    .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()) else { continue; };
+                if !has_member_test(&package) { continue; }
                 let args = node_dir_args(manager, &member.relative, "test");
                 collector.push_strings(
                     &format!("子包 {} 测试", member.name),
                     manager,
                     args,
-                    "monorepo 子包（参数化工作目录）",
+                    source,
                 );
             }
             WorkspaceKind::Cargo { .. } => {
@@ -238,7 +263,7 @@ fn apply_monorepo_targeting(
                     &format!("子包 {} 测试", member.name),
                     "cargo",
                     &["test", "--manifest-path", &format!("{}/Cargo.toml", member.relative)],
-                    "monorepo 子包（参数化工作目录）",
+                    source,
                 );
             }
             WorkspaceKind::Maven { .. } => {
@@ -275,29 +300,17 @@ fn node_dir_args(manager: &str, dir: &str, script: &str) -> Vec<String> {
 
 fn detect_node(
     root: &Path,
+    scan: &super::project_ecosystems::WorkspaceScan,
     changed: &[String],
     collector: &mut Collector,
     confined: bool,
 ) {
-    let package_path = root.join("package.json");
-    let Ok(text) = fs::read_to_string(&package_path) else {
-        return;
-    };
-    let Ok(package) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return;
-    };
-    let manager = if root.join("pnpm-lock.yaml").is_file() {
-        "pnpm"
-    } else if root.join("yarn.lock").is_file() {
-        "yarn"
-    } else if root.join("bun.lock").is_file() || root.join("bun.lockb").is_file() {
-        "bun"
-    } else {
-        "npm"
-    };
+    let Some(text) = scan.manifests.get(&root.join("package.json")) else { return; };
+    let Ok(package) = serde_json::from_str::<serde_json::Value>(text) else { return; };
+    let manager = super::project_ecosystems::node_manager(root);
 
     if let Some(scripts) = package.get("scripts").and_then(|value| value.as_object()) {
-        if let Some(script) = scripts.get("test").and_then(|value| value.as_str()) {
+        if let Some(script) = scripts.get("test").filter(|_| !confined).and_then(|value| value.as_str()) {
             let normalized = script.to_ascii_lowercase();
             let direct_tests = changed
                 .iter()
@@ -310,7 +323,7 @@ fn detect_node(
             } else {
                 direct_tests
             };
-            if !confined && script_is_bounded("test", scripts, &mut HashSet::new()) && !js_tests.is_empty() && (normalized.contains("vitest") || normalized.contains("jest")) {
+            if script_is_bounded("test", scripts, &mut HashSet::new()) && !js_tests.is_empty() && (normalized.contains("vitest") || normalized.contains("jest")) {
                 let mut args = super::package_script_args(manager, "test");
                 if normalized.contains("vitest") && !normalized.contains("vitest run") {
                     args.push("--run".to_string());
@@ -340,7 +353,8 @@ fn detect_node(
             ("check", "项目检查"),
             ("build", "前端构建"),
         ] {
-            if !script_is_bounded(name, scripts, &mut HashSet::new()) {
+            // 子包 test 不能替代根级类型检查、lint 或构建。
+            if (confined && name == "test") || !script_is_bounded(name, scripts, &mut HashSet::new()) {
                 continue;
             }
             let args = if manager == "yarn" || manager == "bun" {
@@ -348,10 +362,6 @@ fn detect_node(
             } else {
                 vec!["run".to_string(), name.to_string()]
             };
-            if confined {
-                // monorepo 已收敛到子包：跳过整仓全量检查，只保留相关文件级测试。
-                continue;
-            }
             collector.push_strings(label, manager, args, "package.json");
         }
     }

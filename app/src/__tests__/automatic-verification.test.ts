@@ -18,6 +18,7 @@ let revision = 0;
 let discoverCount = 0;
 let removeLintAfter = Infinity;
 const discoveryRevisions: number[] = [];
+const discoveryPaths: string[][] = [];
 let staleReceipt = false;
 let editCalls = 0;
 const executions: string[][] = [];
@@ -34,6 +35,7 @@ const invoke = createPersistentKvFixture(async (command, args) => {
   if (command === 'discover_project_check_report') {
     discoverCount += 1;
     discoveryRevisions.push(revision);
+    discoveryPaths.push(args?.changedFiles);
     return { checks: discoverCount > removeLintAfter ? checks.slice(0, 1) : checks, unavailable: [] };
   }
   if (command === 'workspace_code_version') return fingerprint(revision);
@@ -43,6 +45,11 @@ const invoke = createPersistentKvFixture(async (command, args) => {
   }
   if (command === 'exec_command') {
     executions.push([args?.cmd, ...args?.args]);
+    if (args?.args[0] === 'partial.cjs') {
+      revision++;
+      return { success: true, exit_code: 0, stdout: '', stderr: '',
+        workspace_changes: { paths: ['src/demo.ts'], total: 2, complete: false, reason: 'limit' } };
+    }
     const failed = args?.args[0] === 'test' && revision === 1;
     return { success: !failed, exit_code: failed ? 1 : 0, stdout: failed ? 'FAIL src/demo.test.ts > arithmetic' : 'ok',
       stderr: '', workspace_changes: { paths: [], total: 0, complete: true, code_version: fingerprint(staleReceipt ? 9 : revision) } };
@@ -61,6 +68,7 @@ function arrange(replies: string[], onReply?: (index: number, body: string) => v
   discoverCount = 0;
   removeLintAfter = Infinity;
   discoveryRevisions.length = 0;
+  discoveryPaths.length = 0;
   staleReceipt = false;
   editCalls = 0;
   executions.length = 0;
@@ -75,6 +83,15 @@ const write = tool('write_file', { path: 'src/demo.ts', content: 'export const r
 const fix = tool('replace_text', { path: 'src/demo.ts', old_text: 'result = 0', new_text: 'result = 1' });
 const options = { providerId: 'deepseek', model: 'fixture-verifier', mode: 'fullauto' as const,
   workspacePath, sessionId: 'synthetic-verification', autoVerifyAfterEdits: true, maxIterations: 8 };
+
+test('脚本只观察到部分改动后，后续编辑和收尾均不得按少量已知路径缩小复验', async () => {
+  arrange([tool('exec_command', { cmd: 'node', args: ['partial.cjs'] }), write, '修改完成。', '核对完成。']);
+  await runAgent('运行脚本并修改代码', options);
+  assert.ok(executions.some(args => args.includes('partial.cjs')));
+  assert.equal(editCalls, 1);
+  assert.ok(discoveryPaths.length > 0);
+  assert.ok(discoveryPaths.every(paths => paths.length === 0), JSON.stringify(discoveryPaths));
+});
 
 test('平台运行完整验收组，将失败回灌并在修复后原样复验', async () => {
   const prompts: string[] = [];

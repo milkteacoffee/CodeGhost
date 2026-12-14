@@ -206,6 +206,149 @@ fn recognizes_mini_program_and_harmony() {
 
 // ---- monorepo 子包定向（工作目录通过参数表达，不 shell 拼串） ----
 
+fn dependency_fixture() -> TempDir {
+    fixture(&[
+        ("package.json", r#"{"workspaces":["packages/*"],"scripts":{"test":"node --test"}}"#),
+        ("packages/lib/package.json", r#"{"name":"@demo/lib","scripts":{"test":"node --test"}}"#),
+        ("packages/ui/package.json", r#"{"name":"ui","dependencies":{"@demo/lib":"workspace:*"},"scripts":{"test":"node --test"}}"#),
+        ("packages/app/package.json", r#"{"name":"app","devDependencies":{"ui":"^1"},"scripts":{"test":"node --test"}}"#),
+        ("packages/other/package.json", r#"{"name":"other","scripts":{"test":"node --test"}}"#),
+    ])
+}
+
+#[test]
+fn dependency_impact_visits_transitive_consumers_once_and_excludes_unrelated_members() {
+    let dir = dependency_fixture();
+    let (checks, omitted) = super::verification_ecosystems::discover_check_contract(
+        dir.path(), vec!["packages/lib/src/main.ts".into()]);
+    assert_eq!(omitted, 0);
+    assert_eq!(checks.len(), 3, "{checks:?}");
+    for member in ["lib", "ui", "app"] {
+        assert!(has_args(&checks, "npm", &["--prefix", &format!("packages/{member}"), "run", "test"]));
+    }
+    assert!(checks.iter().any(|check| check.source.contains("packages/lib") && check.source.contains("packages/ui") && check.source.contains("packages/app")));
+    let leaf = discover_checks_full(dir.path(), vec!["packages/app/main.ts".into()]);
+    assert_eq!(leaf.len(), 1);
+    assert!(has_args(&leaf, "npm", &["--prefix", "packages/app", "run", "test"]));
+}
+
+#[test]
+fn dependency_impact_mixed_or_incomplete_input_never_drops_root_or_siblings() {
+    let dir = dependency_fixture();
+    for extra in ["package-lock.json", "packages/lib/package.json", "tests/shared.js", "../unknown", "packages/app/yarn.lock"] {
+        let checks = discover_checks_full(dir.path(), vec!["packages/app/main.ts".into(), extra.into()]);
+        assert!(has_args(&checks, "npm", &["run", "test"]), "{extra}: {checks:?}");
+        assert!(has_args(&checks, "npm", &["--prefix", "packages/other", "run", "test"]));
+    }
+    assert_eq!(discover_checks_full(dir.path(), vec![]).len(), 5);
+    let paths = (0..65).map(|i| format!("packages/app/{i}.ts")).collect();
+    assert_eq!(discover_checks_full(dir.path(), paths).len(), 5);
+}
+
+#[test]
+fn dependency_impact_broken_member_cannot_return_a_complete_contract() {
+    let dir = dependency_fixture();
+    fs::write(dir.path().join("packages/ui/package.json"), "{").unwrap();
+    let (checks, omitted) = super::verification_ecosystems::discover_check_contract(dir.path(), vec!["packages/lib/index.js".into()]);
+    assert!(omitted > 0);
+    assert!(has_args(&checks,"npm",&["run","test"]));
+}
+
+#[test]
+fn dependency_impact_cargo_renames_build_and_dev_dependencies() {
+    let dir = fixture(&[
+        ("Cargo.toml", "[workspace]\nmembers=['crates/*']"),
+        ("crates/lib/Cargo.toml", "[package]\nname='lib'"),
+        ("crates/gen/Cargo.toml", "[package]\nname='gen'\n[build-dependencies]\nrenamed={package='lib',path='../lib'}"),
+        ("crates/app/Cargo.toml", "[package]\nname='app'\n[dev-dependencies]\ngen={path='../gen'}"),
+        ("crates/other/Cargo.toml", "[package]\nname='other'"),
+    ]);
+    let checks = discover_checks_full(dir.path(), vec!["crates/lib/src/mod.rs".into()]);
+    assert_eq!(checks.len(), 3, "{checks:?}");
+    assert!(has_args(&checks, "cargo", &["test", "--manifest-path", "crates/app/Cargo.toml"]));
+}
+
+#[test]
+fn dependency_impact_cycles_and_overlapping_patterns_do_not_duplicate_checks() {
+    let dir = dependency_fixture();
+    fs::write(dir.path().join("pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n  - \"packages/lib\"\nonlyBuiltDependencies:\n  - esbuild\n").unwrap();
+    fs::write(dir.path().join("packages/lib/package.json"),
+        r#"{"name":"@demo/lib","peerDependencies":{"app":"*"},"scripts":{"test":"node --test"}}"#).unwrap();
+    let (checks, omitted) = super::verification_ecosystems::discover_check_contract(dir.path(), vec!["packages/app/index.js".into()]);
+    assert_eq!(omitted, 0);
+    assert_eq!(checks.len(), 3);
+    assert!(has_args(&checks, "pnpm", &["-C", "packages/lib", "test"]));
+    assert!(has_args(&checks, "pnpm", &["-C", "packages/ui", "test"]));
+    fs::write(dir.path().join("package.json"), "{}").unwrap();
+    assert_eq!(discover_checks_full(dir.path(), vec!["packages/ui/a.ts".into()]).len(), 3);
+}
+
+#[test]
+fn dependency_impact_rejects_ambiguous_or_oversized_members_without_dropping_named_siblings() {
+    let dir = dependency_fixture();
+    fs::write(dir.path().join("packages/app/package.json"),
+        r#"{"name":"other","scripts":{"test":"node --test"}}"#).unwrap();
+    let discover = || super::verification_ecosystems::discover_with_scope(dir.path(), vec!["packages/app/a.ts".into()]);
+    let (checks, omitted, incomplete) = discover();
+    assert_eq!(omitted, 0);
+    assert!(incomplete > 0);
+    for path in ["packages/other", "packages/app"] {
+        assert!(has_args(&checks, "npm", &["--prefix", path, "run", "test"]));
+    }
+    fs::write(dir.path().join("packages/app/package.json"), " ".repeat(1024 * 1024 + 1)).unwrap();
+    assert!(discover().2 > 0);
+    fs::write(dir.path().join("packages/app/package.json"), r#"{"name":"app"}"#).unwrap();
+    for pattern in ["../outside/*", "packages/**", "!packages/other", "/absolute/*", "missing"] {
+        fs::write(dir.path().join("package.json"), serde_json::json!({"workspaces":["packages/*", pattern]}).to_string()).unwrap();
+        assert!(discover().2 > 0, "{pattern}");
+    }
+    fs::write(dir.path().join("package.json"), r#"{"workspaces":["packages/*"]}"#).unwrap();
+    fs::write(dir.path().join("pnpm-workspace.yaml"), "packages: ['other/*']").unwrap();
+    assert!(discover().2 > 0);
+}
+
+#[test]
+fn dependency_impact_falls_back_for_alias_watch_root_consumer_and_other_ecosystems() {
+    let dir = dependency_fixture();
+    let discover = || discover_checks_full(dir.path(), vec!["packages/app/main.ts".into()]);
+    fs::write(dir.path().join("packages/app/package.json"),
+        r#"{"name":"app","optionalDependencies":{"alias":"workspace:@demo/lib@*"},"scripts":{"test":"node --test"}}"#).unwrap();
+    assert_eq!(discover().len(), 5);
+    for scripts in [r#"{"test":"node --watch"}"#, "{}"] {
+        fs::write(dir.path().join("packages/app/package.json"), format!(r#"{{"name":"app","scripts":{scripts}}}"#)).unwrap();
+        let checks = discover();
+        assert!(has_args(&checks, "npm", &["run", "test"]));
+        assert!(!has_args(&checks, "npm", &["--prefix", "packages/app", "run", "test"]));
+    }
+    fs::write(dir.path().join("packages/app/package.json"), r#"{"name":"app","scripts":{"test":"node --test"}}"#).unwrap();
+    fs::write(dir.path().join("go.mod"), "module example").unwrap();
+    assert!(has_args(&discover(), "go", &["test", "./..."]));
+    fs::write(dir.path().join("package.json"),
+        r#"{"workspaces":["packages/*"],"scripts":{"test":"node --test","typecheck":"tsc --noEmit"}}"#).unwrap();
+    assert!(has_args(&discover(), "npm", &["run", "typecheck"]));
+    assert!(!has_args(&discover(), "npm", &["run", "test"]));
+    fs::write(dir.path().join("package.json"),
+        r#"{"workspaces":["packages/*"],"scripts":{"test":"node --test"},"dependencies":{"app":"*"}}"#).unwrap();
+    assert!(has_args(&discover(), "npm", &["run", "test"]));
+}
+
+#[test]
+fn dependency_impact_cargo_workspace_and_target_tables_resolve_from_correct_roots() {
+    let dir = fixture(&[
+        ("Cargo.toml", "[workspace]\nmembers=['crates/*']\n[workspace.dependencies]\nrenamed={package='base',path='crates/base'}"),
+        ("crates/base/Cargo.toml", "[package]\nname='base'"),
+        ("crates/app/Cargo.toml", "[package]\nname='app'\n[target.'cfg(windows)'.dependencies]\nrenamed.workspace=true"),
+        ("crates/other/Cargo.toml", "[package]\nname='other'"),
+    ]);
+    let checks = discover_checks_full(dir.path(), vec!["crates/base/src/lib.rs".into()]);
+    assert_eq!(checks.len(), 2);
+    assert!(has_args(&checks, "cargo", &["test", "--manifest-path", "crates/app/Cargo.toml"]));
+    fs::write(dir.path().join("Cargo.toml"), "[workspace]\nmembers=['crates/*','../outside/*']").unwrap();
+    let (checks, _, incomplete) = super::verification_ecosystems::discover_with_scope(dir.path(), vec!["crates/base/src/lib.rs".into()]);
+    assert!(incomplete > 0);
+    assert!(has_args(&checks, "cargo", &["test"]));
+}
+
 #[test]
 fn pnpm_workspace_targets_changed_package_by_dir_flag() {
     let dir = fixture(&[

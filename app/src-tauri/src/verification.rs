@@ -18,6 +18,8 @@ use crate::workspace::WorkspaceState;
 mod project_ecosystems;
 #[path = "verification_ecosystems.rs"]
 mod verification_ecosystems;
+#[path = "verification_impact.rs"]
+mod verification_impact;
 #[cfg(test)]
 #[path = "verification_ecosystems_tests.rs"]
 mod verification_ecosystems_tests;
@@ -46,6 +48,7 @@ pub struct ProjectCheckReport {
     pub unavailable: Vec<UnavailableProjectCheck>,
     pub complete: bool,
     pub omitted_checks: usize,
+    pub incomplete_manifests: usize,
 }
 
 #[tauri::command]
@@ -63,14 +66,15 @@ pub fn discover_project_check_report_in_workspace(
     workspace: &WorkspaceState, changed_files: Option<Vec<String>>, workspace_path: Option<String>, resources: &ResourceState,
 ) -> Result<ProjectCheckReport, String> {
     let root = workspace.root_for(workspace_path.as_deref())?;
-    let (checks, omitted_checks) = verification_ecosystems::discover_check_contract(&root, changed_files.unwrap_or_default());
+    let (checks, omitted_checks, incomplete_manifests) = verification_ecosystems::discover_with_scope(&root, changed_files.unwrap_or_default());
     let mut report = verification_ecosystems::assess_checks_by_capability(
         checks,
         &|cmd| crate::terminal::command_exists(cmd.to_string()),
         &|module| verification_ecosystems::python_module_available(module),
         &|| dotnet_sdk_version(Some(&root), resources).is_some(),
     );
-    report.complete = omitted_checks == 0;
+    report.complete = omitted_checks == 0 && incomplete_manifests == 0;
+    report.incomplete_manifests = incomplete_manifests;
     report.omitted_checks = omitted_checks;
     Ok(report)
 }
@@ -89,15 +93,9 @@ pub async fn discover_project_checks<Runtime: tauri::Runtime>(
 }
 
 pub fn discover_project_checks_in_workspace(workspace: &WorkspaceState, changed_files: Option<Vec<String>>, workspace_path: Option<String>, resources: &ResourceState) -> Result<Vec<ProjectCheck>, String> {
-    let root = workspace.root_for(workspace_path.as_deref())?;
-    let unfiltered = verification_ecosystems::discover_checks_full(&root, changed_files.unwrap_or_default());
-    // 能力过滤层：只返回本机确实可用的程序；不安装、不执行用户脚本、不 shell 拼串。
-    Ok(verification_ecosystems::filter_checks_by_capability(
-        unfiltered,
-        &|cmd| crate::terminal::command_exists(cmd.to_string()),
-        &|module| verification_ecosystems::python_module_available(module),
-        &|| dotnet_sdk_version(Some(&root), resources).is_some(),
-    ))
+    let report = discover_project_check_report_in_workspace(workspace, changed_files, workspace_path, resources)?;
+    // 数组接口无法携带遗漏原因。避免隔离候选只运行部分命令就宣告通过。
+    Ok(if report.complete && report.unavailable.is_empty() { report.checks } else { Vec::new() })
 }
 
 // 纯函数版本：保留给既有测试（discover_checks 的旧断言）使用，不做能力过滤、

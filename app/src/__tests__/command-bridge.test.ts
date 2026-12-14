@@ -181,6 +181,8 @@ try {
     && unavailable.unavailable.every(item => item.reason === 'program_missing' && item.requirement === 'npm'));
   const legacy = await runtime.invoke('discover_project_checks');
   check('旧数组接口继续返回清单候选', Array.isArray(legacy) && legacy.length === 2);
+  const required = await runtime.invoke('discover_project_checks', { requireComplete: true });
+  check('验收接口遇到缺失工具不得返回半份清单', Array.isArray(required) && required.length === 0);
 } finally {
   if (savedPath === undefined) delete process.env.PATH;
   else process.env.PATH = savedPath;
@@ -192,7 +194,9 @@ mkdirSync(pythonWorkspace);
 writeFileSync(join(pythonWorkspace, 'pyproject.toml'), '[project]\nname = "fixture"\nversion = "0.0.0"\n');
 writeFileSync(join(pythonWorkspace, 'pytest.py'), 'from pathlib import Path\nPath("probe-executed").write_text("bad")\n');
 const pythonReport = await installNodeRuntime(pythonWorkspace, false).invoke('discover_project_check_report');
-check('Python 报告保留候选及模块依赖', pythonReport.checks.length + pythonReport.unavailable.length === 1
+const pythonModules = [...pythonReport.checks, ...pythonReport.unavailable.map(item => item.check)]
+  .map(item => item.args[1]).sort();
+check('Python 报告保留 pytest、ruff 及模块依赖', JSON.stringify(pythonModules) === '["pytest","ruff"]'
   && pythonReport.unavailable.every(item => ['program_missing', 'python_module_missing'].includes(item.reason)));
 check('模块探测没有导入项目同名文件', !existsSync(join(pythonWorkspace, 'probe-executed')));
 
