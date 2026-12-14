@@ -22,6 +22,8 @@ pub struct TextIdentity {
     pub guessed: bool,
     pub roundtrip: bool,
     pub raw_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_sha256: Option<String>,
     pub source_bytes: usize,
 }
 
@@ -101,6 +103,7 @@ pub fn decode(bytes: &[u8], requested: Option<&str>) -> Result<Document, String>
             guessed,
             roundtrip: false,
             raw_sha256: digest(bytes),
+            read_sha256: None,
             source_bytes: bytes.len(),
         },
     };

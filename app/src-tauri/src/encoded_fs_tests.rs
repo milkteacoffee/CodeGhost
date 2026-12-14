@@ -37,6 +37,8 @@ fn encoded_agent_read_replace_and_full_write_keep_original_bytes_and_bom() {
         assert_eq!(read.data.as_deref(), Some(text));
         let identity = read.text_identity.unwrap();
         assert_eq!(identity.raw_sha256, digest(&original));
+        let proof = format!("{}\n{}\n{}\n{}\n{}", digest(&original), encoding, identity.bom_bytes, original.len(), text);
+        assert_eq!(identity.read_sha256, Some(digest(proof.as_bytes())));
         assert!(identity.roundtrip);
         let replaced = replace_text_encoded_in_workspace(
             &workspace,

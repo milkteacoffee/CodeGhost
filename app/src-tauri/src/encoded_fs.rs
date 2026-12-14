@@ -62,7 +62,16 @@ pub fn read_file_encoded_in_workspace(
         encoded_text::decode(&raw, label.as_deref())
     })();
     match result {
-        Ok(document) => {
+        Ok(mut document) => {
+            let identity = &mut document.identity;
+            // UTF-8 原文可直接复核原始散列。转码后用同一次读取的身份绑定完整正文。
+            if identity.encoding != "UTF-8" && !identity.guessed && identity.roundtrip {
+                use sha2::{Digest, Sha256};
+                let header = format!("{}\n{}\n{}\n{}\n", identity.raw_sha256, identity.encoding,
+                    identity.bom_bytes, identity.source_bytes);
+                let digest = Sha256::new().chain_update(header).chain_update(document.text.as_bytes());
+                identity.read_sha256 = Some(format!("{:x}", digest.finalize()));
+            }
             let mut result = FsResult::ok(document.text);
             result.text_identity = Some(document.identity);
             result

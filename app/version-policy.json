@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.2",
+  "sourceVersion": "0.0.6.3",
   "sourceDate": "2026-12-14",
-  "sourceTitle": "CodeGhost 订阅网关与模型原生回复"
+  "sourceTitle": "CodeGhost 文件读取恢复与任务回执核对"
 }

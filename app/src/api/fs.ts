@@ -30,7 +30,7 @@ export interface FsResult<T> {
   text_identity?: TextFileIdentity;
 }
 
-export interface TextFileIdentity { encoding: string; bomBytes: number; guessed: boolean; roundtrip: boolean; rawSha256: string; sourceBytes: number }
+export interface TextFileIdentity { encoding: string; bomBytes: number; guessed: boolean; roundtrip: boolean; rawSha256: string; sourceBytes: number; readSha256?: string }
 export interface TextWriteOptions { encoding?: string; expectedSha256?: string }
 
 /**
@@ -48,7 +48,8 @@ export async function readFileIdentity(path: string, workspacePath?: string, exe
     throw new Error(result.error || 'Failed to read file');
   }
   const identity=result.text_identity;
-  if (identity && (!FILE_ENCODINGS.some(value=>value===identity.encoding) || !/^[a-f0-9]{64}$/.test(identity.rawSha256)
+  if (identity && (!FILE_ENCODINGS.some(value=>value===identity.encoding) || typeof identity.rawSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(identity.rawSha256)
+    || identity.readSha256 !== undefined && (typeof identity.readSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(identity.readSha256))
     || !Number.isSafeInteger(identity.sourceBytes) || identity.sourceBytes<0 || identity.sourceBytes>2*1024*1024
     || ![0,2,3].includes(identity.bomBytes) || identity.bomBytes>identity.sourceBytes
     || typeof identity.guessed!=='boolean' || typeof identity.roundtrip!=='boolean')) throw new Error('文件编码身份回执无效');

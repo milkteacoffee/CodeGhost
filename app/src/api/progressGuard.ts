@@ -92,8 +92,12 @@ export function createCommandFailureGuard(seed: CommandFailureSnapshot = [], wor
   const pending = new Map(sanitizeCommandFailureSnapshot(seed));
   return {
     observe(call: ToolCall, result: ToolResult) {
-      const recovered = new Set(successfulReadTargets(call, result, workspace));
-      for (const [key, failure] of pending) if (failure.readTarget && recovered.has(failure.readTarget)) pending.delete(key);
+      let recovered: Set<string> | undefined;
+      for (const [key, failure] of pending) {
+        if (!failure.readTarget || failure.blocked || failure.approvalPending || failure.verification) continue;
+        recovered ??= new Set(successfulReadTargets(call, result, workspace));
+        if (recovered.has(failure.readTarget)) pending.delete(key);
+      }
       const key = commandFailureIdentity(call, includeVerification);
       if (!key) return;
       const payload = result.result && typeof result.result === 'object'
@@ -101,6 +105,8 @@ export function createCommandFailureGuard(seed: CommandFailureSnapshot = [], wor
         : undefined;
       const passed = commandSucceeded(call, result);
       if (passed) {
+        // 同一读取命令也须由上面的完整回执解除失败，不能仅凭退出码。
+        if (pending.get(key)?.readTarget) return;
         pending.delete(key);
         const recoveryIdentity = commandRecoveryIdentity(call, workspace);
         for (const [identity, failure] of pending) {
