@@ -3,13 +3,15 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import { BrowserPanel } from './BrowserPanel';
 import { LocalFileBrowser } from './LocalFileBrowser';
-import { FolderOpen, Globe, FileCode2, PanelLeftOpen } from 'lucide-react';
+import { ConversationSummary, type SummaryTargetRef } from './ConversationSummary';
+import { ListTree, FolderOpen, Globe, FileCode2, PanelLeftOpen } from 'lucide-react';
 import { ActionButton } from './ActionTooltip';
 import './right-panel.css';
 
-const tabs = [['files', '工作区文件', FolderOpen], ['browser', '网页预览', Globe]] as const;
-type Tab = typeof tabs[number][0];
-export function RightPanel({ active }: { active: boolean }) {
+const panelTabs = [['files', '工作区文件', FolderOpen], ['summary', '对话摘要', ListTree], ['browser', '网页预览', Globe]] as const;
+type Tab = typeof panelTabs[number][0];
+export function RightPanel({ active, summaryTargetRef }: { active: boolean; summaryTargetRef?: SummaryTargetRef }) {
+  const tabs = summaryTargetRef ? panelTabs : panelTabs.filter(([id]) => id !== 'summary');
   const dispatch = useAppDispatch();
   const [tab, setTab] = useState<Tab>('files');
   const [treeCollapsed, setTreeCollapsed] = useState(false);
@@ -30,7 +32,7 @@ export function RightPanel({ active }: { active: boolean }) {
   };
   return <div className="right-panel" hidden={!active}>
     <div className="right-panel-tabs" role="tablist" aria-label="右侧工作面板">
-      {tabs.map(([id,label,Icon]) => <button key={id} id={'right-'+id+'-tab'} type="button" role="tab" aria-selected={tab === id} aria-controls={'right-'+id+'-view'} tabIndex={tab === id ? 0 : -1} onKeyDown={selectTab} onClick={() => select(id)}><Icon size={14} />{label}</button>)}
+      {tabs.map(([id,label,Icon]) => <button key={id} id={'right-'+id+'-tab'} type="button" role="tab" aria-label={label} title={label} aria-selected={tab === id} aria-controls={'right-'+id+'-view'} tabIndex={tab === id ? 0 : -1} onKeyDown={selectTab} onClick={() => select(id)}><Icon size={14} /><span>{label}</span></button>)}
     </div>
     {opened.has('files') && <div id="right-files-view" className="right-review-view" role="tabpanel"
       aria-labelledby="right-files-tab" hidden={tab !== 'files'} data-tree-collapsed={treeCollapsed}>
@@ -53,6 +55,9 @@ export function RightPanel({ active }: { active: boolean }) {
         </Panel>
       </PanelGroup>
     </div>}
+    <div id="right-summary-view" role="tabpanel" aria-labelledby="right-summary-tab" hidden={tab !== 'summary'}>
+      {active && summaryTargetRef && tab === 'summary' && <ConversationSummary targetRef={summaryTargetRef} />}
+    </div>
     {opened.has('browser') && <div id="right-browser-view" className="right-browser-view" role="tabpanel" aria-labelledby="right-browser-tab" hidden={tab !== 'browser'}>
       <BrowserPanel active={active && tab === 'browser'} />
     </div>}

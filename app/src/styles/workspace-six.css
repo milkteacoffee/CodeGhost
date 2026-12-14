@@ -335,22 +335,22 @@
 #app[data-theme]:has(.companion-dock) .cg-layout:has(.companion-host) {
   --conversation-inset: 46px;
 }
-#app[data-theme]:has(.companion-host) .companion-dock {
+#app[data-theme]:has(.companion-host, .chat--first-conversation) .companion-dock {
   right: 5px;
   bottom: 29px;
   width: 34px;
   height: 34px;
 }
-#app[data-theme]:has(.companion-host) .companion-dock-trigger {
+#app[data-theme]:has(.companion-host, .chat--first-conversation) .companion-dock-trigger {
   width: 34px;
   height: 34px;
   box-shadow: none;
 }
-#app[data-theme]:has(.companion-host) .companion-dock-trigger .companion-art {
+#app[data-theme]:has(.companion-host, .chat--first-conversation) .companion-dock-trigger .companion-art {
   width: 32px;
   height: 31px;
 }
-#app[data-theme]:has(.companion-host) .companion-dock :is(.companion-dock-card, .companion-dock-hint) {
+#app[data-theme]:has(.companion-host, .chat--first-conversation) .companion-dock :is(.companion-dock-card, .companion-dock-hint) {
   bottom: 42px;
 }
 #app .chat .assistant-response .response-markdown .response-table tbody tr:hover {

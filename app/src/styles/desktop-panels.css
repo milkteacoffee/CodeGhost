@@ -1,0 +1,140 @@
+/* 新会话的输入区与对话页共用底部基线，剩余高度留给模式选择。 */
+#app[data-theme] .chat.chat--first-conversation { padding-block: 0; }
+#app[data-theme] .chat--first-conversation .composer.composer--landing {
+  max-width: 960px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding-block: 22px 20px;
+}
+#app:has(.companion-dock) .chat.chat--first-conversation .composer.composer--landing { padding-inline: 46px; }
+#app .composer--landing > * { flex-shrink: 0; }
+.landing-intro {
+  flex: 1 0 auto;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding-block: 20px 32px;
+}
+#app .chat .composer--landing .new-conversation-mark { width: 62px; height: 62px; }
+#app .chat .composer--landing .new-conversation-heading { gap: 16px; }
+#app .chat .composer--landing .new-conversation-heading strong { font-size: 28px; }
+#app .landing-intro .new-conversation-modes {
+  margin: 0;
+  display: flex;
+  gap: 4px;
+  border-radius: 28px;
+  padding: 4px;
+  background: var(--desktop-hover);
+}
+.new-conversation-modes button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: inherit;
+  height: 40px;
+  width: clamp(110px, 12vw, 156px);
+  color: var(--ink-3);
+  font-size: 14px;
+}
+.new-conversation-modes button:hover { color: var(--ink); }
+.new-conversation-modes button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--surface-1);
+  box-shadow: 0 1px 5px #0002;
+  font-weight: 600;
+}
+#app[data-theme="dark"] .new-conversation-modes button[aria-pressed="true"] { background: var(--desktop-selected); }
+#app .chat .composer--landing .quick-start-suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  margin: 0 0 16px;
+}
+#app .chat .composer--landing .quick-start-suggestions button {
+  padding: 8px 12px;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 10px;
+  color: var(--ink-2);
+}
+#app[data-theme] .chat .composer.composer--landing > .composer-box { border-radius: 20px; }
+#app .chat.chat--first-conversation #chatInput { min-height: 66px; }
+@media (max-height: 700px) {
+  #app .chat .composer--landing .quick-start-suggestions { flex-flow: row wrap; justify-content: flex-start; }
+  #app .chat .composer--landing .new-conversation-mark { width: 44px; height: 44px; }
+  .landing-intro { padding-block: 8px 20px; }
+}
+
+/* 右栏尺寸由拖动决定，与窗口宽度独立。 */
+@container (max-width: 294px) {
+  #app .right-panel-tabs button[aria-selected="false"] { flex: 0 0 38px; }
+  #app .right-panel-tabs button[aria-selected="false"] span { display: none; }
+}
+#right-summary-view { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.conversation-summary { padding: 8px 14px; color: var(--ink-3); font-size: 13px; }
+.conversation-summary section { padding-block: 14px; }
+.conversation-summary section + section { border-top: 1px solid var(--desktop-stroke); }
+.conversation-summary h3, .conversation-summary button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 8px;
+  font-size: inherit;
+}
+.conversation-summary h3 { justify-content: space-between; margin-bottom: 6px; font-weight: 500; }
+.conversation-summary button {
+  width: 100%;
+  min-height: 36px;
+  border-radius: 8px;
+  color: var(--ink);
+  text-align: left;
+}
+.conversation-summary button:hover { background: var(--desktop-hover); }
+.conversation-summary button svg { color: var(--ink-3); flex: none; }
+.conversation-summary section[data-group="files"] button svg, .conversation-summary .summary-more { color: var(--accent); }
+.conversation-summary button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversation-summary small { margin-left: auto; white-space: nowrap; color: var(--ink-3); }
+.conversation-summary [data-status="failed"] { color: var(--danger); }
+.conversation-summary [data-status="pending"] { color: var(--conversation-warning-text); }
+.summary-empty { display: grid; justify-items: center; gap: 12px; padding-block: 30px; }
+
+/* 小窗口保留设置内容宽度，大窗口保留工作区上下文。 */
+.settings-scrim { position: fixed; inset: 38px 0 0; z-index: 99; background: #0005; backdrop-filter: blur(6px); }
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system {
+  inset: 38px 0 0;
+  grid-template-columns: clamp(200px, 20vw, 244px) minmax(0, 1fr);
+}
+@media (min-width: 1050px) and (min-height: 700px) {
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system {
+    width: min(1080px, 100vw - 80px);
+    height: min(816px, 100vh - 108px);
+    margin: auto;
+    border-radius: 20px;
+    border: 1px solid var(--desktop-stroke);
+    box-shadow: 0 18px 70px #0003;
+    overflow: hidden;
+  }
+}
+#app[data-theme] .settings-workspace.modal-settings .settings-tabs button[data-section] .settings-nav-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: color-mix(in srgb, var(--settings-nav-accent) 60%, var(--ink));
+  background: color-mix(in srgb, var(--settings-nav-accent) 18%, transparent);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-page-heading.cg-settings-heading {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  padding: 16px 20px;
+  max-width: none;
+}
+#app[data-theme] .settings-workspace.modal-settings .settings-page-heading > div:first-child { grid-column: 2; text-align: center; }
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-page-heading.cg-settings-heading h1 { font-size: 17px; font-weight: 600; }
+#app .settings-workspace .settings-page-heading .settings-back { justify-content: center; width: 34px; padding: 0; }
+@media (forced-colors: active) {
+  .new-conversation-modes button[aria-pressed="true"], .settings-workspace.modal-settings { outline: 1px solid Highlight; }
+}

@@ -86,7 +86,7 @@ try {
   await check('草稿可编辑，打开再关闭模型设置不会丢失或自动发送', async () => {
     await input.fill('我的实际需求 /project/src，不允许自动发送');
     await page.getByRole('button', { name: '连接模型', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: '设置', exact: true }); await dialog.waitFor();
+    const dialog = page.getByRole('dialog', { name: '模型', exact: true }); await dialog.waitFor();
     await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'hidden' });
     assert.equal(await input.inputValue(), '我的实际需求 /project/src，不允许自动发送');
     assert.equal(await examples.count(), 0);

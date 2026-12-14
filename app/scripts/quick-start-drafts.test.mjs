@@ -76,8 +76,8 @@ test('实际处理器拒绝所有不适用状态，输入框未挂载时仍可�
   assert.equal(result.writes.length, 3);
 });
 
-test('README、开发约束与客户端定位统一，示例入口都使用草稿处理器', () => {
-  for (const name of ['../../README.md', '../../AGENTS.md']) {
+test('公开说明、桌面开发文档与客户端定位统一，示例入口都使用草稿处理器', () => {
+  for (const name of ['../../README.md', '../README.md']) {
     const text = readFileSync(new URL(name, import.meta.url), 'utf8'); assert.ok(text.includes(PRODUCT_SLOGAN));
     assert.match(text, /可验证的结果/); assert.match(text, /费用、时间和操作/);
   }

@@ -1,5 +1,7 @@
 # CodeGhost 桌面端开发
 
+桌面端以“让需求落地，让你更省心”为目标。调整交互时要兼顾费用、时间和操作成本，保留可验证的结果。首页切换模式应保留草稿，选择示例不得自动执行，摘要定位不得触发文件读取或重新执行任务。
+
 从仓库根目录开始。使用 Node.js 24、npm、Rust stable MSVC、Visual Studio C++ 生成工具、Windows SDK 和 WebView2 Evergreen。首次安装需要访问 npm 和 crates.io 或可用的依赖缓存。
 
 ```powershell

@@ -172,6 +172,10 @@ export function Sidebar() {
           <NavigationItem className="sidebar-new-conversation" icon={<I name="i-plus" size={16} />}
             onClick={() => dispatch({ type: 'START_NEW_SESSION', payload: { kind: 'default' } })}>新建对话</NavigationItem>
         </Tooltip>
+        <NavigationItem icon={<I name="i-folder" size={16} />}
+          onClick={() => dispatch({ type: 'SET', payload: { modalSettings: true, settingsInitialTab: 'projects' } })}>项目管理</NavigationItem>
+        <NavigationItem icon={<I name="i-blocks" size={16} />}
+          onClick={() => dispatch({ type: 'SET', payload: { modalSettings: true, settingsInitialTab: 'skills' } })}>技能与连接器</NavigationItem>
       </WorkspaceNavigation>
 
       <SessionListToolbar count={visibleSessions.length} query={sessionQuery} onQueryChange={setSessionQuery} managing={managing} onRefresh={() => void refreshHistory()} refreshing={refreshing}
@@ -183,12 +187,12 @@ export function Sidebar() {
           <Tooltip label="批量删除" description="确认后删除选中的对话记录，项目文件不受影响。" placement="right"><button type="button" className="icon-btn danger" aria-label="批量删除" disabled={!effectiveIds.length} onClick={() => manageSessions(effectiveIds, 'delete')}><I name="i-trash" size={13} /></button></Tooltip>
       </div>}
       <div className="side-scroll">
+          {conversationGroups.projects.map(group => <SessionNavigationGroup searching={Boolean(normalizedQuery)} key={group.key} title={group.name}
+            path={group.path} count={group.sessions.length}>{group.sessions.map(sessionRow)}</SessionNavigationGroup>)}
           <SessionNavigationGroup searching={Boolean(normalizedQuery)} title="普通对话" count={conversationGroups.ordinary.length}>
           {conversationGroups.ordinary.map(sessionRow)}
           {!conversationGroups.ordinary.length && <div className="empty-side compact">{normalizedQuery ? '没有匹配的普通对话' : '暂无普通对话'}</div>}
           </SessionNavigationGroup>
-          {conversationGroups.projects.map(group => <SessionNavigationGroup searching={Boolean(normalizedQuery)} key={group.key} title={group.name}
-            path={group.path} count={group.sessions.length}>{group.sessions.map(sessionRow)}</SessionNavigationGroup>)}
         <ConversationSessionGroup kind="archived" count={visibleArchivedSessions.length} query={normalizedQuery} expanded={archivedExpanded}
           onExpandedChange={expanded => {
             setArchivedExpanded(expanded);

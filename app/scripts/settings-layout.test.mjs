@@ -16,11 +16,16 @@ const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf
 const basic = ['models', 'general', 'appearance', 'skills', 'developer', 'usage', 'agent', 'diagnostics', 'feedback', 'about', 'search'];
 const advanced = ['language', 'generation', 'shortcuts'];
 
-test('设置全屏布局保留桌面标题栏，来源选择沿用有界控件', () => {
+test('宽屏设置居中且保留桌面标题栏，来源选择沿用有界控件', () => {
   const settings = source('src/components/settings-shell.css');
   assert.match(settings, /\.settings-workspace \{ position: fixed; inset: 34px 0 0/);
   assert.match(settings, /grid-template-columns: 240px minmax\(0, 1fr\)/);
   assert.match(settings, /@media \(max-width: 1150px\)/);
+  const desktop = source('src/styles/desktop-panels.css');
+  assert.match(desktop, /@media \(min-width: 1050px\) and \(min-height: 700px\)[\s\S]*margin: auto/);
+  const frame = source('src/components/SettingsWorkspaceFrame.tsx');
+  assert.match(frame, /className="settings-scrim"/);
+  assert.match(frame, /aria-label="返回工作区"[^>]*onClick=\{onBack\}/);
   const transfer = source('src/components/MemoryTransferSettings.tsx');
   assert.doesNotMatch(transfer, /<select[\s>]/);
   assert.match(transfer, /<BoundedSelect aria-label="查看来源项目"/);
@@ -94,8 +99,9 @@ test('设置开关沿用原生持久化底座，不修改业务配置', () => {
 
 test('回归入口与默认收起的手动模型配置保留', () => {
   const models = source('src/components/ModalModels.tsx');
-  assert.match(models, /useState\(false\)[\s\S]*className="mm-manual-model" open=\{manualModelOpen\}/);
-  assert.match(models, /找不到模型？手动添加/);
+  assert.match(models, /\[manualModelOpen, setManualModelOpen\] = useState\(false\)/);
+  assert.match(models, /aria-haspopup="dialog" onClick=\{\(\) => setManualModelOpen\(true\)\}.*添加模型/);
+  assert.match(models, /manualModelOpen && <AddModelDialog .*onClose=\{\(\) => setManualModelOpen\(false\)\}/);
   const { scripts } = JSON.parse(source('package.json'));
   assert.equal(scripts['test:settings-layout'], 'node --import tsx --test scripts/settings-layout.test.mjs');
   assert.equal(scripts['pretest:smoke'].split('npm run test:settings-layout').length - 1, 1);

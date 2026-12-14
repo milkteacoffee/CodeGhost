@@ -2,7 +2,8 @@ import { getExecutionPreferences, executionPreferenceOptions } from '../api/exec
 // ══════════════════════════════════════════════════
 // 中栏：Agent 对话区 + 输入控制区
 // ══════════════════════════════════════════════════
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { SummaryTargetRef } from './ConversationSummary';
+import { useImperativeHandle, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useAppState, useAppDispatch, useAppSnapshot, useToast, formatSessionTime } from '../store/store';
 import { isFirstConversation, newConversationSetupIssue } from '../api/firstConversation';
@@ -267,7 +268,7 @@ async function compactSession(options: {
   }
 }
 
-export function Chat() {
+export function Chat({ summaryTargetRef }: { summaryTargetRef?: SummaryTargetRef }) {
   const state = useAppState(['mode', 'sessionId', 'sessions', 'draftKind', 'draftEntryKind', 'draftRevision', 'draftWorkspacePath', 'chips',
     'providerId', 'model', 'modelSelectionExplicit', 'thinking', 'power', 'exec', 'ctxUsed', 'ctxMax',
     'defaultWorkspacePath', 'recentWorkspacePaths', 'workspaceRevision', 'draftSeed']);
@@ -320,13 +321,18 @@ export function Chat() {
   const followLatestRef = useRef(true);
   const latestControl = useRef<ChatLatestHandle>(null);
   const quoteRequest = useRef<AbortController | null>(null);
-  const [quoteTarget, setQuoteTarget] = useState<{ index: number; messageId: string; sessionId: string; mode: Mode }>();
+  const [quoteTarget, setQuoteTarget] = useState<{ index: number; messageId?: string; sessionId: string; mode: Mode }>();
+  useImperativeHandle(summaryTargetRef, () => (sessionId, index, message) => {
+    if (sessionId !== s.id || s.messages[index] !== message) return;
+    setQuoteTarget({ index, messageId: message.id, sessionId, mode: state.mode as Mode });
+  }, [s.id, s.messages, state.mode]);
   useEffect(() => () => { quoteRequest.current?.abort(); }, [state.mode, s.id, s.workspacePath]);
+  const targetMatches = quoteTarget && quoteTarget.sessionId === s.id && quoteTarget.mode === state.mode
+    && Boolean(s.messages[quoteTarget.index]) && s.messages[quoteTarget.index].id === quoteTarget.messageId;
   useEffect(() => {
-    if (!quoteTarget || quoteTarget.sessionId !== s.id || quoteTarget.mode !== state.mode
-      || s.messages[quoteTarget.index]?.id !== quoteTarget.messageId) return;
+    if (!quoteTarget || !targetMatches) return;
     const element = messageListRef.current?.querySelector<HTMLElement>(`[data-chat-message-index="${quoteTarget.index}"]`);
-    if (!element) return;
+    if (!element) { toast('当前消息已折叠或未加载'); return; }
     latestControl.current?.pauseFollowing();
     element.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     element.focus({ preventScroll: true });
@@ -335,7 +341,7 @@ export function Chat() {
     element.classList.add('message-located');
     const timer = window.setTimeout(() => { element.classList.remove('message-located'); setQuoteTarget(undefined); }, 1700);
     return () => { window.clearTimeout(timer); element.classList.remove('message-located'); };
-  }, [quoteTarget, state.mode, s.id]);
+  }, [quoteTarget, targetMatches, toast]);
   const runsRef = useRef(new Map<string, RunRuntime>());
   const [, setRunRevision] = useState(0);
   const visibleSessionRef = useRef({ mode: state.mode as Mode, id: s.id });
@@ -2836,12 +2842,12 @@ export function Chat() {
     {sessionStreamThinking && !lastBlock?.items.some(item => item.message.t === 'activity') && renderThinking(sessionStreamThinking, sessionSending)}
     {streamBody && <div className="streaming assistant-response"><AssistantContent text={streamBody} live={sessionSending} hideThinking={lastBlock?.items.some(item => item.message.t === 'activity')} /></div>}
   </>;
-  const clearDraftProject = () => {
-    if (hasSession || workspaceChangeDisabled) return;
+  const switchDraftKind = (kind: typeof state.draftKind) => {
+    if (state.draftKind === kind || hasSession || workspaceChangeDisabled) return;
     workspaceResolutionRef.current++;
     workspaceSourceRef.current = 'none';
     setWorkspacePath(''); setWorkspaceMenuOpen(false); setWorkspaceFailure(null); setWorkspacePathError('');
-    dispatch({ type: 'SET', payload: { workspacePath: '', ...draftWorkspaceSelection('') } });
+    dispatch({ type: 'SET', payload: { workspacePath: '', draftKind: kind, draftWorkspacePath: '' } });
   };
 
   return (
@@ -3002,7 +3008,20 @@ export function Chat() {
         onClose={() => setTaskSettingsOpen(false)} onSave={saveTaskExecution} />}
       <ComposerFrame archived={isArchived} landing={firstConversation}>
         {handoffOpen && <HandoffDialog session={s} workspacePath={workspacePath} onClose={() => setHandoffOpen(false)} />}
-        {firstConversation && <div className="new-conversation-heading"><span className="new-conversation-mark" aria-hidden="true"><I name="i-logo" size={52} /></span><div><strong>CodeGhost</strong><span>{PRODUCT_SLOGAN}</span></div></div>}
+        {firstConversation && <div className="landing-intro">
+          <div className="new-conversation-heading"><span className="new-conversation-mark" aria-hidden="true"><I name="i-logo" size={52} /></span><div><strong>CodeGhost</strong><span>{PRODUCT_SLOGAN}</span></div></div>
+          {!hasSession && <div className="new-conversation-modes" role="group" aria-label="选择对话类型">
+            <button type="button" aria-pressed={state.draftKind === 'default'} disabled={workspaceChangeDisabled}
+              onClick={() => switchDraftKind('default')}><I name="i-chat" size={16} />普通对话</button>
+            <button type="button" aria-pressed={state.draftKind === 'project'} disabled={workspaceChangeDisabled}
+              onClick={() => switchDraftKind('project')}><I name="i-folder" size={16} />项目对话</button>
+          </div>}
+        </div>}
+        {firstConversation && !selectedGeneration && !draft.trim() && !draftAttachments.length && !references.length && <QuickStartSuggestions
+          items={state.draftKind === 'project' ? PROJECT_QUICK_STARTS : [QUICK_STARTS[0], QUICK_STARTS[1], QUICK_STARTS[5]]}
+          disabled={!canFillQuickStart({ draft, attachments: draftAttachments.length, references: references.length,
+            archived: isArchived, busy: sessionSending || sendPreparing || workspaceSelecting || runsRef.current.size >= MAX_PARALLEL_RUNS, editing: Boolean(editingMessage) })}
+          onSelect={fillQuickStart} />}
         {savedComposerDraft.candidate && !editingMessage && !isArchived && <DraftRecoveryNotice savedAt={savedComposerDraft.candidate.savedAt}
           disabled={sendPreparing} restoreDisabled={Boolean(draft.trim())} onRestore={() => {
             const value = savedComposerDraft.restore(); if (value !== undefined) { replaceHistoryPrompt(value); toast('已恢复文字草稿；附件和引用请重新核对。'); }
@@ -3068,11 +3087,11 @@ export function Chat() {
             ref={textareaRef}
             rows={1}
             autoFocus={firstConversation}
-            style={{ height: firstConversation ? 96 : composerHeight, maxHeight: '50vh' }}
+            style={{ height: firstConversation ? 66 : composerHeight, maxHeight: '50vh' }}
             aria-label="任务输入框"
             aria-describedby="chat-input-help"
             onCopyAll={() => { void copyMessageContent(draft, attachments, async item => item as AttachmentData).catch(error => toast(error instanceof Error ? error.message : '复制失败')); }}
-            placeholder={isArchived ? '此会话已归档，请先恢复后继续' : '输入需求…'}
+            placeholder={isArchived ? '此会话已归档，请先恢复后继续' : firstConversation ? (state.draftKind === 'project' ? '描述项目任务，输入 @ 引用文件…' : '发送消息或描述你想完成的任务…') : '输入需求…'}
             disabled={isArchived}
             value={draftFiles.text}
             onChange={(e) => { promptHistory.edited(); handleInputChange(e.target.value); }}
@@ -3167,7 +3186,6 @@ export function Chat() {
                   <button type="button" role="menuitem" className="workspace-option" disabled={isArchived || !workspacePath} onClick={() => { setWorkspaceMenuOpen(false); insertFileReference(); }}><I name="i-at" size={14} /><span><strong>引用项目文件…</strong><small>将选中文件加入当前输入</small></span></button>
                   <Tooltip label="添加只读参考目录" description="读取其他项目的文件、目录和搜索结果，不切换当前项目；不授予写入或命令权限。授权仅在本次程序运行期间有效。" placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void chooseReferenceWorkspace()}><I name="i-plus" size={12} /><span><strong>添加只读参考目录…</strong><small>跨项目读取，当前项目不变</small></span></button></Tooltip>
                   {referenceWorkspaces.map(info => <Tooltip key={info.path} label={`撤销参考授权：${info.name}`} description={info.path} placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void removeReferenceWorkspace(info.path)}><I name="i-folder" size={12} /><span><strong>{info.name} · 只读参考</strong><small>点击撤销授权（不删除文件）</small></span></button></Tooltip>)}
-                  {!hasSession && state.draftKind === 'project' && <button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={clearDraftProject}><I name="i-chat" size={12} /><span><strong>不在项目中工作</strong><small>清除项目选择，继续普通对话</small></span></button>}
                   {state.defaultWorkspacePath && <Tooltip label="使用默认项目文件夹" description={state.defaultWorkspacePath} placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void selectRecentWorkspace(state.defaultWorkspacePath)} title={state.defaultWorkspacePath}>
                     <I name="i-folder" size={12} /><span><strong>{state.defaultWorkspacePath.split(/[\\/]/).filter(Boolean).pop() || state.defaultWorkspacePath}</strong><small>默认项目文件夹</small></span>{currentWorkspaceKey === defaultWorkspaceKey && <I name="i-check" size={11} className="c-accent" />}
                   </button></Tooltip>}
@@ -3239,11 +3257,6 @@ export function Chat() {
             </ComposerSlot>
           </ComposerToolbar>
         </ComposerSurface>
-        {firstConversation && !selectedGeneration && !draft.trim() && !draftAttachments.length && !references.length && <QuickStartSuggestions
-          items={state.draftKind === 'project' ? PROJECT_QUICK_STARTS : [QUICK_STARTS[0], QUICK_STARTS[1], QUICK_STARTS[5]]}
-          disabled={!canFillQuickStart({ draft, attachments: draftAttachments.length, references: references.length,
-            archived: isArchived, busy: sessionSending || sendPreparing || workspaceSelecting || runsRef.current.size >= MAX_PARALLEL_RUNS, editing: Boolean(editingMessage) })}
-          onSelect={fillQuickStart} />}
       </ComposerFrame>
 
       {/* 自动补全面板 */}

@@ -131,6 +131,40 @@ async function checkDesktopViews(page, out) {
   await page.setViewportSize({width:1280,height:820});
   await set({themeMode:'light',sidebarCollapsed:false,reviewCollapsed:true});
   await shot('chat');
+  const original = await page.evaluate(() => window.__workbenchPC.snapshot().sessions);
+  const sample = structuredClone(original);
+  sample.work[0].messages[0].attachments = [{name:'开发环境说明.md',kind:'text',size:480}];
+  sample.work[0].messages[1].artifacts = [
+    {id:'1',kind:'change',title:'更新配置',path:'apps/desktop/vite.config.ts',status:'ok'},
+    {id:'2',kind:'command',title:'npm run build',status:'ok'},
+    {id:'3',kind:'verification',title:'单元测试',status:'ok'},
+  ];
+  await set({sessions:sample,themeMode:'dark'});
+  await button('展开工作面板').click();
+  await page.locator('#right-files-tab').press('ArrowRight');
+  const summary=page.locator('.conversation-summary');
+  await summary.getByText('vite.config.ts').waitFor();
+  await shot('summary');
+  await summary.getByText('开发环境说明.md').click();
+  await page.locator('[data-chat-message-index="0"]:focus').waitFor();
+  await summary.getByText('npm run build').click();
+  await page.locator('[data-chat-message-index="1"]:focus').waitFor();
+  const actions = sample.work[0].messages[1].artifacts;
+  actions.push({...actions[1],id:'duplicate'}, {...actions[1],id:'failed',status:'failed'});
+  sample.work[0].messages[0].attachments=Array.from({length:8},(_,i)=>({name:i+'.md',kind:'text',size:10}));
+  await set({sessions:sample});
+  await summary.getByText('失败').waitFor();
+  assert.equal(await summary.getByText('npm run build',{exact:true}).count(),2);
+  const resources=summary.locator('[data-group=resources]');
+  assert.equal(await resources.getByText(/\.md$/).count(),6);
+  await resources.getByText('显示更多').click();
+  assert.equal(await resources.getByText(/\.md$/).count(),8);
+  await resources.getByText('收起').click();
+  assert.equal(await resources.getByText(/\.md$/).count(),6);
+  await page.locator('#right-summary-tab').press('Home');
+  await page.locator('#right-files-view').waitFor();
+  await button('收起工作面板').click();
+  await set({sessions:original,themeMode:'light'});
   await button('添加内容').click();
   await page.locator('.composer-add-panel').waitFor();
   for(const action of ['引用项目文件','打开斜杠命令']) assert.equal(await button(action).count(),1);
@@ -201,9 +235,45 @@ async function checkDesktopViews(page, out) {
   await folder.click();
   await button('新建对话').click();
   await page.locator('.new-conversation-heading').waitFor();
+  await set({toast:''});
+  for (const [entry,id] of [['项目管理','projects'],['技能与连接器','skills']]) {
+    await page.locator('.sidebar').getByRole('button',{name:entry,exact:true}).click();
+    await page.locator('#settings-tab-'+id+'[aria-selected="true"]').waitFor();
+    await page.locator('.settings-content').getByText('正在加载设置…').waitFor({state:'hidden'});
+    await page.locator('.settings-content').locator(id==='skills'?'.skills-catalog':':scope > *').first().waitFor();
+    await shot('entry-'+id);
+    await page.locator('.settings-back').click();
+    await page.locator('.settings-workspace').waitFor({state:'hidden'});
+  }
+  await set({toast:''});
   await shot('start');
   await set({themeMode:'dark'});
   await shot('start-dark');
+  const draft=page.locator('#chatInput');
+  const position=await draft.boundingBox();
+  await draft.fill('请保留当前草稿');
+  await button('项目对话').click();
+  assert.equal(await button('项目对话').getAttribute('aria-pressed'),'true');
+  await page.locator('.workspace-session').getByText('选择已有项目').waitFor();
+  assert.equal(await draft.inputValue(),'请保留当前草稿');
+  assert.ok(Math.abs((await draft.boundingBox()).y-position.y)<3);
+  await draft.fill('');
+  await shot('project-start');
+  await button('普通对话').click();
+  assert.equal(await button('普通对话').getAttribute('aria-pressed'),'true');
+  await page.setViewportSize({width:960,height:650});
+  await set({toast:'已保留草稿'});
+  await page.locator('#toast').waitFor();
+  assert.equal(await page.locator('.composer-box').evaluate(el=>{
+    const a=el.getBoundingClientRect();
+    return ['.companion-dock-trigger','#toast'].some(selector=>{
+      const b=document.querySelector(selector)?.getBoundingClientRect();
+      return b && a.left<b.right && b.left<a.right && a.top<b.bottom && b.top<a.bottom;
+    });
+  }),false);
+  await set({toast:''});
+  await shot('start-small');
+  await page.setViewportSize({width:1280,height:820});
   await button('打开命令面板').click();
   const command = page.getByRole('combobox',{name:'搜索命令'});
   await command.waitFor();
@@ -237,6 +307,10 @@ async function checkDesktopViews(page, out) {
   await page.locator('.settings-content').getByText('正在加载设置…').waitFor({state:'hidden'});
   await page.locator('.settings-content .settings-disclosure-trigger').first().waitFor();
   await shot('settings');
+  const box = await page.locator('.settings-workspace').boundingBox();
+  assert.ok(box.x > 30 && Math.abs(2*box.x+box.width-1280) < 2);
+  await set({themeMode:'dark'});
+  await shot('settings-wide-dark');
   await page.setViewportSize({width:960,height:650});
   await set({themeMode:'dark'});
   await shot('settings-dark');

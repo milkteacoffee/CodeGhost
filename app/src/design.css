@@ -1775,8 +1775,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 
 #toast {
   position: fixed;
-  bottom: 28px;
-  right: 24px;
+  top: 52px;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  pointer-events: none;
+  overflow-wrap: anywhere;
   max-width: calc(100vw - 48px);
   transform: none;
   padding: 9px 18px;
