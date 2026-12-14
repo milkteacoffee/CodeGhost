@@ -96,7 +96,17 @@ try {
   await tree.waitFor();
   await page.waitForFunction(() => window.__previewDockFixture.browserRequests.some(request => request.action === 'open'));
 
-  const source = await readFile(path.join(environment.repositoryRoot,'doc/active/Agent手脚能力增强与技术护城河-待审查总方案-20261209.md'),'utf8');
+  // Keep the long-document regression reproducible in a clean public checkout.
+  const source = [
+    '# CodeGhost 长文档预览回归',
+    ...Array.from({ length: 540 }, (_, index) => [
+      '## 第 ' + (index + 1) + ' 节 工作区变更核对',
+      '刷新期间保留**当前正文**、展开的目录与阅读位置。切换明暗主题后，核对本节标题、`plan.md` 和下方表格。',
+      '| 项目 | 验收结果 |\n| --- | --- |\n| 路径 | src/module-' + index + '.ts |\n| 变更 | 已复核 |',
+      '```ts\nconst revision = ' + index + ';\n```',
+    ].join('\n\n')),
+    '全部章节加载完成，长文档尾部校验通过。',
+  ].join('\n\n');
   report.bytes = Buffer.byteLength(source);
   await page.evaluate(text=>{
     window.__previewDockFixture.sniffFiles['plan.md']=text.match(/[\s\S]{1,8192}/gu);
@@ -105,7 +115,7 @@ try {
   const start=Date.now();
   await tree.getByRole('button',{name:'plan.md',exact:true}).click();
   const doc=page.getByRole('region',{name:'Markdown文档预览'});
-  await doc.getByRole('heading',{name:/CodeGhost：Agent 手脚能力增强/}).first().waitFor();
+  await doc.getByRole('heading',{name:'CodeGhost 长文档预览回归',exact:true}).waitFor();
   report.firstMs=Date.now()-start;
   const next=page.getByRole('button',{name:'下一页',exact:true});
   async function sample(themeMode, system = false){
