@@ -29,6 +29,8 @@ struct LeaseRecord {
     path: String,
     read_only: bool,
     parent_lease_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session_key: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -189,7 +191,6 @@ impl Drop for DirLock {
 
 fn load_registry(directory: &Path) -> Result<Registry, String> {
     match fs::read_to_string(directory.join(REGISTRY_FILE)) {
-        Ok(text) if text.trim().is_empty() => Ok(Registry::default()),
         Ok(text) => serde_json::from_str(&text).map_err(|error| format!("工作区锁注册表损坏：{error}")),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Registry::default()),
         Err(error) => Err(io(error)),
@@ -231,6 +232,22 @@ pub(crate) fn acquire_in(
     pid: u32,
     alive: impl Fn(u32) -> bool,
 ) -> Result<String, String> {
+    acquire_scoped(directory, path, read_only, parent_lease_id, None, pid, alive)
+}
+
+fn acquire_scoped(
+    directory: &Path,
+    path: &str,
+    read_only: bool,
+    parent_lease_id: Option<&str>,
+    session: Option<&str>,
+    pid: u32,
+    alive: impl Fn(u32) -> bool,
+) -> Result<String, String> {
+    let mut session_key = session.map(str::to_owned);
+    if session.is_some_and(|key| key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())) {
+        return Err("工作区会话身份无效".into());
+    }
     fs::create_dir_all(directory).map_err(io)?;
     let _gate = DirLock::acquire(directory)?;
     let mut registry = load_registry(directory)?;
@@ -243,16 +260,21 @@ pub(crate) fn acquire_in(
             .iter()
             .find(|item| item.lease_id == parent_id)
             .ok_or_else(|| "子任务工作区准入无效：父任务已结束、范围不匹配或请求写权限".to_string())?;
-        if !read_only || parent.path != key {
+        if !read_only || parent.path != key || parent.pid != pid
+            || session_key.is_some() && session_key != parent.session_key {
             return Err("子任务工作区准入无效：父任务已结束、范围不匹配或请求写权限".into());
         }
         root_id = Some(family_root_id(&registry, parent));
+        session_key = parent.session_key.clone();
     }
     for lease in &registry.leases {
         if let Some(root) = root_id.as_deref() {
             if lease.lease_id == root || family_root_id(&registry, lease) == root {
                 continue;
             }
+        }
+        if session_key.is_some() && session_key == lease.session_key {
+            return Err("此会话已有运行任务，请先停止或等待当前任务完成后再接手".into());
         }
         if paths_overlap(&lease.path, &key) && (!read_only || !lease.read_only) {
             return Err("工作区已有冲突任务：相同或父子目录不能同时写入；请等待任务结束或使用隔离工作区".into());
@@ -267,18 +289,26 @@ pub(crate) fn acquire_in(
         path: key,
         read_only,
         parent_lease_id: parent_lease_id.map(str::to_string),
+        session_key,
     });
     save_registry(directory, &registry)?;
     Ok(lease_id)
 }
 
 pub(crate) fn release_in(directory: &Path, lease_id: &str) -> Result<(), String> {
+    release_owned(directory, lease_id, std::process::id())
+}
+
+fn release_owned(directory: &Path, lease_id: &str, owner_pid: u32) -> Result<(), String> {
     if lease_id.trim().is_empty() {
         return Ok(());
     }
     fs::create_dir_all(directory).map_err(io)?;
     let _gate = DirLock::acquire(directory)?;
     let mut registry = load_registry(directory)?;
+    if registry.leases.iter().any(|lease| lease.lease_id == lease_id && lease.pid != owner_pid) {
+        return Err("不能释放其他宿主进程的工作区锁".into());
+    }
     registry.leases.retain(|item| item.lease_id != lease_id);
     save_registry(directory, &registry)
 }
@@ -286,6 +316,10 @@ pub(crate) fn release_in(directory: &Path, lease_id: &str) -> Result<(), String>
 /// 原生 JS 运行使用调用方解析的同一应用目录，不另建 CLI 注册表。
 pub(crate) fn acquire_native(directory: &Path, path: &str, read_only: bool, parent: Option<&str>) -> Result<String, String> {
     acquire_in(directory, path, read_only, parent, std::process::id(), process_alive)
+}
+
+pub(crate) fn acquire_session(directory: &Path, path: &str, read_only: bool, parent: Option<&str>, session: Option<&str>) -> Result<String, String> {
+    acquire_scoped(directory, path, read_only, parent, session, std::process::id(), process_alive)
 }
 
 fn headless_storage_dir() -> Result<PathBuf, String> {
@@ -304,21 +338,13 @@ pub(crate) fn headless_app_data_dir() -> Result<PathBuf, String> {
     crate::app_identity::data_root(&root)
 }
 
-pub(crate) fn acquire_headless(path: &str, read_only: bool, parent: Option<&str>, owner_pid: u32) -> Result<String, String> {
+pub(crate) fn acquire_headless(path: &str, read_only: bool, parent: Option<&str>, owner_pid: u32, session: Option<&str>) -> Result<String, String> {
     if !process_alive(owner_pid) { return Err("工作区锁宿主进程已结束".into()); }
-    acquire_in(&headless_storage_dir()?, path, read_only, parent, owner_pid, process_alive)
+    acquire_scoped(&headless_storage_dir()?, path, read_only, parent, session, owner_pid, process_alive)
 }
 
 pub(crate) fn release_headless(lease_id: &str, owner_pid: u32) -> Result<(), String> {
-    let directory = headless_storage_dir()?;
-    fs::create_dir_all(&directory).map_err(io)?;
-    let _gate = DirLock::acquire(&directory)?;
-    let mut registry = load_registry(&directory)?;
-    if registry.leases.iter().any(|lease| lease.lease_id == lease_id && lease.pid != owner_pid) {
-        return Err("不能释放其他宿主进程的工作区锁".into());
-    }
-    registry.leases.retain(|lease| lease.lease_id != lease_id);
-    save_registry(&directory, &registry)
+    release_owned(&headless_storage_dir()?, lease_id, owner_pid)
 }
 
 fn deny_companion(window: &WebviewWindow) -> Result<(), String> {
@@ -336,16 +362,16 @@ pub fn workspace_lock_acquire(
     path: String,
     read_only: bool,
     parent_lease_id: Option<String>,
+    session_key: Option<String>,
 ) -> Result<String, String> {
     deny_companion(&window)?;
     let _guard = state.0.lock().map_err(|_| "工作区锁不可用".to_string())?;
-    acquire_in(
+    acquire_session(
         &storage_dir(&app)?,
         &path,
         read_only,
         parent_lease_id.as_deref(),
-        std::process::id(),
-        process_alive,
+        session_key.as_deref(),
     )
 }
 
@@ -388,12 +414,12 @@ mod tests {
         assert!(acquire_in(root, "D:/repo/src", false, None, 12, |_| true).is_err());
         assert!(acquire_in(root, "D:/repo", true, None, 13, |_| true).is_err());
         assert!(acquire_in(root, "D:/repo-other", false, None, 14, |_| true).is_ok());
-        release_in(root, &writer).unwrap();
+        release_owned(root, &writer, 11).unwrap();
         let reader = acquire_in(root, "D:/repo", true, None, 15, |_| true).unwrap();
         let nested = acquire_in(root, "D:/repo/src", true, None, 16, |_| true).unwrap();
         assert!(acquire_in(root, "D:/repo", false, None, 17, |_| true).is_err());
-        release_in(root, &reader).unwrap();
-        release_in(root, &nested).unwrap();
+        release_owned(root, &reader, 15).unwrap();
+        release_owned(root, &nested, 16).unwrap();
         assert!(acquire_in(root, "D:/repo", false, None, 18, |_| true).is_ok());
     }
 
@@ -406,12 +432,55 @@ mod tests {
         let sibling = acquire_in(root, "D:/repo", true, Some(&parent), 21, |_| true).unwrap();
         assert!(acquire_in(root, "D:/other", true, Some(&parent), 21, |_| true).is_err());
         assert!(acquire_in(root, "D:/repo", false, Some(&parent), 21, |_| true).is_err());
-        release_in(root, &parent).unwrap();
+        release_owned(root, &parent, 21).unwrap();
         assert!(acquire_in(root, "D:/repo", false, None, 22, |_| true).is_err());
-        release_in(root, &child).unwrap();
+        release_owned(root, &child, 21).unwrap();
         assert!(acquire_in(root, "D:/repo", false, None, 23, |_| true).is_err(), "剩余子任务仍保护工作区");
-        release_in(root, &sibling).unwrap();
+        release_owned(root, &sibling, 21).unwrap();
         assert!(acquire_in(root, "D:/repo", false, None, 24, |_| true).is_ok());
+    }
+
+    #[test]
+    fn session_lease_survives_parent_release_and_blocks_other_hosts() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let session = "a".repeat(64);
+        let take = |path: &str, parent: Option<&str>, key: Option<&str>, pid|
+            acquire_scoped(root, path, parent.is_some(), parent, key, pid, |_| true);
+        let writer = take("D:/repo", None, Some(&session), 11).unwrap();
+        assert!(take("D:/worktree", None, Some(&session), 12).is_err());
+        assert!(take("D:/repo", Some(&writer), None, 12).is_err());
+        assert!(take("D:/repo", Some(&writer), Some("bad"), 11).is_err());
+        assert!(release_owned(root, &writer, 12).is_err());
+        let child = take("D:/repo", Some(&writer), None, 11).unwrap();
+        release_owned(root, &writer, 11).unwrap();
+        assert!(take("D:/worktree", None, Some(&session), 12).is_err());
+        release_owned(root, &child, 11).unwrap();
+        let next = take("D:/worktree", None, Some(&session), 12).unwrap();
+        release_owned(root, &writer, 11).unwrap();
+        assert!(take("D:/repo", None, Some(&session), 11).is_err());
+        release_owned(root, &next, 12).unwrap();
+        fs::write(root.join(REGISTRY_FILE), b"").unwrap();
+        assert!(take("D:/repo", None, Some(&session), 11).is_err());
+    }
+
+    #[test]
+    fn concurrent_session_acquisition_has_only_one_owner_across_trees() {
+        let dir = tempdir().unwrap();
+        let barrier = std::sync::Barrier::new(6);
+        let key = "b".repeat(64);
+        std::thread::scope(|scope| {
+            let jobs = (0..6).map(|i| scope.spawn({
+                let (root, gate, session) = (dir.path(), &barrier, key.as_str());
+                move || {
+                    gate.wait();
+                    acquire_session(root, &format!("D:/tree-{i}"), false, None, Some(session))
+                }
+            })).collect::<Vec<_>>();
+            let results = jobs.into_iter().map(|job| job.join().unwrap()).collect::<Vec<_>>();
+            assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
+            assert!(results.iter().filter_map(|r| r.as_ref().err()).all(|e| e.contains("会话")));
+        });
     }
 
     #[test]
@@ -430,7 +499,7 @@ mod tests {
         fs::create_dir_all(root.join(LOCK_DIR)).unwrap();
         let writer = acquire_in(root, "D:/repo", false, None, 11, |_| true).unwrap();
         assert!(writer.starts_with("11-"));
-        release_in(root, &writer).unwrap();
+        release_owned(root, &writer, 11).unwrap();
     }
 
     #[test]
@@ -439,7 +508,7 @@ mod tests {
         let root = directory.path();
         let unknown = acquire_in(root, "", false, None, 31, |_| true).unwrap();
         assert!(acquire_in(root, "D:/other", false, None, 32, |_| true).is_err());
-        release_in(root, &unknown).unwrap();
+        release_owned(root, &unknown, 31).unwrap();
         assert!(acquire_in(root, "D:/other", false, None, 33, |_| true).is_ok());
     }
 }

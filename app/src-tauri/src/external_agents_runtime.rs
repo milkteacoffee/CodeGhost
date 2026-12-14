@@ -22,7 +22,7 @@ fn project(root: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-pub fn start(data: &Path, root: &Path, config: &AgentConfig, prompt: Option<&str>) -> Result<Value, String> {
+pub fn start(data: &Path, root: &Path, config: &AgentConfig, prompt: Option<&str>, session_key: Option<&str>) -> Result<Value, String> {
     let root = project(root)?;
     let (program, mut prefix) = resolve_program(config, &root)?;
     prefix.extend(match prompt { Some(prompt) => task_args(config, prompt)?, None => vec!["--version".into()] });
@@ -40,7 +40,7 @@ pub fn start(data: &Path, root: &Path, config: &AgentConfig, prompt: Option<&str
     let mut random = [0_u8; 16]; getrandom::fill(&mut random).map_err(|_| "无法创建CLI运行身份，未启动任务")?;
     let id = random.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
     let locks = data.join("workspace-locks");
-    let lease = if prompt.is_some() { Some(crate::workspace_lock::acquire_native(&locks, &root.to_string_lossy(), false, None)?) } else { None };
+    let lease = if prompt.is_some() { Some(crate::workspace_lock::acquire_session(&locks, &root.to_string_lossy(), false, None, session_key)?) } else { None };
     let structured = matches!(config.kind.command(), "codex" | "claude" | "gemini" | "qwen");
     let prepared_usage = (|| -> Result<_, String> { Ok(if prompt.is_some() && structured {
         use sha2::{Digest, Sha256};
@@ -133,7 +133,7 @@ mod tests {
           for(let i=0;i<5000;i++)console.log('ordinary-tool-output-'.repeat(10));
           console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:20,cached_input_tokens:10,output_tokens:1}}));"#).unwrap();
         let config = AgentConfig { kind: super::super::config::AgentKind::Codex, program: script.to_string_lossy().into(), model: "synthetic-model".into() };
-        let started = start(directory.path(), &root, &config, Some("synthetic-private-prompt")).unwrap(); let id = started["runId"].as_str().unwrap();
+        let started = start(directory.path(), &root, &config, Some("synthetic-private-prompt"), None).unwrap(); let id = started["runId"].as_str().unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         let current = loop { let value = observe(&root, id, false).unwrap();
             if value["snapshot"]["running"] == false && value["usage"]["stdoutComplete"] == true && value["usagePersisted"] == true { break value; }
@@ -155,7 +155,7 @@ mod tests {
         let script = directory.path().join("stream.mjs"); std::fs::write(&script,
             "console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:10,cached_input_tokens:5,output_tokens:2}}))").unwrap();
         let config = AgentConfig { kind: super::super::config::AgentKind::Codex, program: script.to_string_lossy().into(), model: String::new() };
-        let started = start(directory.path(), &root, &config, Some("synthetic")).unwrap(); let id = started["runId"].as_str().unwrap();
+        let started = start(directory.path(), &root, &config, Some("synthetic"), None).unwrap(); let id = started["runId"].as_str().unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         let current = loop { let value = observe(&root, id, false).unwrap(); if value["snapshot"]["running"] == false && value["usage"]["stdoutComplete"] == true { break value; }
             assert!(Instant::now() < deadline); std::thread::sleep(Duration::from_millis(50)); };
@@ -171,7 +171,7 @@ mod tests {
         let root = directory.path().join("project"); std::fs::create_dir(&root).unwrap();
         let script = directory.path().join("timeout.mjs"); std::fs::write(&script, "process.stdin.resume();process.stdin.on('end',()=>{console.log('received EOF');setInterval(()=>{},1000)})").unwrap();
         let config = AgentConfig { kind: super::super::config::AgentKind::Codex, program: script.to_string_lossy().into(), model: String::new() };
-        let result = start(directory.path(), &root, &config, Some("fixture")).unwrap();
+        let result = start(directory.path(), &root, &config, Some("fixture"), None).unwrap();
         let id = result["runId"].as_str().unwrap();
         {
             let mut runs = runtime().runs.lock().unwrap();

@@ -45,6 +45,22 @@ try {
   const nextLease = await competing.invoke('workspace_lock_acquire', { path: workspace, readOnly: false });
   await competing.invoke('workspace_lock_release', { leaseId: nextLease });
   report.tests.push('跨原生helper共享桌面锁登记、独立租约及只读子任务保留父保护');
+  const secondPath = join(evidence, 'next-' + Date.now());
+  await mkdir(secondPath);
+  const secondRuntime = installNodeRuntime(secondPath, true);
+  const sessionKey = 'e'.repeat(64);
+  const take = (host, path) => host.invoke('workspace_lock_acquire', { path, readOnly: false, sessionKey });
+  const first = await take(runtime, workspace);
+  try {
+    await assert.rejects(take(secondRuntime, secondPath), /会话/);
+    await assert.rejects(secondRuntime.invoke('workspace_lock_acquire', { path: secondPath, readOnly: false, sessionKey: 'raw-session-id' }), /会话/);
+  } finally { await runtime.invoke('workspace_lock_release', { leaseId: first }); }
+  const handedOff = await take(secondRuntime, secondPath);
+  try {
+    assert.notEqual(handedOff, first);
+    await assert.rejects(take(runtime, workspace), /会话/);
+  } finally { await secondRuntime.invoke('workspace_lock_release', { leaseId: handedOff }); }
+  report.tests.push('同一会话不同根目录互斥、畸形会话摘要拒绝、接手后旧目录不能重入');
   const preview = await refactorOperation({ operation: 'rename_preview', request: { old_name: 'config', new_name: 'settings' } }, context);
   assert.equal(preview.files.length, 15);
   const renamed = await refactorOperation({ operation: 'apply_rename', preview_id: preview.id, allow_syntactic: true,

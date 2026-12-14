@@ -17,7 +17,7 @@ export type ExternalAgentRequest = { command: 'read' }
   | { command: 'usageHistory' }
   | { command: 'save'; config: ExternalAgentConfig; expected: ExternalAgentConfig | null }
   | { command: 'probe'; kind: ExternalAgentKind }
-  | { command: 'start'; kind: ExternalAgentKind; prompt: string }
+  | { command: 'start'; kind: ExternalAgentKind; prompt: string; sessionKey?: string }
   | { command: 'status' | 'stop'; runId: string };
 export interface ExternalAgentReply extends Partial<ExternalAgentRun> { configs?: ExternalAgentConfig[]; version?: number; runs?: unknown[]; omitted?: number }
 export type ExternalAgentTransport = (request: ExternalAgentRequest, workspacePath: string) => Promise<ExternalAgentReply>;

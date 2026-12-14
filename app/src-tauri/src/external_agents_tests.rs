@@ -101,9 +101,9 @@ fn shared_configs_use_compare_exchange_and_block_unauthorized_remote_tasks() {
     assert!(execute(data.path(), None, Request::Save { config: item.clone(), expected: None }).is_ok());
     assert!(execute(data.path(), None, Request::Save { config: item.clone(), expected: None }).is_err());
     assert!(execute(data.path(), None, Request::Save { config: item.clone(), expected: Some(item) }).is_ok());
-    assert!(execute(data.path(), Some(data.path()), Request::Start { kind: AgentKind::Codex, prompt: "test".into() }).unwrap_err().contains("安全与权限"));
+    assert!(execute(data.path(), Some(data.path()), Request::Start { kind: AgentKind::Codex, prompt: "test".into(), session_key: None }).unwrap_err().contains("安全与权限"));
     store.compare_exchange("codeghost.model-egress.v1", None, Some("local-only")).unwrap();
-    assert!(execute(data.path(), Some(data.path()), Request::Start { kind: AgentKind::Codex, prompt: "test".into() }).unwrap_err().contains("仅连接本机"));
+    assert!(execute(data.path(), Some(data.path()), Request::Start { kind: AgentKind::Codex, prompt: "test".into(), session_key: Some("f".repeat(64)) }).unwrap_err().contains("仅连接本机"));
     assert!(execute(data.path(), Some(data.path()), Request::Status { run_id: "unknown".into() }).is_err());
 }
 
@@ -115,14 +115,20 @@ fn native_cli_fixture_is_project_bound_stoppable_and_holds_shared_write_lock() {
     let script = directory.path().join("fixture.js");
     std::fs::write(&script, "process.stdin.resume();process.stdin.on('end',()=>{if(process.argv.includes('--version')){console.log('fixture-cli 1.0');}else{console.log('fixture task');setInterval(()=>{},1000)}})").unwrap();
     let item = AgentConfig { program: script.to_string_lossy().into(), ..config(AgentKind::Codex) };
-    let run = runtime::start(&data, &root, &item, Some("check")).unwrap();
+    let key = "a".repeat(64);
+    let run = runtime::start(&data, &root, &item, Some("check"), Some(&key)).unwrap();
+    let acquire_other = || crate::workspace_lock::acquire_session(&data.join("workspace-locks"), &other.to_string_lossy(), false, None, Some(&key));
+    assert!(acquire_other().unwrap_err().contains("会话"));
     let id = run["runId"].as_str().unwrap();
     assert!(runtime::observe(&other, id, false).is_err());
     assert!(crate::workspace_lock::acquire_native(&data.join("workspace-locks"), &root.to_string_lossy(), false, None).is_err());
     assert_eq!(runtime::observe(&root, id, true).unwrap()["snapshot"]["running"], false);
     let lease = crate::workspace_lock::acquire_native(&data.join("workspace-locks"), &root.to_string_lossy(), false, None).unwrap();
     crate::workspace_lock::release_in(&data.join("workspace-locks"), &lease).unwrap();
-    let probe = runtime::start(&data, &root, &item, None).unwrap();
+    let next = acquire_other().unwrap();
+    assert!(runtime::start(&data, &root, &item, Some("check"), Some(&key)).unwrap_err().contains("会话"));
+    crate::workspace_lock::release_in(&data.join("workspace-locks"), &next).unwrap();
+    let probe = runtime::start(&data, &root, &item, None, None).unwrap();
     let id = probe["runId"].as_str().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {

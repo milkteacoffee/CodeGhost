@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getLoginBrowser } from '../api/browserPreference';
+import { sessionLeaseKey } from '../api/workspaceAdmission';
 import { subscriptionGateways, type SubscriptionGateway } from '../api/subscriptionGateways';
 import { Cable, ChevronRight, ExternalLink, RefreshCw, Square, Play, Terminal } from 'lucide-react';
 import { EXTERNAL_AGENTS, externalAgentRequest, externalAgentOutput, rememberedExternalRun, rememberExternalRun,
@@ -16,7 +17,8 @@ import './external-agent-settings.css';
 import { ExternalRunCacheObservation } from './ExternalCacheObservations';
 
 /** 官方账号留在官方 CLI，设置页仅保存路径与模型并托管明确提交的任务。 */
-export function ExternalAgentSettings({ workspacePath, transport = externalAgentRequest, onBeforeLeave, openDocs, onGateway, gatewayBusy, configuredGateways }: {
+export function ExternalAgentSettings({ workspacePath, sessionId, transport = externalAgentRequest, onBeforeLeave, openDocs, onGateway, gatewayBusy, configuredGateways }: {
+  sessionId?: string;
   configuredGateways?: (SubscriptionGateway | undefined)[];
   onGateway?: (kind: SubscriptionGateway) => void; gatewayBusy?: boolean;
   workspacePath: string; transport?: ExternalAgentTransport; onBeforeLeave?: SaveLeaveGuard; openDocs?: (url: string) => void;
@@ -30,6 +32,8 @@ export function ExternalAgentSettings({ workspacePath, transport = externalAgent
   const [prompt, setPrompt] = useState('');
   const [run, setRun] = useState<ExternalAgentRun>();
   const alive = useRef(0);
+  const currentSession = useRef(sessionId);
+  currentSession.current = sessionId;
   const invalidate = useCallback(() => { alive.current++; }, []);
   const acting = useRef(false);
   const saved = useRef<ExternalAgentConfig[]>([]);
@@ -92,7 +96,9 @@ export function ExternalAgentSettings({ workspacePath, transport = externalAgent
     try {
       if (!await autoSave.flush()) return;
       if (command === 'start' && containsPastedCredential(prompt)) throw new Error('任务包含疑似凭据，请移除后再提交；登录请使用官方终端。');
-      const request = command === 'start' ? { command, kind, prompt } as const
+      if (token !== alive.current) return;
+      if (command === 'start' && currentSession.current !== sessionId) throw new Error('当前会话已切换，未提交 CLI 任务。请重新确认。');
+      const request = command === 'start' ? { command, kind, prompt, ...(sessionId && { sessionKey: sessionLeaseKey(sessionId) }) } as const
         : command === 'probe' ? { command, kind } as const : { command, runId: run!.runId } as const;
       const result = await transport(request, workspacePath) as ExternalAgentRun;
       const accepted = rememberExternalRun(workspacePath, kind, result, command === 'status' || command === 'stop' ? run!.runId : undefined);

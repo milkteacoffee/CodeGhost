@@ -233,7 +233,7 @@ export async function runAgent(userMessage: string, options: AgentOptions): Prom
   const workspaceKey = options.workspacePath!.replace(/\\/g, '/').toLowerCase();
   if (retryWorkspaces.has(workspaceKey)) throw new Error('原工作区已有重试执行中');
   options.signal?.throwIfAborted();
-  const retryLease = workspaceAdmission.acquire(options.workspacePath, false);
+  const retryLease = workspaceAdmission.acquire(options.workspacePath, false, undefined, options.sessionId);
   retryWorkspaces.add(workspaceKey);
   const execution = (async () => {
     try {
@@ -294,7 +294,9 @@ async function runAgentWithHooks(userMessage: string, input: AgentOptions, acqui
     retryPlan: undefined, continuationState: undefined, projectInstructions: undefined, longDevelopment: undefined,
     requireWorkspaceDelivery: false, workspaceDeliveryRequest: undefined, autoVerifyAfterEdits: false };
   input.signal?.throwIfAborted();
-  const lease = acquired || workspaceAdmission.acquire(input.projectRootPath || input.workspacePath, Boolean(input.readOnlySubAgent || input.hostReadOnly), input.readOnlySubAgent ? input.workspaceLease : undefined);
+  const lease = acquired || workspaceAdmission.acquire(input.projectRootPath || input.workspacePath,
+    Boolean(input.readOnlySubAgent || input.hostReadOnly), input.readOnlySubAgent ? input.workspaceLease : undefined,
+    input.isSubAgent ? undefined : input.sessionId);
   const log = beginExecutionLog('task', 'task', { sessionId: input.sessionId });
   const requestCosts = createRequestCostTracker();
   const taskId = input.continuationState?.taskId || input.runId || crypto.randomUUID();
@@ -401,7 +403,8 @@ async function runAdmittedAgent(initialUserMessage: string, input: AgentOptions)
       input.readOnlySubAgent ? undefined : input.workspaceDeliveryRequest, input.taskUsageBudget?.id, input.projectFactDigest, input.projectFactIndex) : undefined;
   const journal = !input.isSubAgent ? operationJournal(input.sessionId, input.workspacePath) : undefined;
   if (journal) {
-    const pendingBefore=await journal.pending();
+    const pendingBefore = await journal.pending(input.continuationState);
+    await journal.takeOver(pendingBefore, input.signal);
     const recoveringShell = pendingBefore.filter(entry => entry.shellProof).map(entry => entry.id);
     const recoveringContainers=pendingBefore.filter(entry=>entry.containerProof).map(entry=>entry.id);
     await journal.reconcile(async (evidence, signal) => {

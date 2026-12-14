@@ -62,7 +62,7 @@ import { PromptEnhancementSettingsBoundary, PromptEnhancementSettingsCard } from
 import { ExternalAgentSettings } from './ExternalAgentSettings';
 
 export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard; advanced?: boolean } = {}) {
-  const state = useAppState(['mmProvider', 'model', 'providerId', 'settingsModelFocus', 'workspacePath', 'draftWorkspacePath']);
+  const state = useAppState(['mmProvider', 'model', 'providerId', 'settingsModelFocus', 'workspacePath', 'draftWorkspacePath', 'sessionId']);
   const [cliTab, setCliTab] = useState(false);
   const providerListRef = useRef<HTMLElement>(null);
   const dispatch = useAppDispatch();
@@ -740,6 +740,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
           {!cliTab && <AutoSaveIndicator status={autoSave.status} error={autoSave.error} />}
         </div>
         {cliTab ? <ExternalAgentSettings key={state.workspacePath || state.draftWorkspacePath} workspacePath={state.workspacePath || state.draftWorkspacePath}
+          sessionId={state.sessionId || undefined}
           configuredGateways={customRelayIds.map(id => getProviderOverride(id).subscriptionGateway)} gatewayBusy={saving || testing} onGateway={kind => void addRelay(kind)}
           onBeforeLeave={guard => autoSave.register('cli', guard)} /> : <div className="mm-workspace">
           <nav ref={providerListRef} className="mm-provider-list" aria-label="模型供应商列表">

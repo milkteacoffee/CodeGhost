@@ -585,7 +585,7 @@ export function createCommandBridge(config) {
       const target = args.path ? resolvePath(args.path, workspace) : workspace;
       try {
         const leaseId = await startRefactor(target, { operation: 'acquire_lease', read_only: Boolean(args.readOnly),
-          parent_lease_id: args.parentLeaseId || null, owner_pid: process.pid }).promise;
+          parent_lease_id: args.parentLeaseId || null, session_key: args.sessionKey ?? null, owner_pid: process.pid }).promise;
         heldLeases.set(leaseId, target);
         return { success: true, data: leaseId };
       } catch (error) {

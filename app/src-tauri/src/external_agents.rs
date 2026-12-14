@@ -20,7 +20,7 @@ pub enum Request {
     UsageHistory {},
     Save { config: AgentConfig, expected: Option<AgentConfig> },
     Probe { kind: AgentKind },
-    Start { kind: AgentKind, prompt: String },
+    Start { kind: AgentKind, prompt: String, #[serde(rename = "sessionKey")] session_key: Option<String> },
     Status { #[serde(rename = "runId")] run_id: String },
     Stop { #[serde(rename = "runId")] run_id: String },
 }
@@ -45,9 +45,9 @@ pub fn execute(data: &Path, root: Option<&Path>, request: Request) -> Result<Val
             return Err("CLI 配置正在被另一端修改，请重试保存".into());
         }
     }
-    let (kind, prompt) = match &request {
-        Request::Probe { kind } => (*kind, None),
-        Request::Start { kind, prompt } => {
+    let (kind, prompt, session_key) = match &request {
+        Request::Probe { kind } => (*kind, None, None),
+        Request::Start { kind, prompt, session_key } => {
             if store.get("codeghost.model-egress.v1")?.is_some_and(|value| value != "selected-provider") {
                 return Err("已启用模型仅连接本机；官方 CLI 可能连接远程模型，未启动任务".into());
             }
@@ -57,13 +57,13 @@ pub fn execute(data: &Path, root: Option<&Path>, request: Request) -> Result<Val
             if prefs["executionAccess"]["accessScope"] != "machine" {
                 return Err("请先在「安全与权限」允许本机访问，再交由官方 CLI 执行；它沿用自己的工具审批".into());
             }
-            (*kind, Some(prompt.as_str()))
+            (*kind, Some(prompt.as_str()), session_key.as_deref())
         },
         _ => return Ok(json!({ "configs": configs })),
     };
     let config = configs.iter().find(|item| item.kind == kind).cloned()
         .unwrap_or(AgentConfig { kind, program: String::new(), model: String::new() });
-    runtime::start(data, root.ok_or("请先选择项目目录")?, &config, prompt)
+    runtime::start(data, root.ok_or("请先选择项目目录")?, &config, prompt, session_key)
 }
 
 /// IDEA 查询错误只返回可操作的平台说明，不透传命令、路径或上游认证输出。
@@ -74,6 +74,7 @@ pub fn public_error(error: &str) -> &'static str {
     if error.contains("自动批准") { return "此 CLI 的执行授权仍在适配，请先使用官方终端"; }
     if error.contains("配置已在另一端") || error.contains("配置正在被另一端") { return "CLI 配置已在另一端修改，当前草稿保留，请重新读取后保存"; }
     if error.contains("不属于此项目") { return "CLI 任务不属于此项目或此宿主运行，未接管其他进程"; }
+    if error.contains("会话已有运行任务") { return "此会话已有运行任务，未启动 CLI。请先停止或等待任务结束"; }
     if error.contains("工作区") || error.contains("租约") { return "项目正由其他任务使用或目录不可用，请检查后重试"; }
     "CLI 操作未完成，请核对程序位置、官方安装与登录；不会自动重试任务"
 }

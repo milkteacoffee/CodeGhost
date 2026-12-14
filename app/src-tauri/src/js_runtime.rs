@@ -307,7 +307,8 @@ fn dispatch(store: &PersistentKvStore, workspace: Option<&WorkspaceState>, lease
                 Some(Value::String(value)) => Some(value.as_str()),
                 _ => return Err("parentLeaseId 必须是字符串".into()),
             };
-            Ok(json!(leases.acquire(workspace, argument(&args,"path")?, read_only, parent)?))
+            let session_key = optional_text_argument(&args, "sessionKey")?;
+            Ok(json!(leases.acquire(workspace, argument(&args,"path")?, read_only, parent, session_key.as_deref())?))
         }
         "workspace_lock_release" => { leases.release(argument(&args,"leaseId")?)?; Ok(Value::Null) }
         "prepare_git_push" | "discard_git_push" => {

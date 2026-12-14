@@ -120,7 +120,7 @@ pub enum RefactorRequest {
     RollbackBatch { id: String, confirmed: bool },
     ListRecoveries {},
     ReadIsolationPatch { id: String },
-    AcquireLease { read_only: bool, parent_lease_id: Option<String>, owner_pid: u32 },
+    AcquireLease { read_only: bool, parent_lease_id: Option<String>, owner_pid: u32, session_key: Option<String> },
     ReleaseLease { lease_id: String, owner_pid: u32 },
     RunCommand { cmd: String, #[serde(default)] args: Vec<String>, cwd: Option<String>, timeout_secs: Option<u64>,
         env: Option<HashMap<String, String>>, track_workspace_changes: Option<bool> },
@@ -289,9 +289,9 @@ pub fn run_cli(args: &[String]) -> i32 {
         if input.len() > 48 * 1024 * 1024 { return Err("重构请求超过48MiB".into()); }
         let request: RefactorRequest = serde_json::from_slice(&input).map_err(|error| format!("重构请求无效：{error}"))?;
         match &request {
-            RefactorRequest::AcquireLease { read_only, parent_lease_id, owner_pid } => {
+            RefactorRequest::AcquireLease { read_only, parent_lease_id, owner_pid, session_key } => {
                 return crate::workspace_lock::acquire_headless(&root.to_string_lossy(), *read_only,
-                    parent_lease_id.as_deref(), *owner_pid).map(Value::String);
+                    parent_lease_id.as_deref(), *owner_pid, session_key.as_deref()).map(Value::String);
             }
             RefactorRequest::ReleaseLease { lease_id, owner_pid } => {
                 crate::workspace_lock::release_headless(lease_id, *owner_pid)?;

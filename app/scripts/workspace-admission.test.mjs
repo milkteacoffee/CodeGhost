@@ -26,6 +26,16 @@ const unknown=locks.acquire(undefined,false);
 assert.throws(()=>locks.acquire('D:/other',false),/冲突/);unknown.release();
 assert.throws(()=>locks.acquire('relative/path',false),/绝对/);
 assert.equal(locks.activeCount(),0);
+const owner = locks.acquire('D:/repo', false, undefined, 'session-a');
+assert.throws(() => locks.acquire('D:/other-tree', false, undefined, 'session-a'), /会话/);
+assert.throws(() => locks.acquire('D:/other-tree', true, undefined, 'session-a'), /会话/);
+locks.acquire('D:/other-tree', false, undefined, 'session-b').release();
+const inherited = locks.acquire('D:/repo', true, owner);
+owner.release();
+assert.throws(() => locks.acquire('D:/other-tree', false, undefined, 'session-a'), /会话/);
+inherited.release();
+locks.acquire('D:/other-tree', false, undefined, 'session-a').release();
+assert.equal(locks.activeCount(),0);
 const quarantined = createWorkspaceAdmission();
 const uncertainWriter = quarantined.acquire('D:/unknown', false);
 uncertainWriter.quarantine(); uncertainWriter.release();
@@ -92,7 +102,7 @@ const nativeInvoke=async(command,args={})=>{
       if(overlap(lease.path,path) && (!readOnly || !lease.readOnly)) throw Error('工作区已有冲突任务：相同或父子目录不能同时写入；请等待任务结束或使用隔离工作区');
     }
     const id=`native-${++nativeSeq}`;
-    native.set(id,{id,path,readOnly,root:parent?.root||id});
+    native.set(id,{id,path,readOnly,root:parent?.root||id,sessionKey:args.sessionKey});
     return id;
   }
   if(command==='workspace_lock_release'){ native.delete(String(args.leaseId||'')); return; }
@@ -103,12 +113,15 @@ globalThis.window={__TAURI__:{core:{invoke:nativeInvoke}},__TAURI_INTERNALS__:{i
 const {createWorkspaceAdmission:createNativeAdmission,flushNativeWorkspaceLock}=await import('../src/api/workspaceAdmission.ts');
 const nativeGate=createNativeAdmission();
 const otherGate=createNativeAdmission();
-const nativeWriter=nativeGate.acquire('D:/repo',false);
-await nativeWriter.bindNative();
+const nativeWriter=nativeGate.acquire('D:/repo',false,undefined,'private-session');
+await Promise.all([nativeWriter.bindNative(),nativeWriter.bindNative()]);
+const digest = [...native.values()][0].sessionKey;
+assert.match(digest, /^[a-f0-9]{64}$/);
 assert.equal([...native.values()].filter(item=>item.path==='d:/repo').length,1);
 await assert.rejects(otherGate.acquire('D:/repo/src',false).bindNative(),/冲突/,'另一上下文必须走跨进程锁拒绝重叠写入');
 const nativeChild=nativeGate.acquire('D:/repo',true,nativeWriter);
 await nativeChild.bindNative();
+assert.deepEqual([...native.values()].map(item=>item.sessionKey),[digest,digest]);
 assert.equal(native.size,2,'只读子任务继承父级跨进程租约');
 nativeWriter.release();
 await flushNativeWorkspaceLock();
@@ -119,5 +132,6 @@ assert.equal(native.size,0);
 const isolated=nativeGate.acquire('D:/repo',false);
 await isolated.bindNative();
 isolated.release();
+await assert.rejects(isolated.bindNative(), /失效/);
 await flushNativeWorkspaceLock();
 console.log('PASS 跨进程锁 mock：重叠写入拒绝，子任务继承，父释放后仍保护，结束清空');

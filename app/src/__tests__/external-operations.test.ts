@@ -156,6 +156,52 @@ test('超时后旧执行方返回成功或失败都不能解除未知，只有�
   assert.deepEqual(await journal.pending(), []);
 });
 
+test('外部操作刚发出时，第二个窗口只凭持久化身份不能冒领回执', async () => {
+  const { journal, store } = fixture();
+  const id = await journal.begin(push, target);
+  const other = new ExternalOperationJournal('session', 'D:/fixture', store);
+  for (const result of [{ success: true }, { success: false, commandNotStarted: true }, { success: false }]) {
+    await assert.rejects(other.settle(id, push, result), /执行方/);
+  }
+  assert.equal((await other.pending())[0].state, 'started');
+  await journal.settle(id, push, { success: true });
+  await other.settle(id, push, { success: true });
+  assert.deepEqual(await other.pending(), []);
+});
+
+test('工作树接手检查发送与检查点之间的中断，缺失的原始回执保持未知', async () => {
+  const { journal, store, disk } = fixture();
+  const next = new ExternalOperationJournal('session', 'D:/second-tree', store);
+  const id = await journal.begin(push, target);
+  const beforeSnapshot = { operationJournalKey: journal.key };
+  const afterSnapshot = { ...beforeSnapshot, operationReceipts: [id] };
+  await assert.rejects(next.pending(beforeSnapshot), /OPERATION_OUTCOME_UNKNOWN/);
+  await assert.rejects(next.pending(afterSnapshot), /原工作区/);
+  await assert.rejects(next.pending({ operationReceipts: [id] }), /原工作区/);
+  assert.equal((await journal.pending(afterSnapshot)).length, 1);
+  await journal.reconcile(async () => true);
+  assert.deepEqual(await next.pending(beforeSnapshot), []);
+  assert.equal(disk.has(next.key), false);
+  disk.delete(journal.key);
+  await assert.rejects(journal.pending(afterSnapshot), /回执缺失/);
+});
+
+test('新执行方没有只读查询能力也收回旧签收权，不重放或覆盖已经完成的操作', async () => {
+  const { journal, store, disk } = fixture();
+  const id = await journal.begin(call);
+  const finished = await journal.begin(push, target);
+  const next = new ExternalOperationJournal('session', 'D:/fixture', store);
+  const pending = await next.pending();
+  await journal.settle(finished, push, { success: true });
+  await next.takeOver(pending);
+  const before = disk.get(journal.key);
+  await next.takeOver(pending);
+  assert.equal(disk.get(journal.key), before);
+  await assert.rejects(journal.settle(id, call, { success: true }), /核对/);
+  await assert.rejects(next.begin(call), /OPERATION_OUTCOME_UNKNOWN/);
+  assert.deepEqual((await next.pending()).map(entry => [entry.id, entry.state]), [[id, 'unknown']]);
+});
+
 test('两窗口交接后，即使只读核对没有找到结果，旧窗口也不能再签收', async () => {
   const { journal, store } = fixture();
   const id = await journal.begin(push, target);

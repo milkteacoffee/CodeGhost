@@ -1,5 +1,11 @@
 import { isTauri } from './keyring';
 import { normalizeWorkspacePath, workspacesOverlap } from './runScheduler';
+import { verificationDigest } from './verificationIdentity';
+
+// 同一会话切换宿主或工作树时保持不变。这个摘要只用于互斥，不携带审批。
+export function sessionLeaseKey(sessionId?: string): string | undefined {
+  return sessionId ? verificationDigest(JSON.stringify(['codeghost.session-lease.v1', sessionId])) : undefined;
+}
 
 /** 仅在内存中传递，不可序列化为可复用授权。 */
 export interface WorkspaceLease {
@@ -13,6 +19,8 @@ type Entry = {
   readOnly: boolean;
   root: WorkspaceLease;
   nativeId?: string;
+  binding?: Promise<void>;
+  sessionKey?: string;
   quarantined?: boolean;
 };
 
@@ -41,18 +49,22 @@ function nativeLockEnabled(): boolean {
 export function createWorkspaceAdmission() {
   const active = new Map<WorkspaceLease, Entry>();
   return {
-    acquire(path: string | undefined, readOnly: boolean, parent?: WorkspaceLease): WorkspaceLease {
+    acquire(path: string | undefined, readOnly: boolean, parent?: WorkspaceLease, sessionId?: string): WorkspaceLease {
       const normalized = normalizeWorkspacePath(path || '');
       if (path && !/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(path.trim())) throw new Error('工作区准入需要绝对路径');
       let root: WorkspaceLease | undefined;
+      let sessionKey = sessionLeaseKey(sessionId);
       if (parent) {
         const entry = active.get(parent);
         if (!entry || !readOnly || entry.path !== normalized) throw new Error('子任务工作区准入无效：父任务已结束、范围不匹配或请求写权限');
         if (active.get(entry.root)?.quarantined) throw new Error('工作区停止状态未确认，暂不接受新任务');
+        if (sessionKey && sessionKey !== entry.sessionKey) throw new Error('只读子任务不能更换父任务的会话');
+        sessionKey = entry.sessionKey;
         root = entry.root;
       }
       for (const [lease, entry] of active) {
         if (root && (lease === root || entry.root === root)) continue;
+        if (sessionKey && sessionKey === entry.sessionKey) throw new Error('此会话已有运行任务，请先停止或等待当前任务完成后再接手');
         if (workspacesOverlap(entry.path, normalized) && (!readOnly || !entry.readOnly)) {
           throw new Error('工作区已有冲突任务：相同或父子目录不能同时写入；请等待任务结束或使用隔离工作区');
         }
@@ -73,27 +85,30 @@ export function createWorkspaceAdmission() {
         },
         bindNative: async () => {
           const entry = active.get(lease);
-          if (!entry || entry.nativeId || !nativeLockEnabled()) return;
+          if (!entry || entry.quarantined) throw new Error('工作区租约已失效，未启动任务');
+          if (entry.nativeId || !nativeLockEnabled()) return;
+          if (entry.binding) return entry.binding;
           const parentId = entry.root !== lease ? active.get(entry.root)?.nativeId : undefined;
           if (entry.root !== lease && !parentId) {
             throw new Error('子任务工作区准入无效：父任务已结束、范围不匹配或请求写权限');
           }
-          const nativeId = await runNative(() => nativeInvoke<string>('workspace_lock_acquire', {
-            path: entry.path,
-            readOnly: entry.readOnly,
-            parentLeaseId: parentId ?? null,
-          }));
-          const latest = active.get(lease);
-          if (!latest) {
-            if (nativeLockEnabled()) {
-              await runNative(() => nativeInvoke('workspace_lock_release', { leaseId: nativeId }).catch(() => undefined));
+          entry.binding = runNative(async () => {
+            if (!active.has(lease) || !active.has(entry.root)) throw new Error('工作区租约已失效，未启动任务');
+            const nativeId = await nativeInvoke<string>('workspace_lock_acquire', {
+              path: entry.path, readOnly: entry.readOnly, parentLeaseId: parentId ?? null,
+              ...(sessionKey && { sessionKey }),
+            });
+            if (typeof nativeId !== 'string' || !nativeId.trim()) throw new Error('未取得有效的工作区租约');
+            if (!active.has(lease) || !active.has(entry.root) || active.get(entry.root)?.quarantined) {
+              await nativeInvoke('workspace_lock_release', { leaseId: nativeId });
+              throw new Error('工作区租约已失效，未启动任务');
             }
-            return;
-          }
-          latest.nativeId = nativeId;
+            entry.nativeId = nativeId;
+          });
+          try { await entry.binding; } finally { entry.binding = undefined; }
         },
       });
-      active.set(lease, { path: normalized, readOnly, root: root || lease });
+      active.set(lease, { path: normalized, readOnly, root: root || lease, sessionKey });
       return lease;
     },
     activeCount: () => active.size,

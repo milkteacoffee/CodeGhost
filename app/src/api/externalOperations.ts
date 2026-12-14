@@ -62,6 +62,8 @@ export class ExternalOperationJournal {
   private readonly scope: string;
   private readonly root: string;
   private readonly store: JournalStore;
+  // 签收权只保留在发起调用的内存实例中，不从磁盘或交接快照恢复。
+  private readonly issued = new Map<string, number>();
   constructor(sessionId: string, workspace: string, store: JournalStore) {
     this.store = store;
     this.root = workspace;
@@ -71,10 +73,10 @@ export class ExternalOperationJournal {
     this.key = `codeghost.operations.${this.scope}`;
   }
 
-  private parse(raw: string | null): Journal {
+  private parse(raw: string | null, scope = this.scope): Journal {
     if (raw === null) return { version: 1, scope: this.scope, revision: 0, entries: [] };
     const value = JSON.parse(raw) as Journal;
-    if (value.version !== 1 || value.scope !== this.scope || !Number.isSafeInteger(value.revision) || value.revision < 0
+    if (value.version !== 1 || value.scope !== scope || !Number.isSafeInteger(value.revision) || value.revision < 0
       || !Array.isArray(value.entries) || value.entries.length > MAX_ENTRIES
       || value.entries.some(item => !item || typeof item.id !== 'string' || !operationIdPattern.test(item.id)
         || typeof item.signature !== 'string' || !/^[a-f0-9]{64}$/.test(item.signature)
@@ -86,7 +88,8 @@ export class ExternalOperationJournal {
         || item.mcpProof !== undefined && (item.tool !== 'mcp_call_tool' || item.remoteRef !== undefined || !item.startedRevision || !validMcpOperationProof(item.mcpProof))
         || item.shellProof !== undefined && (item.tool !== 'exec_command' || item.remoteRef !== undefined || item.mcpProof !== undefined || !item.startedRevision || !validShellOperationProof(item.shellProof))
         || item.containerProof!==undefined&&(item.tool!=='exec_command'||item.shellProof!==undefined||item.remoteRef!==undefined||item.mcpProof!==undefined||!item.startedRevision
-          ||!validContainerProof(item.containerProof)||item.containerProof.operationId!==item.id||item.containerProof.workspaceDigest!==shellWorkspaceDigest(this.root)))
+          ||!validContainerProof(item.containerProof)||item.containerProof.operationId!==item.id
+          ||scope===this.scope&&item.containerProof.workspaceDigest!==shellWorkspaceDigest(this.root)))
       || new Set(value.entries.map(item => item.id)).size !== value.entries.length) {
       throw new Error('操作日志损坏或身份不匹配；已阻止未核对的执行');
     }
@@ -109,8 +112,47 @@ export class ExternalOperationJournal {
     throw new Error('操作日志并发更新未完成；本次执行已阻止');
   }
 
-  async pending(): Promise<ExternalOperation[]> {
-    return this.parse(await this.store.read(this.key)).entries.filter(item => UNSETTLED.has(item.state));
+  async pending(checkpoint?: { operationJournalKey?: string; operationReceipts?: string[]; operationOutcomeUnknown?: boolean }): Promise<ExternalOperation[]> {
+    const entries = this.parse(await this.store.read(this.key)).entries;
+    const receipts = checkpoint?.operationReceipts ?? [];
+    if (checkpoint && checkpoint.operationJournalKey !== this.key) {
+      if (receipts.length || checkpoint.operationOutcomeUnknown) {
+        throw new Error('OPERATION_OUTCOME_UNKNOWN: 原工作区仍有未核对的操作，请先回到原工作区核对，未在新目录重放');
+      }
+      // 发送后可能还没来得及把操作 ID 写进检查点。旧日志只用于阻止接手，不能签收新目录的操作。
+      if (checkpoint.operationJournalKey) {
+        const previous = checkpoint.operationJournalKey;
+        if (!/^codeghost\.operations\.[a-f0-9]{64}$/.test(previous)) throw new Error('原工作区的操作日志身份无效');
+        const raw = await this.store.read(previous);
+        if (raw !== null) {
+          const prior = this.parse(raw, previous.slice('codeghost.operations.'.length));
+          if (prior.entries.some(item => UNSETTLED.has(item.state))) {
+            throw new Error('OPERATION_OUTCOME_UNKNOWN: 原工作区的操作未核实，已阻止跨目录接手');
+          }
+        }
+      }
+    } else if (receipts.some(id => !entries.some(entry => entry.id === id))) {
+      throw new Error('OPERATION_OUTCOME_UNKNOWN: 检查点中的操作回执缺失，未清除原记录，请先核对结果');
+    }
+    return entries.filter(item => UNSETTLED.has(item.state));
+  }
+
+  /** 根任务取得独占租约后调用。未配置查询器或超出查询预算的操作也须收回旧签收权。 */
+  async takeOver(entries: readonly ExternalOperation[], signal?: AbortSignal): Promise<void> {
+    const started = entries.filter(entry => entry.state === 'started');
+    if (!started.length) return;
+    await this.update(journal => {
+      signal?.throwIfAborted();
+      let changed = false;
+      for (const entry of started) {
+        const current = pendingMatch(journal, entry);
+        if (current?.state !== 'started') continue;
+        current.state = 'unknown';
+        current.updatedAt = Date.now();
+        changed = true;
+      }
+      if (!changed) return false;
+    });
   }
 
   async begin(call: ToolCall, remoteRef?: RemoteRefEvidence, mcpProof?: McpOperationProof, shellProof?: ShellOperationProof,
@@ -126,6 +168,7 @@ export class ExternalOperationJournal {
       || shellProof.workspaceDigest !== shellWorkspaceDigest(this.root))) throw new Error('Shell操作核对证据无效');
     const signature = operationSignature(call, this.root, remoteRef);
     const id = preparedCommandId ?? crypto.randomUUID();
+    let revision = 0;
     await this.update(journal => {
       if (journal.entries.some(entry => entry.id === id)) throw new Error('操作身份重复，已阻止执行');
       if (journal.entries.some(item => UNSETTLED.has(item.state) && (item.signature === signature
@@ -136,10 +179,12 @@ export class ExternalOperationJournal {
       if (pending.length >= MAX_ENTRIES) throw new Error('未核对操作达到上限；请先核对历史状态');
       const keep = Math.min(63, MAX_ENTRIES - pending.length - 1);
       const completed = keep ? journal.entries.filter(item => !UNSETTLED.has(item.state)).slice(-keep) : [];
-      journal.entries = [...pending, ...completed, { id, signature, tool: call.name, state: 'started', startedRevision: journal.revision + 1,
+      revision = journal.revision + 1;
+      journal.entries = [...pending, ...completed, { id, signature, tool: call.name, state: 'started', startedRevision: revision,
         updatedAt: Date.now(), ...(remoteRef ? { remoteRef } : {}), ...(mcpProof ? { mcpProof } : {}), ...(shellProof ? { shellProof } : {}),
         ...(call.name==='exec_command'&&!shellProof?{containerProof:containerOperationProof(id,this.root)}:{}) }];
     });
+    this.issued.set(id, revision);
     return id;
   }
 
@@ -251,9 +296,13 @@ export class ExternalOperationJournal {
       if (entry.state === 'unknown' || entry.lastInspectedAt !== undefined) {
         throw new Error('OPERATION_OUTCOME_UNKNOWN: 操作已进入核对阶段，旧回执不能解除未知状态');
       }
+      if (state !== 'unknown' && (!entry.startedRevision || this.issued.get(id) !== entry.startedRevision)) {
+        throw new Error('OPERATION_OUTCOME_UNKNOWN: 仅原执行方可以签收本次操作，接手后请先只读核对');
+      }
       entry.state = state;
       entry.updatedAt = Date.now();
     });
+    this.issued.delete(id);
   }
 }
 
