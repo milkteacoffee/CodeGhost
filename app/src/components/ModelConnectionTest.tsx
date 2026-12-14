@@ -3,20 +3,23 @@ import type { UnsavedProbeConfig } from '../api/chat';
 import { ModelConnectionTester, type ModelConnectionSnapshot } from '../api/modelConnectionTest';
 import type { ModelOutputType } from '../api/modelOutputTypes';
 import { I } from './Icons';
+import { useProbeConfirmation } from './ModelProbeConfirmation';
 
-const TestContext = createContext<{ tester: ModelConnectionTester; snapshot: ModelConnectionSnapshot } | null>(null);
+const TestContext = createContext<{ tester: ModelConnectionTester; snapshot: ModelConnectionSnapshot;
+  ask: ReturnType<typeof useProbeConfirmation>['ask'] } | null>(null);
 
 export function ModelConnectionTests({ config, scope, onTestingChange, children }: {
   config: UnsavedProbeConfig; scope: string; onTestingChange: (testing: boolean) => void; children: ReactNode;
 }) {
   const tester = useMemo(() => new ModelConnectionTester(config), [config, scope]);
   const snapshot = useSyncExternalStore(tester.subscribe, tester.getSnapshot);
+  const { ask, dialog } = useProbeConfirmation(scope, config.baseUrl, config.protocol, !!snapshot.activeModel);
   useEffect(() => () => tester.cancel(), [tester]);
   useEffect(() => {
     onTestingChange(snapshot.activeModel !== undefined);
     return () => onTestingChange(false);
   }, [snapshot.activeModel, onTestingChange]);
-  return <TestContext.Provider value={{ tester, snapshot }}>{children}</TestContext.Provider>;
+  return <TestContext.Provider value={{ tester, snapshot, ask }}>{children}{dialog}</TestContext.Provider>;
 }
 
 export function ModelConnectionTest({ model, types, disabled, compact = false }: {
@@ -39,7 +42,7 @@ export function ModelConnectionTest({ model, types, disabled, compact = false }:
         disabled={disabled || (!testing && (snapshot.activeModel !== undefined || !supported))}
         title={supported ? '使用当前填写的连接配置，可能产生少量模型用量；不改变默认模型'
           : '生成专用模型需要实际生成才能验证，本测试不会发送聊天请求或产生生成费用'}
-        onClick={() => testing ? tester.cancel() : void tester.test(model, types)}>
+        onClick={() => testing ? tester.cancel() : context.ask({ model, kind: 'connection', send: () => void tester.test(model, types) })}>
         {compact ? <I name={testing ? 'i-x' : 'i-refresh'} size={14} /> : testing ? '取消测试' : status === 'failure' ? '重试连接' : status === 'success' ? '重新测试' : '测试连接'}
       </button>
       {!supported && <span className="mm-model-test-note">需实际生成验证</span>}

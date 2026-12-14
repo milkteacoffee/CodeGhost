@@ -20,8 +20,8 @@ import { Button } from './ui/Button';
 import { ProviderMark } from './ProviderMark';
 import { getEndpointHealth } from '../api/providerHealth';
 import { listFailoverTraces } from '../api/providerFailover';
-import { testProviderConnection } from '../api/chat';
-import { testDevelopmentCapability } from '../api/developmentProbe';
+import { streamUnsavedConfigurationProbe } from '../api/chat';
+import { testUnsavedDevelopmentCapability } from '../api/developmentProbe';
 import { ProviderHealthOverview } from './ProviderHealthOverview';
 import { GenerationHealthOverview } from './GenerationSettings';
 import { saveGenerationEndpoints } from '../api/generation/registry';
@@ -44,6 +44,7 @@ import { isModelOutputType, normalizedModelOutputTypes } from '../api/modelOutpu
 import { modelCapabilityPresentation } from '../api/modelCapabilityPresentation';
 import { ModelSettingsRow } from './ModelSettingsRow';
 import { ModelConnectionTests } from './ModelConnectionTest';
+import { useProbeConfirmation } from './ModelProbeConfirmation';
 import { modelBaseUrlInput, modelHttpConsentOrigin, prepareModelCatalog } from '../api/modelCatalogDiscovery';
 import { useModelCatalogDiscovery } from './useModelCatalogDiscovery';
 import { savedSettingsModels, uniqueModelProviders } from '../api/modelSettingsPresentation';
@@ -334,6 +335,28 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     setDiscoveredModels(entries.map(entry => entry.id));
   });
   const discovering = discovery.state.phase === 'loading';
+  const probeScope = JSON.stringify([modelTestConfig, defaultChatModel, discovery.revision, cliTab, localTab]);
+  const testDisabled = busy || modelTesting || !configured[cur.id] || !requestEndpoint || !modelTestConfig.apiKey || !defaultChatModel;
+  const probe = useProbeConfirmation(probeScope, requestEndpoint, protocol, testDisabled);
+  const probeScopeRef = useRef(probeScope);
+  probeScopeRef.current = probeScope;
+  const [checks, setChecks] = useState<{ connection?: string; development?: string }>({});
+  const activeProbe = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    setChecks({});
+    setTesting(false);
+    setFailure(null);
+    setFailureSource(null);
+    return () => {
+      activeProbe.current?.abort();
+      activeProbe.current = undefined;
+    };
+  }, [probeScope]);
+  const markCheck = (kind: 'connection' | 'development', passed: boolean) => {
+    if (probeScopeRef.current !== probeScope) return;
+    const value = (passed ? '已通过' : '未通过') + ' · ' + new Date().toLocaleTimeString();
+    setChecks(previous => ({ ...previous, [kind]: value }));
+  };
   useEffect(() => {
     if (discovery.state.phase === 'error') {
       setFailure(presentConfigFailure(discovery.state.error, 'catalog', [keyInput, ...headerRows.map(row => row.value)],
@@ -426,46 +449,43 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
 
   const discoverModels = () => { if (!busy) { discovery.refresh(); } };
 
-  const testConnection = async () => {
-    if (busy || modelTesting) return;
-    if (!defaultChatModel) return toast('当前分组只有生成模型，请使用“配置生成协议”核对接口；不会发送聊天测试请求。');
+  const runTest = async (kind: 'connection' | 'development') => {
+    if (busy || modelTesting || activeProbe.current || probeScopeRef.current !== probeScope) return;
+    const controller = new AbortController();
+    activeProbe.current = controller;
+    const token = ++runTokenRef.current;
+    const isActive = () => !controller.signal.aborted && isCurrentRun(token, cur.id) && probeScopeRef.current === probeScope;
+    setTesting(true);
     setFailure(null);
     setFailureSource(null);
-    const providerId = state.mmProvider;
-    const token = ++runTokenRef.current;
-    setTesting(true);
     try {
-      await testProviderConnection(providerId, defaultChatModel);
-      if (!isCurrentRun(token, providerId)) return;
-      toast('连接正常');
+      // 只使用用户已确认的快照，避免其他窗口在确认后切换地址或凭据。
+      if (kind === 'connection') {
+        await streamUnsavedConfigurationProbe(modelTestConfig, defaultChatModel, [{ role: 'user', content: 'OK' }],
+          [], controller.signal, { maxOutputTokens: 1 });
+      } else {
+        await testUnsavedDevelopmentCapability(modelTestConfig, defaultChatModel, controller.signal);
+      }
+      if (!isActive()) return;
+      markCheck(kind, true);
+      toast(kind === 'connection' ? '连接正常' : '已通过原生工具参数测试，尚未验证文件写入和命令执行。');
     } catch (error) {
-      if (!isCurrentRun(token, providerId)) return;
-      setFailure(presentConfigFailure(error, 'test', [keyInput, ...headerRows.map((row) => row.value)], { providerId, baseUrl: baseUrl.trim() || (providerId === 'qwen' ? getBailianPlanBaseUrl(keyInput) : providerById(providerId).base || '') }));
-      setFailureSource('connection');
+      if (!isActive()) return;
+      markCheck(kind, false);
+      setFailure(presentConfigFailure(error, 'test', [keyInput, ...headerRows.map(row => row.value)], modelTestConfig));
+      setFailureSource(kind);
     } finally {
-      if (isCurrentRun(token, providerId)) setTesting(false);
+      if (activeProbe.current === controller) {
+        activeProbe.current = undefined;
+        setTesting(false);
+      }
     }
   };
 
-  const testDevelopment = async () => {
-    if (busy || modelTesting) return;
-    if (!defaultChatModel) return toast('生成模型不执行编程能力测试，请先选择文本模型。');
-    setFailure(null);
-    setFailureSource(null);
-    const providerId = state.mmProvider;
-    const token = ++runTokenRef.current;
-    setTesting(true);
-    try {
-      const result = await testDevelopmentCapability(providerId, defaultChatModel, AbortSignal.timeout(60_000));
-      if (!isCurrentRun(token, providerId)) return;
-      toast(result.hint);
-    } catch (error) {
-      if (!isCurrentRun(token, providerId)) return;
-      setFailure(presentConfigFailure(error, 'test', [keyInput, ...headerRows.map((row) => row.value)], { providerId, baseUrl: baseUrl.trim() || (providerId === 'qwen' ? getBailianPlanBaseUrl(keyInput) : providerById(providerId).base || '') }));
-      setFailureSource('development');
-    } finally {
-      if (isCurrentRun(token, providerId)) setTesting(false);
-    }
+  const requestTest = (kind: 'connection' | 'development') => {
+    if (!defaultChatModel) return toast('请选择文本模型');
+    if (!requestEndpoint || !modelTestConfig.apiKey) return toast('请检查请求地址和 API Key');
+    probe.ask({ model: defaultChatModel, kind, send: () => void runTest(kind) });
   };
 
   // 卡上的唯一入口：retry 真正重做同一种测试，其余动作只把焦点送到对应输入。
@@ -485,8 +505,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     const source = failureSource;
     if (busy) return;
     if (source === 'catalog') void discoverModels();
-    else if (source === 'connection') void testConnection();
-    else if (source === 'development') void testDevelopment();
+    else if (source === 'connection' || source === 'development') requestTest(source);
   };
 
   const toggleModel = (model: string) => {
@@ -839,7 +858,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
             </FieldGroup>
             </FieldSet>
             <FieldSet className="mm-setup-section mm-model-section" aria-labelledby="mm-select-heading">
-            <FieldLegend className="mm-step-heading" id="mm-select-heading">模型列表</FieldLegend>
+            <FieldLegend className="mm-step-heading" id="mm-select-heading">模型目录与选择</FieldLegend>
             <FieldGroup>
             <div className="mm-catalog-status">
               <button type="button" className="btn ghost" disabled={busy} aria-haspopup="dialog" onClick={() => setManualModelOpen(true)}><Plus size={13} />添加模型</button>
@@ -868,7 +887,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
               <input id="model-search" className="mm-model-search" type="search" aria-label="搜索模型" placeholder="搜索模型" value={modelSearch}
                 onChange={event => setModelSearch(event.target.value)} />
               <ModelConnectionTests config={modelTestConfig}
-                scope={JSON.stringify([draftIdentity, selectedModels.map(model => [model, outputProfile(model).types])])}
+                scope={JSON.stringify([probeScope, selectedModels.map(model => [model, outputProfile(model).types])])}
                 onTestingChange={setModelTesting}>
               <div className="mm-model-selection" role="group" aria-label="模型列表">
                 <div className="mm-model-selection-head">
@@ -965,9 +984,17 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
               <span>{getEndpointHealth(cur.id).status}</span>
               <span>P50 {Math.round(getEndpointHealth(cur.id).latencyP50)} ms</span>
               <span>额度 {getProviderOverride(cur.id).balance ?? '未设置'}</span>
-              <Tooltip label="测试连接"><button type="button" className="icon-btn" aria-label="测试连接" disabled={busy || modelTesting || !configured[cur.id]} onClick={() => void testConnection()}><I name="i-refresh" size={14} /></button></Tooltip>
+              <Tooltip label="测试连接"><button type="button" className="icon-btn" aria-label="测试连接" disabled={testDisabled} onClick={() => requestTest('connection')}><I name="i-refresh" size={14} /></button></Tooltip>
             </div>
-            <Tooltip label="测试编程工具" description="检查当前模型能否返回正确的工具参数；会产生少量模型用量，不修改文件。"><button type="button" className="btn" disabled={busy || modelTesting || !configured[cur.id]} onClick={() => void testDevelopment()}>测试编程工具（会产生少量模型用量）</button></Tooltip>
+            <div className="hint" aria-label="当前模型验证记录" aria-live="polite" style={{ overflowWrap: 'anywhere' }}>
+              <div>{gatewayKind ? '网关别名' : '请求模型'}　{defaultChatModel || '未选择'} · {protocol} · 实际上游模型未知</div>
+              <div>目录　{discovery.state.phase === 'ready' ? (discoveredModels.includes(defaultChatModel) ? '已列出' : '未列出') : discovery.state.message}
+                {discovery.checkedAt > 0 && ' · ' + new Date(discovery.checkedAt).toLocaleTimeString()}</div>
+              <div>连接　{checks.connection || '未测试'}　工具参数　{checks.development || '未测试'}</div>
+              <div>流式传输未单独核验 · 余额未查询 · 账单未核对</div>
+              <div>{gatewayKind ? '订阅网关 · 计费以网关与上游订阅为准' : '自带 API Key · 计费以接入服务商为准'}</div>
+            </div>
+            <Tooltip label="测试编程工具" description="检查当前模型能否返回正确的工具参数，会产生少量模型用量，不修改文件。"><button type="button" aria-label="测试编程工具" className="btn" disabled={testDisabled} onClick={() => requestTest('development')}>测试编程工具</button></Tooltip>
             <ProviderHealthOverview providers={allProviders} configured={configured} />
             <GenerationHealthOverview providerId={cur.id} />
             <section className="mm-routing-card" aria-label="模型自动路由配置">
@@ -1067,6 +1094,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
             </div>
           </div>
         </div>}
+        {probe.dialog}
         {manualModelOpen && <AddModelDialog existing={modelOptions} protocol={protocol} onClose={() => setManualModelOpen(false)}
           onSave={(model, capabilities) => {
             setManualModels(items => [...items, model]); setSelectedModels(items => [...items, model]);

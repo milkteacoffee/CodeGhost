@@ -9,7 +9,7 @@
 | 编号 | 计划 | 怎么确认改进有效 |
 | --- | --- | --- |
 | D01 | 已提供[离线重复修改样例](../../tools/agent-quality-repeat.mjs)，沿用[任务对照工具](../../tools/agent-quality-comparison.mjs) | 普通改动、空操作、检查后再次改文件和故意错误的预期能被区分 |
-| D02 | 在[订阅接入](../../app/src/api/subscriptionGateways.ts)中区分模型目录、生成、工具支持和账单状态 | 目录可读不会被显示为扣费已验证。撤权和别名变化后清除旧结论 |
+| D02 | 模型设置的单行、默认连接和工具测试已有[逐次确认](../../app/src/components/ModelProbeConfirmation.tsx)，目录、响应、工具和账单分开显示 | [合成浏览器测试](../../app/scripts/model-connection-browser.test.mjs)检查取消零推理、刷新失效和分组隔离。上游实际模型、余额和真实账单仍待独立核验 |
 | D03 | 完善[外部操作](../../app/src/api/externalOperations.ts)中断后的接手流程 | 发送后丢失回执时先只读核对，未确认结果不会自动重放 |
 | D04 | 细化[验证范围](../../app/src/api/verificationScope.ts)与项目规则关联 | 切换模型后仍能查到上次检查。依赖、文件或规则变动后说明为何需要重验 |
 | D05 | Node 兼容入口已补文件授权核销。继续检查其他工具的权限边界 | [计划专项](../../app/scripts/plan-safety-agent.test.mjs)覆盖未批准、拒绝、超时、执行、修复及外部冲突。[文件专项](../../app/scripts/file-intent.test.mjs)检查改参、取消、过期和重放 |

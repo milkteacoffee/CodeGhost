@@ -27,9 +27,11 @@ export function Fixture() {
   useEffect(() => {
     dispatch({ type: 'SET', payload: { mmProvider: 'oneapi-probe-station', providerId: 'oneapi-probe-station', model: 'model-alpha' } });
     setReady(true);
+  }, [dispatch]);
+  useEffect(() => {
     Object.assign(window, { __probe: { snapshot, config, ledger: readUsageLedger,
       rawConfig: () => persistentStorage.getItem('codeghost.provider-config.v1') } });
-  }, [dispatch, snapshot]);
+  }, [snapshot]);
   return <main id="app" data-theme="dark" style={{ padding: 24, minHeight: '100vh' }}><IconSprite />
     <h1>单模型连接测试 · 独立合成配置</h1>
     <button type="button" onClick={() => setVisible(value => !value)}>{visible ? '离开模型设置' : '返回模型设置'}</button>
