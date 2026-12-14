@@ -1,7 +1,13 @@
 {
   "schemaVersion": 2,
   "policy": "after-fix",
-  "baselineCommit": "61683217e97d898f85c033b172d6b9f9a217b157",
-  "baselineReason": "对应 Windows v0.0.6.1 的公开源码。仅比较公开仓库变更，官网构建和发布回执由发行仓单独维护。",
-  "lastDeployment": null
+  "baselineCommit": "a2096dc0074c4ed141f34f79425b6e44d5155632",
+  "baselineReason": "Windows v0.0.6.2 安装版和免安装版已通过官网完整下载校验。",
+  "lastDeployment": {
+    "sourceCommit": "a2096dc0074c4ed141f34f79425b6e44d5155632",
+    "version": "0.0.6.2",
+    "sha256": "e3122a88bbe573b29d701fea47e866f1632723c006f17568704b611e66cc2998",
+    "deployedAt": "2026-12-14T10:05:56Z",
+    "receipt": "doc/archive/windows-v0.0.6.2.md"
+  }
 }
