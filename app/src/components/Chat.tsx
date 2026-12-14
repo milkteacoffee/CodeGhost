@@ -2796,6 +2796,10 @@ export function Chat() {
   };
 
   const blocks = useMemo(() => conversationBlocks(turnHistory.messages), [turnHistory.messages]);
+  const savedThinking = useMemo(() => new Map(blocks.filter(block => block.kind === 'assistant').map(block => [
+    block, block.items.map(({message}) => assistantPresentation(message.text || '', message.thinking || '').thinking),
+  ])), [blocks]);
+  const promptMatches = showAutocomplete || showCommandAutocomplete ? [] : promptHistory.matches(draft);
   const historyBoundary = blocks.findLast(block => block.kind === 'history');
   const revealHistoryMessage = async (index: number, signal?: AbortSignal) => {
     signal?.throwIfAborted();
@@ -2931,7 +2935,7 @@ export function Chat() {
               : (() => {
                 const hasProcess = block.items.some(item => item.message.t === 'activity');
                 const thinking = mergeAssistantThinking([
-                  ...block.items.map(item => assistantPresentation(item.message.text || '', item.message.thinking || '').thinking),
+                  ...(savedThinking.get(block) ?? []),
                   ...(block === lastBlock ? [assistantPresentation(sessionStreamText, sessionStreamThinking, sessionSending).thinking] : []),
                 ], block === lastBlock && sessionSending);
                 const activity = block.items.findLast(item => item.message.activity)?.message.activity;
@@ -3056,9 +3060,9 @@ export function Chat() {
             <span>{reasoningHint}</span>
             <button type="button" onClick={() => dispatch({ type: 'SET', payload: { modelPanelOpen: true } })}>调整模型</button>
           </div>}
-          {!showAutocomplete && !showCommandAutocomplete && promptHistory.matches(draft).length > 0 &&
+          {promptMatches.length > 0 &&
             <div className="prompt-history-popover" id="prompt-history-options" role="listbox" aria-label="本地输入历史">
-              {promptHistory.matches(draft).map((prompt, index) => <button type="button" role="option" aria-selected={index === 0}
+              {promptMatches.map((prompt, index) => <button type="button" role="option" aria-selected={index === 0}
                 key={prompt} title={prompt} onMouseDown={event => event.preventDefault()}
                 onClick={() => { replaceHistoryPrompt(prompt); promptHistory.edited(); }}>
                 <I name="i-clock" size={13} /><span>{prompt}</span>{index === 0 && <kbd>Tab</kbd>}

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { WorkspaceFileFilter } from './WorkspaceFileFilter';
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
-import { FolderOpen, Search, RefreshCw, X, Copy, Trash2, FilePlus, FolderPlus, Scissors, Pencil, Link, PanelLeftClose, Expand, Minimize2, Crosshair, Navigation } from 'lucide-react';
+import { FolderOpen, RefreshCw, X, Copy, Trash2, FilePlus, FolderPlus, Scissors, Pencil, Link, PanelLeftClose, Expand, Minimize2, Crosshair, Navigation } from 'lucide-react';
 import { ActionButton, ActionTooltip } from './ActionTooltip';
 import { ChatFileDialog } from './ChatFileDialog';
 import { LocalFilePreviewTabs } from './LocalFilePreviewTabs';
@@ -28,13 +29,6 @@ export function LocalFileBrowser({ onCollapse }: { onCollapse?: () => void }) {
   const getCurrentState = useAppSnapshot();
   const [directory, setDirectory] = useState<LocalDirectory>();
   const [cache, setCache] = useState<Record<string, LocalDirectory>>({});
-  const [query, setQuery] = useState('');
-  const matches = useMemo(() => {
-    const needle = query.toLowerCase().trim();
-    if (!needle || !directory) return;
-    return [directory, ...Object.values(cache)].flatMap(dir => dir.entries.filter(entry =>
-      !entry.directory && entry.path.toLowerCase().includes(needle)));
-  }, [directory, cache, query]);
   const [expanded, setExpanded] = useState(new Set<string>());
   const [selected, setSelected] = useState('');
   const [previews, setPreviews] = useState<LocalFilePreview[]>([]);
@@ -67,7 +61,7 @@ export function LocalFileBrowser({ onCollapse }: { onCollapse?: () => void }) {
   const replaceDirectory = useCallback((root: string | undefined, expectedGeneration: number) => {
     const pending = directoryQueue.current.catch(() => undefined).then(async () => {
       if (generation.current !== expectedGeneration) { return; }
-      setQuery(''); setDirectory(undefined); setCache({}); setExpanded(new Set()); setSelected(''); closePreviews();
+      setDirectory(undefined); setCache({}); setExpanded(new Set()); setSelected(''); closePreviews();
       const previousToken = token.current;
       token.current = '';
       if (previousToken) { await browse({ action: 'close', token: previousToken }).catch(() => undefined); }
@@ -221,23 +215,12 @@ export function LocalFileBrowser({ onCollapse }: { onCollapse?: () => void }) {
       {workspace && <button className="btn" disabled={busy} onClick={() => void run(() => choose(workspace))}>浏览当前项目</button>}
       <button className="btn ghost" disabled={busy} onClick={() => void run(() => choose())}>选择目录</button></div> : <>
       <ActionTooltip label={displayLocalPath(directory.root ?? '')}><p tabIndex={0} className="cg-file-root" onContextMenu={event => showMenu(event, { name: '根目录', path: '', directory: true })}>{displayLocalPath(directory.root ?? '')}</p></ActionTooltip>
-      <label className="workspace-filter"><Search size={14} aria-hidden="true" />
-        <input type="search" aria-label="筛选已加载文件" placeholder="筛选已加载文件" value={query}
-          onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === 'Escape' && query && !event.nativeEvent.isComposing) {
-              event.stopPropagation(); event.preventDefault(); setQuery('');
-            }
-          }} />
-      </label>
-      {matches && <div className="workspace-filter-results">
-        <span role="status">{matches.length} 个匹配文件</span>
-        {matches.map(entry => <button type="button" key={entry.path} title={entry.path} disabled={busy}
-          onClick={() => void run(async () => { await openEntry(entry); setQuery(''); })}>{entry.path}</button>)}
-      </div>}
-      <div hidden={Boolean(matches)} ref={tree} role="tree" aria-label="项目目录树" aria-busy={busy} onKeyDown={navigateFileTree}><LocalFileTree directory={directory} cache={cache} expanded={expanded}
+      <WorkspaceFileFilter key={directory.token} directory={directory} cache={cache} busy={busy}
+        onOpen={(entry, clear) => void run(async () => { await openEntry(entry); clear(); })}>
+      <div ref={tree} role="tree" aria-label="项目目录树" aria-busy={busy} onKeyDown={navigateFileTree}><LocalFileTree directory={directory} cache={cache} expanded={expanded}
         selected={selected} root={directory.root ?? ''} disabled={busy} onOpen={entry => void run(() => openEntry(entry))}
         onMenu={showMenu} /></div>
+      </WorkspaceFileFilter>
       {directory.omitted && <p className="muted">目录较大，仅展示部分文件；请展开子目录浏览。</p>}
     </>}
     {busy && <p className="muted" role="status">正在处理本机文件…</p>}{error && !menu && <p className="browser-error" role="alert">{error}</p>}

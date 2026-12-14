@@ -63,7 +63,14 @@ export function addPromptHistory(history: readonly string[], prompt: string): st
 
 export function matchPromptHistory(history: readonly string[], query: string): string[] {
   const prefix = query.trim();
-  return prefix ? history.filter(item => item !== prefix && item.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())).slice(0, 5) : [];
+  if (!prefix) return [];
+  const normalized = prefix.toLocaleLowerCase();
+  const matches: string[] = [];
+  for (const item of history) {
+    if (item !== prefix && item.toLocaleLowerCase().startsWith(normalized)) matches.push(item);
+    if (matches.length === 5) break;
+  }
+  return matches;
 }
 
 export interface PromptHistoryCursor { index: number; draft: string }

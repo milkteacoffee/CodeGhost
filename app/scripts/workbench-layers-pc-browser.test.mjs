@@ -46,6 +46,10 @@ function supplement(){
     if(command==='local_file_browser'){
       const r=args.request;
       if(r.action==='open')return {root:'D:/fixture/local-files',token:'fixture-grant',path:'',entries:[{name:'nested',path:'nested',directory:true},{name:'demo.ts',path:'demo.ts',directory:false},{name:'image.png',path:'image.png',directory:false}],omitted:false};
+      if(r.action==='list' && !r.path && f.manyFiles) return {path:'',omitted:false,entries:[
+        {name:'nested',path:'nested',directory:true},
+        ...Array.from({length:200},(_,i)=>({name:'large-'+i+'.ts',path:'large-'+i+'.ts',directory:false})),
+      ]};
       if(r.action==='list')return {path:r.path,entries:f.emptyDirectory?[]:r.path?[{name:'inside.md',path:'nested/inside.md',directory:false}]:[{name:'nested',path:'nested',directory:true},{name:'demo.ts',path:'demo.ts',directory:false}],omitted:!!f.omittedDirectory};
       if(r.action==='read'){if(f.failFile){const raw=f.failFile==='string';f.failFile=false;throw raw?'合成非Error文件故障':Error('合成文件暂不可读');}
         return {path:r.path,kind:r.path.endsWith('.png')?'image':'text',content:r.path.endsWith('.png')?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=':'const localPreview = true;\n',truncated:false};}

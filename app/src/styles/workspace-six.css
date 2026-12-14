@@ -137,6 +137,7 @@
   border: 0;
   box-shadow: none;
 }
+#app .cg-local-files .workspace-filter-results + [role="tree"],
 #app .cg-local-files [role="tree"][hidden] { display: none; }
 #app .workspace-filter-results { min-height: 0; overflow: auto; padding: 0 6px; }
 #app .workspace-filter-results > * {
