@@ -64,10 +64,11 @@ test('用量缩写有界，零、小数、负值和非有限值不造成溢出�
   assert.equal(compactUsageNumber(NaN), '—'); assert.equal(compactUsageNumber(Infinity), '—');
 });
 
-test('侧栏保留全屏设置的三组十一个入口，三项进阶功能只通过开发者入口显示', () => {
-  assert.deepEqual(SETTINGS_NAV_GROUPS.map(group => group.label), ['基础设置', '能力设置', '帮助']);
+test('设置四组入口没有重复，进阶功能沿用开发者或技能分类', () => {
+  assert.deepEqual(SETTINGS_NAV_GROUPS.map(group => group.label), ['基础设置', 'Agent 能力', '数据与统计', '帮助']);
+  assert.equal(new Set(SETTINGS_NAV_GROUPS.flatMap(group => [...group.ids])).size, 17);
   const html = renderToStaticMarkup(createElement(SettingsNavigation, { selected: 'shortcuts', onSelect: () => {} }));
-  assert.equal((html.match(/role="tab"/g) ?? []).length, 11);
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 17);
   assert.match(html, /id="settings-tab-appearance"/); assert.match(html, /id="settings-tab-skills"/);
   assert.match(html, /id="settings-tab-developer"[^>]*aria-selected="true"/);
   assert.doesNotMatch(html, /高级功能|id="settings-tab-(?:shortcuts|language|mcp)"/);
@@ -94,7 +95,8 @@ test('历史只在接受用户输入后写入，IME、草稿恢复和显式补�
   assert.ok(accepted > 0 && remember > accepted);
   assert.equal(source.split('promptHistory.remember(text, executionWorkspacePath)').length, 2);
   assert.ok(source.includes('promptHistory.handleKey(e, draft, replaceHistoryPrompt)'));
-  assert.ok(source.includes('输入你的需求…'));
+  assert.ok(source.includes('onCompositionStart={() => promptHistory.setComposing(true)}'));
+  assert.ok(source.includes('onCompositionEnd={() => promptHistory.setComposing(false)}'));
   const hook = readFileSync(new URL('../components/usePromptHistory.ts', import.meta.url), 'utf8');
   assert.match(hook, /event\.nativeEvent\.isComposing/); assert.match(hook, /navigatePromptHistory/);
   assert.doesNotMatch(hook, /fetch\(|invoke\(|console\./);

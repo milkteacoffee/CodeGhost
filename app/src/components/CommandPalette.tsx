@@ -36,7 +36,10 @@ export function CommandPalette() {
       dispatch({ type: 'SET', payload: { sideTab: 'sessions', sidebarCollapsed: false } });
       window.dispatchEvent(new Event(SHOW_ARCHIVED_CONVERSATIONS_EVENT));
     } },
-    { id: 'changes', label: '审查项目文件夹变更', description: '打开文件变更与 Diff 列表', icon: 'i-branch', keywords: 'git diff review changes 审查 变更', shortcut: shortcuts.changes, run: () => dispatch({ type: 'SET', payload: { reviewTab: 'changes', reviewCollapsed: false } }) },
+    { id: 'changes', label: '审查项目文件夹变更', description: '打开文件变更与 Diff 列表', icon: 'i-branch', keywords: 'git diff review changes 审查 变更', shortcut: shortcuts.changes, run: () => {
+      dispatch({ type: 'SET', payload: { sideTab: 'sessions', reviewTab: 'changes', reviewCollapsed: false } });
+      window.dispatchEvent(new Event('codeghost:open-review'));
+    } },
     { id: 'sidebar', label: state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏', description: '切换左侧会话与任务列表，收起后对话区获得完整宽度', icon: 'i-panel-left', keywords: 'sidebar collapse 侧栏 边栏 收起 隐藏 展开', run: () => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'left' } }) },
     { id: 'theme', label: state.themeMode === 'dark' ? '切换到浅色主题' : '切换到深色主题', description: '快速切换应用明暗外观', icon: 'i-gear', keywords: 'theme dark light 主题 深色 浅色', run: () => dispatch({ type: 'SET', payload: { themeMode: state.themeMode === 'dark' ? 'light' : 'dark' } }) },
   ];

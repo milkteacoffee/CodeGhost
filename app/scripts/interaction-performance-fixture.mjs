@@ -47,6 +47,23 @@ export function interactionBackendFixture(environment = globalThis) {
       return { swapped: true, currentValue: args.value };
     }
     if (command === 'get_account_status') return { loggedIn: false };
+    if (command === 'shell_backend_status') return { config: { backend: 'local' }, runs: [] };
+    if (command === 'external_agent' && args.request.command === 'read') return { configs: [] };
+    if (command === 'external_agent' && args.request.command === 'usageHistory') return { version: 1, runs: [], omitted: 0 };
+    if (command === 'code_workspace' && args.payload.command === 'status') return {
+      workspacePath: args.workspacePath, frameworks: [], vectorAvailable: false, networkRequests: 0,
+      index: { workspace_path: args.workspacePath, languages: [], files: 0, symbols: 0, changed_files: 0, last_updated_ms: 0 },
+      policy: { algorithm: 'keyword', deduplicate: true, threshold: 0, ignoreRules: '' }, policyRevision: 'fixture',
+    };
+    if (command === 'model_trace_status') return { mode: 'off', retentionDays: 1, directory: 'D:/fixture/log',
+      fileCount: 0, totalBytes: 0, maxTotalBytes: 33554432, maxFiles: 128 };
+    if (command === 'local_file_browser') {
+      const request = args.request;
+      if (request.action === 'open') return { root: 'D:/fixture/interaction-project', token: 'fixture-grant', path: '',
+        entries: [{ name: 'src', path: 'src', directory: true }], omitted: false };
+      if (request.action === 'list') return { path: request.path, entries: [], omitted: false };
+      if (request.action === 'close') return null;
+    }
     if (command === 'get_default_chat_workspace') return { path: 'D:/fixture/interaction-project', name: '默认对话目录', has_git: false };
     if (command === 'get_system_resources' || command === 'set_agent_memory_limit') return resource;
     if (command === 'execution_log_status') return { configured: true, active: true, directory: 'D:/fixture/log',

@@ -13,6 +13,7 @@ import { interactionBackendFixture } from './interaction-performance-fixture.mjs
 const environment = browserTestEnvironment(import.meta.url);
 const { chromium } = createRequire(import.meta.url)(fileURLToPath(environment.moduleUrl));
 const baseline = process.argv.includes('--baseline');
+const panelAudit = process.argv.includes('--panel-audit');
 const baselineRef = process.env.CODEGHOST_PERFORMANCE_BASELINE ?? 'HEAD';
 const coverage = process.env.CODEGHOST_PERFORMANCE_COVERAGE === 'true';
 const originals = new Map();
@@ -34,6 +35,7 @@ const output = path.resolve(process.env.CODEGHOST_INTERACTION_OUTPUT ?? path.joi
 const CLICK_COUNT = 24;
 const P95_FRAME_BUDGET_MS = 100;
 const MAX_FRAME_BUDGET_MS = 250;
+const timingFailures = [];
 const viewport = { width: Number(process.env.CODEGHOST_DESKTOP_WIDTH ?? 1600),
   height: Number(process.env.CODEGHOST_DESKTOP_HEIGHT ?? 1000) };
 assert.ok(viewport.width >= 1024 && viewport.height >= 720, '只接受桌面窗口尺寸');
@@ -50,6 +52,7 @@ async function measure(name, action, count = CLICK_COUNT) {
   const before = await counts();
   const nativeBefore = await page.evaluate(() => window.__interactionBackend.calls.length);
   const durations = [];
+  const samples = [];
   for (let index = 0; index < count; index += 1) {
     durations.push(await page.evaluate(async command => {
       const start = performance.now();
@@ -60,6 +63,9 @@ async function measure(name, action, count = CLICK_COUNT) {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return performance.now() - start;
     }, action));
+    if (panelAudit) samples.push(await page.evaluate(() => ({
+      heap: performance.memory?.usedJSHeapSize ?? null, nodes: document.getElementsByTagName('*').length,
+    })));
   }
   await page.evaluate(() => window.__interaction.flush());
   const after = await counts();
@@ -72,9 +78,10 @@ async function measure(name, action, count = CLICK_COUNT) {
       result[command] = (result[command] ?? 0) + 1; return result;
     }, {}) };
   report.metrics[name] = value;
+  if (panelAudit) Object.assign(value, { durations, samples });
   if (!baseline) {
-    assert.ok(value.p95Ms <= P95_FRAME_BUDGET_MS, name + ' P95 ' + value.p95Ms + 'ms');
-    assert.ok(value.maxMs <= MAX_FRAME_BUDGET_MS, name + ' max ' + value.maxMs + 'ms');
+    if (value.p95Ms > P95_FRAME_BUDGET_MS) timingFailures.push(name + ' P95 ' + value.p95Ms + 'ms');
+    if (value.maxMs > MAX_FRAME_BUDGET_MS) timingFailures.push(name + ' max ' + value.maxMs + 'ms');
   }
   return value;
 }
@@ -92,6 +99,10 @@ try {
       load(id) { return originals.get(id.replaceAll('\\', '/').split('?')[0]); },
       transform(code, id) {
       const normalized = id.replaceAll('\\', '/').split('?')[0];
+      // 公开检出仅有当前版本时，也使用同样的分页负载。合成条目只存在于本次测试服务器。
+      if (normalized === environment.versionHistory.replaceAll('\\', '/')) {
+        return code + '\nVERSION_HISTORY.splice(1, VERSION_HISTORY.length, ...Array.from({ length: 41 }, (_, index) => ({ ...VERSION_HISTORY[0], version: "v0.0.0." + (41 - index), title: "分页样例" })));';
+      }
       const original = originals.get(normalized);
       code = original ?? code;
       const entries = { 'Chat.tsx': 'Chat', 'Sidebar.tsx': 'Sidebar', 'Review.tsx': 'WorkspaceReview',
@@ -121,6 +132,7 @@ try {
   });
   await context.addInitScript(interactionBackendFixture);
   page = await context.newPage();
+  page.setDefaultTimeout(10000);
   page.on('pageerror', error => report.errors.push(String(error)));
   if (coverage) await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await page.goto(origin + '/interaction-preview');
@@ -129,6 +141,48 @@ try {
   await page.waitForFunction(() => window.__interaction?.read().sessionId === 'interaction-session-0');
   await page.evaluate(() => window.__interaction.flush());
   await page.locator('#chatInput').fill('性能回归保留的草稿');
+  if (panelAudit) {
+    report.scope += ' · 面板与审查专项，堆占用为浏览器采样';
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Performance.enable');
+    const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]));
+    for (const side of ['left', 'right']) {
+      const before = await metrics();
+      const result = await measure(side + '-panel', side);
+      const after = await metrics();
+      for (const name of ['LayoutDuration', 'RecalcStyleDuration', 'ScriptDuration', 'TaskDuration'])
+        result[name + 'Ms'] = 1000 * (after[name] - before[name]);
+      result.peakHeap = Math.max(...result.samples.map(s => s.heap ?? 0));
+    }
+    await cdp.detach();
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+    if (!baseline) await check('审查入口可达，提交草稿和搜索可恢复', async () => {
+      page.setDefaultTimeout(6500);
+      await page.getByRole('button', { name: '搜索会话', exact: true }).click();
+      const search = page.getByRole('searchbox', { name: '搜索会话、任务或历史' });
+      await search.fill('合成会话 1');
+      for (let i = 0; i < 2; i++) await page.locator('[aria-controls="sidebar-panel"]').click();
+      assert.equal(await search.inputValue(), '合成会话 1');
+      await page.getByRole('tab', { name: '变更审查', exact: true }).click();
+      await page.getByRole('tab', { name: '提交历史', exact: true }).click();
+      const commit = page.getByRole('textbox', { name: 'Git 提交说明' });
+      await commit.fill('合成说明不提交');
+      await page.getByRole('tab', { name: '工作区文件' }).click();
+      await page.locator('[aria-controls="review-panel"]').click();
+      await page.keyboard.press('Control+Shift+p');
+      await page.getByRole('combobox', { name: '搜索命令' }).fill('审查项目文件夹变更');
+      await page.keyboard.press('Enter');
+      await page.getByRole('tab', { name: '文件变更', selected: true }).waitFor();
+      await page.getByRole('tab', { name: '提交历史', exact: true }).click();
+      assert.equal(await commit.inputValue(), '合成说明不提交');
+      assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+      await page.screenshot({ path: path.join(output, 'review.png') });
+    });
+    assert.deepEqual(await page.evaluate(() => window.__interactionBackend.unknown), []);
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.blocked, []);
+    report.status = 'passed';
+  } else {
   await check('连续左右侧栏切换且草稿、会话不丢失', async () => {
     const left = await measure('left-panel', 'left');
     const right = await measure('right-panel', 'right');
@@ -150,8 +204,9 @@ try {
   });
   await check('模型与执行方式下拉连续开关', async () => {
     await measure('model-menu', 'selector:.sel-model', 12);
-    assert.equal(await page.locator('.composer-control-anchor .sel[aria-label^="执行方式"]').isVisible(), true);
-    await measure('execution-menu', 'selector:.composer-control-anchor .sel[aria-label^="执行方式"]', 12);
+    const trigger = '.cg-execution-trigger[aria-label^="执行方式"]';
+    assert.equal(await page.locator(trigger).isVisible(), true);
+    await measure('execution-menu', 'selector:' + trigger, 12);
     assert.equal(await page.evaluate(() => window.__interaction.read().modelPanelOpen), false);
     assert.equal(await page.evaluate(() => window.__interaction.read().execPanelOpen), false);
   });
@@ -215,8 +270,13 @@ try {
     if (!baseline && !coverage) assert.equal((await counts()).Chat - before.Chat, 0);
   });
   await check('会话、自动化、历史、审查视图和收起恢复', async () => {
-    const navigation = page.locator(baseline ? '.side-tabs' : '.cg-workspace-navigation');
-    for (const name of [baseline ? '任务' : '自动化', '历史', '会话']) await navigation.getByRole('button', { name, exact: true }).click();
+    const navigation = page.locator('.cg-workspace-navigation');
+    await navigation.getByRole('button', { name: '自动化', exact: true }).click();
+    await page.locator('#automation-title').waitFor();
+    await page.locator('.sidebar .session-item').filter({ has: page.getByText('合成会话 0', { exact: true }) }).click();
+    await page.waitForFunction(() => window.__interaction.read().sessionId === 'interaction-session-0');
+    assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
+    await page.getByRole('button', { name: '搜索会话', exact: true }).click();
     const search = page.getByRole('searchbox', { name: '搜索会话、任务或历史', exact: true });
     await search.fill('合成会话 1');
     const searchNode = await search.elementHandle();
@@ -224,6 +284,7 @@ try {
     await page.locator('[aria-controls="sidebar-panel"]').click();
     if (!baseline) { assert.equal(await search.inputValue(), '合成会话 1'); assert.equal(await searchNode.evaluate(node => node.isConnected), true); }
     await search.fill('');
+    await page.getByRole('tab', { name: '变更审查', exact: true }).click();
     for (const name of ['文件变更', '提交历史']) await page.getByRole('tab', { name, exact: true }).click();
     await page.getByRole('textbox', { name: 'Git 提交说明' }).fill('合成说明不提交');
     await page.locator('[aria-controls="review-panel"]').click();
@@ -232,7 +293,7 @@ try {
     await page.getByRole('tab', { name: '文件变更', exact: true }).click();
     await page.getByRole('combobox', { name: '文件比较基准', exact: true }).click();
     await page.getByRole('option', { name: '任务 · 修改前快照', exact: true }).click();
-    await page.getByRole('tab', { name: '浏览器', exact: true }).click();
+    await page.getByRole('tab', { name: '网页预览', exact: true }).click();
     await page.getByRole('textbox', { name: '网站地址' }).fill('localhost:3000');
     await page.locator('[aria-controls="review-panel"]').click();
     await page.locator('[aria-controls="review-panel"]').click();
@@ -243,14 +304,23 @@ try {
   await check('全部设置分类切页、帮助、反馈和关于可交互', async () => {
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalSettings: true } }));
     await page.locator('#settings-tab-general').waitFor();
-    const tabs = ['general', 'models', 'usage', 'diagnostics', 'feedback', 'about', 'agent', 'language', 'mcp', 'search', 'shortcuts'];
+    const tabs = await page.locator('.settings-tabs [role="tab"]').evaluateAll(nodes => nodes.map(node => node.dataset.section));
+    for (const id of ['general', 'models', 'usage', 'diagnostics', 'feedback', 'about', 'agent', 'skills', 'search', 'developer']) {
+      assert.ok(tabs.includes(id), '缺少设置分类 ' + id);
+    }
     const before = await counts();
     const durations = [];
     const samples = [];
     for (const tab of [...tabs, ...tabs]) {
       durations.push(await page.evaluate(async tab => {
-        const start = performance.now(); document.querySelector('#settings-tab-' + tab).click();
+        const start = performance.now();
+        const button = document.querySelector('#settings-tab-' + tab);
+        button.click();
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        while (button.getAttribute('aria-selected') !== 'true') {
+          if (performance.now() - start > 3000) throw new Error('设置分类未激活 ' + tab);
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
         return performance.now() - start;
       }, tab));
       samples.push({ tab, duration: durations.at(-1) });
@@ -259,7 +329,7 @@ try {
     report.metrics['settings-pages'] = { p95Ms: percentile(durations, 0.95), maxMs: Math.max(...durations),
       chatRenders: (await counts()).Chat - before.Chat, samples };
     if (!baseline && !coverage) assert.equal(report.metrics['settings-pages'].chatRenders, 0);
-    if (!baseline) assert.ok(report.metrics['settings-pages'].p95Ms <= P95_FRAME_BUDGET_MS);
+    if (!baseline && report.metrics['settings-pages'].p95Ms > P95_FRAME_BUDGET_MS) timingFailures.push('settings-pages P95 ' + report.metrics['settings-pages'].p95Ms + 'ms');
     if (!baseline) {
       await page.locator('#settings-tab-about').click();
       const history = page.getByRole('list', { name: 'CodeGhost 历史版本更新记录' });
@@ -279,8 +349,12 @@ try {
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalSettings: false } }));
     await page.getByRole('separator', { name: '调整会话侧栏宽度' }).press('Home');
     await page.getByRole('separator', { name: '调整审查侧栏宽度' }).press('Home');
-    await page.getByRole('button', { name: '查看上下文用量', exact: true }).click();
-    await page.getByRole('button', { name: '调整上下文上限', exact: true }).click();
+    await page.getByRole('button', { name: '上下文用量', exact: true }).click();
+    await page.locator('#context-popover-title').waitFor();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+Shift+p');
+    await page.getByRole('combobox', { name: '搜索命令' }).fill('设置上下文上限');
+    await page.keyboard.press('Enter');
     await page.getByRole('dialog', { name: '对话上限' }).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
@@ -342,10 +416,10 @@ try {
   if (!baseline) await check('命令面板、模型设置、对话选模与本地工具可打开，不跳素材页或丢草稿', async () => {
     await page.evaluate(() => window.dispatchEvent(new Event('codeghost:command-palette')));
     await page.getByRole('dialog', { name: '命令面板', exact: true }).waitFor();
-    await page.getByRole('textbox', { name: '搜索命令' }).fill('侧栏');
+    await page.getByRole('combobox', { name: '搜索命令' }).fill('侧栏');
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalModels: true } }));
-    await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭窗口', exact: true }).click();
+    await page.getByRole('button', { name: '返回工作区', exact: true }).first().click();
     await page.evaluate(() => window.dispatchEvent(new Event('codeghost:generation-studio')));
     assert.equal(await page.getByRole('main', { name: '素材生成工作台', exact: true }).count(), 0);
     assert.equal(await page.getByRole('dialog', { name: '生成素材', exact: true }).count(), 0);
@@ -361,9 +435,9 @@ try {
       if (event === 'maintenance' || event === 'transfer') await page.getByRole('button', { name: '关闭工具库', exact: true }).click();
     }
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { exec: 'plan', model: '' } }));
-    assert.match(await page.locator('.ctrl-models .sel[aria-label^="执行方式"]').textContent(), /先给我看方案/);
+    assert.match(await page.locator('.cg-execution-trigger').textContent(), /仅预览/);
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { exec: 'fullauto', model: 'fixture-model' } }));
-    assert.match(await page.locator('.ctrl-models .sel[aria-label^="执行方式"]').textContent(), /放手去做/);
+    assert.match(await page.locator('.cg-execution-trigger').textContent(), /完全控制/);
     assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
   });
   report.unknown = await page.evaluate(() => window.__interactionBackend.unknown);
@@ -371,6 +445,8 @@ try {
   await page.screenshot({ path: path.join(output, 'desktop.png') });
   assert.deepEqual(report.errors, []);
   report.status = 'passed';
+  }
+  assert.deepEqual(timingFailures, []);
 } catch (error) {
   report.status = 'failed'; report.failure = String(error.stack ?? error);
   if (page) await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => undefined);

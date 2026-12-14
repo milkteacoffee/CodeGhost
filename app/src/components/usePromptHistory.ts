@@ -11,7 +11,14 @@ export function usePromptHistory(workspace: string, conversationKey = '') {
   const [saved, setSaved] = useState(() => ({ key, entries: read(workspace) }));
   const history = saved.key === key ? saved.entries : [];
   const [storageAvailable, setStorageAvailable] = useState(true);
-  const [focused, setFocused] = useState(false);
+  const focused = useRef(false);
+  const [, refreshMatches] = useState(0);
+  const setFocused = (next: boolean) => {
+    if (next === focused.current) return;
+    focused.current = next;
+    // 没有候选时只保留焦点状态，避免打开工具菜单触发整段聊天重绘。
+    if (current.current.entries.length) refreshMatches(value => value + 1);
+  };
   const [composing, setComposing] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const browse = useRef({ index: -1, draft: '' });
@@ -39,7 +46,7 @@ export function usePromptHistory(workspace: string, conversationKey = '') {
     browse.current = { index: -1, draft: '' };
   };
   const edited = () => { browse.current.index = -1; setDismissed(null); };
-  const matches = (draft: string) => focused && !composing && dismissed !== draft ? matchPromptHistory(history, draft) : [];
+  const matches = (draft: string) => focused.current && !composing && dismissed !== draft ? matchPromptHistory(history, draft) : [];
   const handleKey = (event: KeyboardEvent<HTMLTextAreaElement>, draft: string, replace: (value: string) => void) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
     const input = event.currentTarget;

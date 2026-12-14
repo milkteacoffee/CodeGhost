@@ -23,7 +23,8 @@ export function SessionListToolbar({ count, query, onQueryChange, managing, onMa
       const path = event.composedPath();
       const groupToggle = path.some(target => target instanceof Element && target.matches('.conversation-group-heading, .session-folder-toggle, .project-session-group > summary'));
       // 分组展开只改变列表可见性；保留查询，才能展开后继续选择匹配的归档记录。
-      if (root.current && !path.includes(root.current) && !groupToggle) close();
+      const togglePanel = path.some(target => target instanceof Element && target.matches('[aria-controls="sidebar-panel"],[aria-controls="review-panel"]'));
+      if (root.current && !path.includes(root.current) && !groupToggle && !togglePanel) close();
     };
     document.addEventListener('click', outside);
     return () => document.removeEventListener('click', outside);
@@ -37,7 +38,7 @@ export function SessionListToolbar({ count, query, onQueryChange, managing, onMa
             event.preventDefault(); event.stopPropagation(); close(); trigger.current?.focus();
           }
         }} />
-    </div> : <span className="session-list-count">{count} 个会话</span>}
+    </div> : <span className="session-list-count" title={count + ' 个会话'}>{count}<span> 个会话</span></span>}
     <div className="session-list-tools">
       {!managing && onRefresh && <Tooltip label="刷新PC与插件共享历史" placement="right"><button type="button" className="icon-btn" aria-label="刷新共享历史" disabled={refreshing} onClick={onRefresh}><I name="i-refresh" size={14} /></button></Tooltip>}
       <Tooltip label={expanded ? '收起搜索' : '搜索会话'} placement="right">

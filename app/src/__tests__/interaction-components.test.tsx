@@ -4,25 +4,25 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { VersionHistory, VERSION_HISTORY_PAGE_SIZE } from '../components/VersionHistory';
-import { ComposerFrame } from '../components/ComposerFrame';
+const { ComposerFrame } = await import('../components/ComposerFrame');
 import { initialState, useAppDispatch, useAppSelector, useAppState } from '../store/store';
 
 const { ComposerExecutionControl, ComposerModelControl } = await import('../components/ComposerControls');
 
-test('版本历史空集与不足一页明确显示总量，不产生越界页码', () => {
+test('版本历史无记录时隐藏，单页不展示分页，多页保留范围', () => {
   const empty = renderToStaticMarkup(createElement(VersionHistory, { entries: [] }));
-  assert.match(empty, /共 0 条，本页 0–0 条/);
-  assert.ok(empty.includes('第 1/1 页'));
-  assert.equal((empty.match(/disabled=""/g) ?? []).length, 4);
+  assert.equal(empty, '');
   const entry = { version: 'v1', date: '2026-11-03', commit: 'fixture', category: '测试', title: '完整历史' };
   const single = renderToStaticMarkup(createElement(VersionHistory, { entries: [entry] }));
   assert.match(single, /class="latest"/);
   assert.match(single, /完整历史/);
+  assert.doesNotMatch(single, /历史版本分页/);
   assert.equal((single.match(/<li /g) ?? []).length, 1);
   const longer = renderToStaticMarkup(createElement(VersionHistory, { entries: Array.from({ length: 23 }, (_, index) =>
     ({ ...entry, version: 'v' + index, commit: String(index) })) }));
   assert.equal((longer.match(/<li /g) ?? []).length, VERSION_HISTORY_PAGE_SIZE);
-  assert.match(longer, /共 23 条，本页 1–20 条/);
+  assert.match(longer, /本页 1–20 条/);
+  assert.equal((longer.match(/disabled=""/g) ?? []).length, 2);
   assert.ok(longer.includes('第 1/2 页'));
 });
 

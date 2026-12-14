@@ -333,8 +333,15 @@
   #app .chat .chat-head .badge-done { font-size: 0; gap: 0; }
   #app .chat .chat-body, #app .chat .composer { --conversation-inset: 14px; }
 }
-#app[data-theme]:has(.companion-dock) .cg-layout:has(.companion-host) {
-  --conversation-inset: 46px;
+/* 仅给滚动区和输入框留出浮窗空间，避免切栏时整棵消息树重新计算继承样式。 */
+@container workbench (width > 540px) {
+  #app[data-theme]:has(.companion-dock) .cg-layout:has(.companion-host) .chat .chat-body .chat-scroll {
+    padding-inline: 36px;
+  }
+  #app[data-theme]:has(.companion-dock) .cg-layout:has(.companion-host) .chat .composer:not(.composer--landing) {
+    padding-inline: 46px;
+    max-width: calc(var(--conversation-width) + 92px);
+  }
 }
 #app[data-theme]:has(.companion-host, .chat--first-conversation) .companion-dock {
   right: 5px;

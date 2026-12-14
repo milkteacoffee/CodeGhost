@@ -61,6 +61,10 @@
 .right-panel-tabs button:hover { background: var(--surface-2); color: var(--ink); }
 .right-panel-tabs button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); font-weight: 600; }
 .right-panel-tabs button{white-space:nowrap;gap:5px;padding-inline:4px;font-size:12px}
+.right-panel-tabs { container: right-tabs / inline-size; }
+@container right-tabs (max-width: 346px) {
+  .right-panel-tabs > button[role="tab"] span { display: none; }
+}
 .right-review-view, .right-browser-view { display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .right-review-view > .review { flex: 1 1 0; width: 100%; overflow: auto; min-width: 0; }
 .embedded-browser { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; background: var(--canvas); }
