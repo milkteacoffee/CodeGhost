@@ -16,6 +16,8 @@ export interface CodeGhostRelease {
   releasedAt: string;
   format: 'portable-exe';
   signed: false;
+  /** 官网声明，须等原生下载回执才能展示为已验签。 */
+  manifestProof?: { signature: string; sourceCommit: string };
 }
 
 export interface CodeGhostClientConfig {
@@ -87,6 +89,14 @@ export async function fetchCodeGhostClientConfig(): Promise<CodeGhostClientConfi
   compareVersions(release.version, CURRENT_VERSION);
   if (published && (downloadUrl !== 'https://modelghost.cn/downloads/CodeGhost.exe' || release.channel !== 'preview' || release.format !== 'portable-exe' || release.signed !== false)) throw new Error('官网发布信息不符合 Windows 免安装包更新要求');
   if (published && !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('官网发布包缺少有效 SHA-256');
+  const proof = release.manifest_signature as Record<string, unknown> | undefined;
+  let manifestProof: CodeGhostRelease['manifestProof'];
+  if (published && proof !== undefined) {
+    if (!proof || typeof proof.signature !== 'string' || !/^[a-f0-9]{128}$/.test(proof.signature)
+      || typeof proof.source_commit !== 'string' || !/^[a-f0-9]{40}$/.test(proof.source_commit)
+      || proof.target !== 'windows-x86_64') throw new Error('官网发布清单签名格式无效');
+    manifestProof = { signature: proof.signature, sourceCommit: proof.source_commit };
+  }
   return {
     product: 'codeghost',
     docsUrl: asHttpsUrl(raw.docs_url, '文档地址'),
@@ -102,6 +112,7 @@ export async function fetchCodeGhostClientConfig(): Promise<CodeGhostClientConfi
       releasedAt: typeof release.released_at === 'string' ? release.released_at : '',
       format: 'portable-exe',
       signed: false,
+      ...(manifestProof && { manifestProof }),
     },
   };
 }

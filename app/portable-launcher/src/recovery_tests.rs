@@ -156,11 +156,11 @@ fn altered_manifests_payloads_and_sizes_fail_closed_without_touching_source() {
 #[test]
 fn staging_refuses_overwrite_and_rollback_uses_the_existing_atomic_replacement() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("points");
+    let root = temp.path().join("recovery-versions");
     let older = source(temp.path(), "old.exe", b"MZfixture-older");
     let point = create(&root, &older, "0.0.4.6").unwrap();
-    let directory = temp.path().join("update-rollback-fixture");
-    fs::create_dir(&directory).unwrap();
+    let directory = temp.path().join("updates/update-rollback-fixture");
+    fs::create_dir_all(&directory).unwrap();
     stage(&root, &point.sha256, &directory.join("package.exe")).unwrap();
     assert!(stage(&root, &point.sha256, &directory.join("package.exe")).is_err());
     let current = source(temp.path(), "current.exe", b"MZfixture-current");
@@ -173,6 +173,7 @@ fn staging_refuses_overwrite_and_rollback_uses_the_existing_atomic_replacement()
     .unwrap();
     let ticket = super::super::Ticket {
         release: super::super::Release {
+            manifest_signature: None,
             version: point.version,
             sha256: point.sha256,
         },
@@ -181,6 +182,13 @@ fn staging_refuses_overwrite_and_rollback_uses_the_existing_atomic_replacement()
         launcher_pid: std::process::id(),
         launcher_created: 1,
     };
+    super::super::verify_source(&directory, &ticket.release).unwrap();
+    let mut changed = ticket.release.clone();
+    changed.version = "9.9.9".into();
+    assert!(super::super::verify_source(&directory, &changed).is_err());
+    changed.sha256 = "f".repeat(64);
+    assert!(super::super::verify_source(&directory, &changed).is_err());
+    assert!(super::super::verify_source(&temp.path().join("update-rollback-fixture"), &ticket.release).is_err());
     super::super::apply_files(&ticket, &directory, |path| {
         assert_eq!(fs::read(path).unwrap(), b"MZfixture-older");
         Ok(())

@@ -7,7 +7,7 @@ import { acquireUpdateIdle } from './backgroundActivity';
 import { CURRENT_VERSION } from '@generated/version-history';
 
 export interface UpdateCapability { supported: boolean; reason: string }
-export interface UpdateReceipt { version: string; sha256: string; bytes: number }
+export interface UpdateReceipt { version: string; sha256: string; bytes: number; verifiedCommit?: string }
 export interface UpdateProgress { sha256: string; phase: 'downloading' | 'retrying' | 'verifying'; received: number; total: number; retryAttempt?: number; retryLimit?: number }
 export interface AppUpdateSnapshot {
   kind?: 'update' | 'rollback';
@@ -80,6 +80,7 @@ export function createUpdateController(dependencies: UpdateDependencies) {
       const receipt = await dependencies.download(release);
       if (cancelRequested) { await dependencies.cancel(); return; }
       if (receipt.sha256 !== release.sha256 || receipt.version !== release.version
+        || receipt.verifiedCommit !== release.manifestProof?.sourceCommit
         || !Number.isSafeInteger(receipt.bytes) || receipt.bytes < 2 || receipt.bytes > MAX_BYTES) {
         throw new Error('更新包校验结果异常，请重新下载');
       }
@@ -165,7 +166,10 @@ export const appUpdate = createUpdateController({
   check: checkForCodeGhostUpdate,
   capability: async () => isTauri() ? invoke<UpdateCapability>('codeghost_update_capability')
     : { supported: false, reason: '浏览器预览不能替换程序，请在 Windows 单文件免安装版中更新。' },
-  download: release => invoke<UpdateReceipt>('download_codeghost_update', { input: { version: release.version, sha256: release.sha256 }, currentVersion: CURRENT_VERSION }),
+  download: release => invoke<UpdateReceipt>('download_codeghost_update', {
+    input: { version: release.version, sha256: release.sha256, manifestSignature: release.manifestProof?.signature },
+    currentVersion: CURRENT_VERSION,
+  }),
   prepareRollback: id => invoke<UpdateReceipt>('prepare_codeghost_rollback', { id, currentVersion: CURRENT_VERSION }),
   cancel: () => invoke<void>('cancel_codeghost_update'),
   install: sha256 => invoke<void>('install_codeghost_update', { sha256 }),

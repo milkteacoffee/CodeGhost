@@ -77,7 +77,13 @@ try {
   assert.equal(await getCurrentClientVersion(), CURRENT_VERSION);
   assert.equal((await fetchCodeGhostClientConfig()).release.sha256, 'a'.repeat(64));
   assert.equal((await checkForCodeGhostUpdate()).updateAvailable, true);
+  const proof = { signature: 'b'.repeat(128), source_commit: 'c'.repeat(40), target: 'windows-x86_64' };
+  body = { ...official, data: { ...official.data, release: { ...official.data.release, manifest_signature: proof } } };
+  assert.deepEqual((await fetchCodeGhostClientConfig()).release.manifestProof,
+    { signature: proof.signature, sourceCommit: proof.source_commit });
   for (const [field, value] of [
+    ['manifest_signature', null], ['manifest_signature', { ...proof, target: 'macos' }],
+    ['manifest_signature', { ...proof, source_commit: 'abc' }], ['manifest_signature', { ...proof, signature: 'b' }],
     ['version', 'bad'], ['version', ''], ['sha256', 'bad'], ['download_url', 'http://modelghost.cn/downloads/CodeGhost.exe'],
     ['download_url', 'https://untrusted.invalid/CodeGhost.exe'], ['channel', 'stable'], ['format', 'zip'], ['signed', true],
   ] as const) {

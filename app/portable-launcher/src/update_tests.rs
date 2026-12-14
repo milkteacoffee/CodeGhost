@@ -22,6 +22,7 @@ impl Fixture {
         fs::write(directory.join("package.exe"), b"MZfixture-new-only").unwrap();
         let ticket = Ticket {
             release: Release {
+                manifest_signature: None,
                 version: "0.0.0.322".into(),
                 sha256: hash_file(&directory.join("package.exe")).unwrap(),
             },
@@ -183,6 +184,15 @@ fn update_version_and_hash_validation_are_strict() {
 }
 
 #[test]
+fn preview_cannot_silently_discard_an_untrusted_manifest_signature() {
+    for bad in [json!(null), json!({}), json!({"publicKey":"00".repeat(32),"signature":"00".repeat(64)})] {
+        let mut value = release();
+        value["data"]["release"]["manifest_signature"] = bad;
+        assert!(published_release(&value).is_err());
+    }
+}
+
+#[test]
 fn public_manifest_rejects_wrong_product_unpublished_hash_and_url() {
     assert_eq!(published_release(&release()).unwrap().version, "0.0.0.322");
     for (field, value) in [
@@ -208,6 +218,20 @@ fn public_manifest_rejects_wrong_product_unpublished_hash_and_url() {
     let mut data = release();
     data["data"]["release"]["sha256"] = json!("A".repeat(64));
     assert_eq!(published_release(&data).unwrap().sha256, "a".repeat(64));
+}
+
+#[test]
+fn handshake_rechecks_the_exact_ticket_and_helper_before_spawn() {
+    let fixture = Fixture::new();
+    let dir = &fixture.directory;
+    write_ticket(dir, &fixture.ticket).unwrap();
+    drop(lock_helper_inputs(dir, &fixture.ticket).unwrap());
+    let mut changed = fixture.ticket.clone();
+    changed.release.version = "1.2.3.4".into();
+    assert!(lock_helper_inputs(dir, &changed).is_err());
+    fs::write(dir.join("helper.exe"), b"MZother").unwrap();
+    assert!(lock_helper_inputs(dir, &fixture.ticket).is_err());
+    assert_eq!(fs::read(&fixture.ticket.target).unwrap(), b"MZfixture-old-only");
 }
 
 #[test]

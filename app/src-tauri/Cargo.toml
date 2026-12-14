@@ -20,6 +20,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.10"
 
 [dependencies]
+ring = "=0.17.14"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 # Windows 上使用系统证书链。部分国内云服务的 TLS 链无法被插件默认的

@@ -107,7 +107,7 @@ try {
     assert.equal(await build.locator('.about-build-grid').isVisible(), false);
     await build.locator('summary').focus(); await page.keyboard.press('Space');
     assert.ok(await build.locator('.about-build-grid').isVisible());
-    await settings.getByText('当前为未签名研发预览版。', { exact: true }).waitFor();
+    await settings.getByText(/此研发预览包未使用 Windows 代码签名/).waitFor();
     await capture('about-details');
   });
   assert.deepEqual(report.errors, []);

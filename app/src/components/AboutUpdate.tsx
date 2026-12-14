@@ -62,8 +62,12 @@ export function AboutUpdate({ onBackground }: { onBackground?: () => void }) {
         <p>{latest?.title ?? '持续完善 CodeGhost 核心能力'}</p>
         <small title={`构建 ${BUILD_COMMIT} · ${new Date(BUILD_DATE).toLocaleString('zh-CN', { hour12: false })}`}>{latest?.date ?? BUILD_DATE.slice(0, 10)} · Git <code>{RELEASE_COMMIT}</code>{BUILD_DIRTY ? ' · 本地改动' : ''}</small>
       </li></ol>
+      <p className="about-update-note">{rollingBack ? '回退使用本机保存的恢复点，按 SHA-256 核对。'
+          : update.receipt?.verifiedCommit ? <>发布清单已通过独立验签，源码提交 <code title={update.receipt.verifiedCommit}>{update.receipt.verifiedCommit.slice(0, 12)}</code>。</>
+          : release?.manifestProof ? '下载时将核对发布清单签名。'
+          : '当前仅核对官网 SHA-256，未验证独立发布签名。'}此研发预览包未使用 Windows 代码签名。</p>
       <HelpDetails label="产品与更新说明"><p>{PRODUCT_PROMISE} 这是持续改进的目标，不代表已在所有任务上实现最低成本。</p>
-        <p className="about-update-note">下载在后台进行，关闭设置不会中断对话。点击“更新并重启”后自动保存并安装，无需重复确认；有运行任务或保存失败时留在当前版本。保留旧包备份；原包目录须可写，不请求管理员权限。当前为未签名研发预览，官网SHA-256用于核对下载一致性，不是独立发布签名。</p>
+        <p className="about-update-note">下载在后台进行，关闭设置不会中断对话。更新前会自动保存并保留旧包。有运行任务或保存失败时留在当前版本。原包目录须可写，无需管理员权限。</p>
       </HelpDetails>
     </div>
   </section>;

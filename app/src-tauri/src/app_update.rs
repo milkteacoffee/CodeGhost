@@ -136,6 +136,8 @@ pub struct DownloadReceipt {
     version: String,
     sha256: String,
     bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_commit: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -143,6 +145,7 @@ pub struct DownloadReceipt {
 pub struct DownloadInput {
     version: String,
     sha256: String,
+    manifest_signature: Option<String>,
 }
 
 fn origin() -> Result<(PathBuf, u32, u64), String> {
@@ -210,7 +213,8 @@ async fn official_release(
 
 fn bind_release(value: &serde_json::Value, input: &DownloadInput) -> Result<Release, String> {
     let release = portable_update::published_release(value)?;
-    if release.version != input.version || release.sha256 != input.sha256 {
+    if release.version != input.version || release.sha256 != input.sha256
+        || release.manifest_signature.as_ref().map(|s| &s.signature) != input.manifest_signature.as_ref() {
         return Err("官网版本已变化，请重新检查后再下载；不会安装过期候选".into());
     }
     Ok(release)
@@ -221,6 +225,7 @@ fn receipt(prepared: &PreparedUpdate) -> DownloadReceipt {
         version: prepared.ticket.release.version.clone(),
         sha256: prepared.ticket.release.sha256.clone(),
         bytes: prepared.bytes,
+        verified_commit: prepared.ticket.release.manifest_signature.as_ref().map(|s| s.source_commit.clone()),
     }
 }
 
@@ -355,6 +360,10 @@ fn start_helper(prepared: &PreparedUpdate) -> Result<Child, String> {
 }
 
 fn wait_helper(prepared: PreparedUpdate) -> Result<PreparedUpdate, (PreparedUpdate, String)> {
+    let _locks = match portable_update::lock_helper_inputs(prepared.directory.path(), &prepared.ticket) {
+        Ok(locks) => locks,
+        Err(error) => return Err((prepared, format!("无法启动更新助手，{error}"))),
+    };
     let child = match start_helper(&prepared) {
         Ok(child) => child,
         Err(error) => return Err((prepared, error)),
@@ -430,12 +439,6 @@ pub async fn install_codeghost_update<RuntimeType: Runtime>(
         *state.prepared.lock().map_err(|_| "更新状态繁忙")? = Some(prepared);
         return Err("更新包与已确认版本不一致，请重新检查".into());
     }
-    let mut helper = portable_update::checked_open(&prepared.directory.path().join("helper.exe"), false)
-        .map_err(|_| "无法启动更新助手：文件缺失或身份无效")?;
-    let mut magic = [0_u8; 2];
-    std::io::Read::read_exact(&mut helper, &mut magic).map_err(|_| "无法启动更新助手：文件格式无效")?;
-    if magic != *b"MZ" { return Err("无法启动更新助手：不是有效的Windows程序".into()); }
-    drop(helper);
     let result = tauri::async_runtime::spawn_blocking(move || wait_helper(prepared))
         .await
         .map_err(|_| "更新助手检查失败")?;

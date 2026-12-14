@@ -9,6 +9,8 @@ use std::{
 pub const MAX_UPDATE_BYTES: u64 = 80_000_000;
 pub const CONFIG_URL: &str = "https://modelghost.cn/api/public/client-config/codeghost";
 pub const DOWNLOAD_URL: &str = "https://modelghost.cn/downloads/CodeGhost.exe";
+#[path = "update_signature.rs"]
+pub mod signature;
 #[path = "recovery.rs"]
 pub mod recovery;
 #[path = "update_cleanup.rs"]
@@ -16,14 +18,16 @@ mod cleanup;
 pub use cleanup::cleanup_staging;
 type UpdateResult<Value> = std::result::Result<Value, String>;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Release {
     pub version: String,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_signature: Option<signature::ManifestSignature>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Ticket {
     pub release: Release,
@@ -80,10 +84,15 @@ pub fn published_release(value: &serde_json::Value) -> UpdateResult<Release> {
     {
         return Err("官网发布清单无效或尚未开放下载，请稍后重新检查".into());
     }
-    Ok(Release {
+    let candidate = Release {
         version: version.to_owned(),
         sha256,
-    })
+        manifest_signature: release.get("manifest_signature")
+            .map(|raw| serde_json::from_value(raw.clone()).map_err(|_| "发布清单签名格式无效"))
+            .transpose()?,
+    };
+    signature::verify(&candidate)?;
+    Ok(candidate)
 }
 
 fn ordinary(metadata: &fs::Metadata, directory: bool) -> bool {
@@ -299,6 +308,35 @@ fn read_ticket(path: &Path) -> UpdateResult<Ticket> {
         return Err("更新请求缺少有效版本或进程身份".into());
     }
     Ok(ticket)
+}
+
+// 回退只能使用已登记的本机恢复点，不接受清单或请求自行声明的回退标志。
+fn verify_source(directory: &Path, release: &Release) -> UpdateResult<()> {
+    if directory.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("update-rollback-")) {
+        let updates = directory.parent().filter(|p| p.ends_with("updates")).ok_or("回退目录无效")?;
+        let root = updates.parent().ok_or("回退目录无效")?.join("recovery-versions");
+        let point = recovery::read(&root, &release.sha256)?;
+        if point.version != release.version || release.manifest_signature.is_some() {
+            return Err("本地恢复点与已选版本不符".into());
+        }
+        return Ok(());
+    }
+    signature::verify(release)
+}
+
+// Windows 句柄在助手握手前一直拒绝写入和删除，绑定内存中已核对的原始请求。
+pub fn lock_helper_inputs(directory: &Path, ticket: &Ticket) -> UpdateResult<Vec<File>> {
+    let mut locks = lock_ancestors(directory)?;
+    let helper = directory.join("helper.exe");
+    let request = directory.join("request.json");
+    locks.push(checked_open(&helper, false)?);
+    verify_file(&helper, &ticket.previous_sha256)?;
+    locks.push(checked_open(&request, false)?);
+    if read_ticket(&request)? != *ticket {
+        return Err("更新请求已变化，请重新下载".into());
+    }
+    verify_source(directory, &ticket.release)?;
+    Ok(locks)
 }
 
 pub fn copy_verified(source: &Path, target: &Path, expected: &str) -> UpdateResult<()> {
@@ -618,6 +656,7 @@ pub fn apply_request(request: &Path) -> UpdateResult<()> {
         return Err("更新助手请求位置无效".into());
     }
     let ticket = read_ticket(request)?;
+    verify_source(directory, &ticket.release)?;
     let process = LauncherProcess::open(ticket.launcher_pid)?;
     if process.identity(&ticket.target)? != ticket.launcher_created {
         return Err("原启动器进程身份已变化".into());
@@ -636,6 +675,7 @@ pub fn apply_request(request: &Path) -> UpdateResult<()> {
         if directory.join("cancel").exists() {
             return Err("更新已取消，原版本未被替换".into());
         }
+        verify_source(directory, &ticket.release)?;
         apply_files(&ticket, directory, |target| {
             std::process::Command::new(target)
                 .current_dir(target.parent().unwrap())

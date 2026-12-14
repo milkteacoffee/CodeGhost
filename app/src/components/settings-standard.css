@@ -15,7 +15,7 @@
 #app[data-theme] .settings-workspace.modal-settings .settings-disclosure-body > .set-row:first-child { padding-top: 6px; }
 #app[data-theme] .settings-workspace.modal-settings .help-details { box-shadow: none; }
 #app[data-theme] .settings-workspace.modal-settings .help-details-content { margin: 0; padding: 0; }
-#app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button):not(.primary):not(.cg-button--primary):not(.ghost):not(.cg-button--ghost):not(.danger):not(:disabled) { border: 0; background: var(--surface-control); color: var(--ink-2); box-shadow: none; font-weight: 500; }
+#app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button):not(.primary):not(.cg-button--primary):not(.ghost):not(.cg-button--ghost):not(.danger):not(:disabled):where(:not(.about-check-update)) { border: 0; background: var(--surface-control); color: var(--ink-2); box-shadow: none; font-weight: 500; }
 #app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button).primary,
 #app[data-theme] .settings-workspace.modal-settings .cg-button--primary { background: var(--accent-solid); color: #fff; border: 0; font-weight: 600; }
 #app[data-theme] .settings-workspace.modal-settings :is(.btn.ghost, .cg-button--ghost) { background: transparent; color: var(--ink-2); box-shadow: none; }
@@ -32,6 +32,6 @@
 #app[data-theme] .settings-workspace.modal-settings .about-update-inline .about-update-status { margin: 10px 0 14px; }
 #app[data-theme] .settings-workspace.modal-settings .about-hero { display: flex; align-items: center; gap: 14px; padding: 0 0 12px; }
 #app[data-theme] .settings-workspace.modal-settings .about-hero .about-product { flex: 1; min-width: 0; }
-#app[data-theme] .settings-workspace.modal-settings .about-hero .about-check-update { flex-shrink: 0; margin-left: auto; }
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .about-hero .about-check-update { flex-shrink: 0; margin-left: auto; border: 1px solid var(--hairline-2); }
 #app[data-theme] .settings-workspace.modal-settings .version-entry { background: transparent; border: 0; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .settings-disclosure-trigger .settings-disclosure-arrow { transition: none; } }

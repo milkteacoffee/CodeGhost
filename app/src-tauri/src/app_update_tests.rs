@@ -58,11 +58,15 @@ fn update_busy_lease_and_cancellation_are_bounded() {
 #[test]
 fn candidate_is_bound_to_the_current_official_hash() {
     let input = DownloadInput {
+        manifest_signature: None,
         version: "0.0.0.322".into(),
         sha256: "a".repeat(64),
     };
     let mut value = json!({"code":0,"data":{"product":"codeghost","release":{"published":true,"version":"0.0.0.322","sha256":"a".repeat(64),"channel":"preview","format":"portable-exe","signed":false,"download_url":portable_update::DOWNLOAD_URL}}});
     assert!(bind_release(&value, &input).is_ok());
+    assert!(bind_release(&value, &DownloadInput {
+        manifest_signature: Some("a".repeat(128)), ..self::input()
+    }).is_err());
     value["data"]["release"]["sha256"] = json!("b".repeat(64));
     assert!(bind_release(&value, &input).unwrap_err().contains("已变化"));
     value["data"]["release"]["version"] = json!("0.0.0.323");
@@ -119,6 +123,7 @@ fn helper_spawn_failure_keeps_the_current_process_alive() {
         directory,
         ticket: Ticket {
             release: Release {
+                manifest_signature: None,
                 version: "0.0.0.322".into(),
                 sha256: "a".repeat(64),
             },
@@ -135,6 +140,7 @@ fn helper_spawn_failure_keeps_the_current_process_alive() {
 
 fn input() -> DownloadInput {
     DownloadInput {
+        manifest_signature: None,
         version: "0.0.0.322".into(),
         sha256: "a".repeat(64),
     }
@@ -239,6 +245,7 @@ fn download_orchestration_uses_isolated_directory_verifies_and_cancels_without_r
             let result = download_update(
                 context,
                 DownloadInput {
+                    manifest_signature: None,
                     version: input().version,
                     sha256: expected.clone(),
                 },
@@ -340,6 +347,7 @@ fn prepared_fixture() -> PreparedUpdate {
         directory,
         ticket: Ticket {
             release: Release {
+                manifest_signature: None,
                 version: "0.0.0.322".into(),
                 sha256: "a".repeat(64),
             },
@@ -502,9 +510,13 @@ fn helper_progress_child_fixture() {
 fn native_install_reaches_helper_without_dialog_plugin_and_does_not_exit_on_failure() {
     let app = tauri::test::mock_builder().manage(UpdateState::default())
         .build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
-    let prepared = prepared_fixture();
-    // 运行本轮测试程序作为助手：它不接受更新参数，立即退出，不执行任何替换。
-    fs::copy(std::env::current_exe().unwrap(), prepared.directory.path().join("helper.exe")).unwrap();
+    let mut prepared = prepared_fixture();
+    // 使用小于安装包上限的系统查询命令作为假助手，参数无效时立即退出。
+    let helper = prepared.directory.path().join("helper.exe");
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+    fs::copy(system.join("where.exe"), &helper).unwrap();
+    prepared.ticket.previous_sha256 = portable_update::hash_file(&helper).unwrap();
+    portable_update::write_ticket(prepared.directory.path(), &prepared.ticket).unwrap();
     *app.state::<UpdateState>().prepared.lock().unwrap() = Some(prepared);
     let result = tauri::async_runtime::block_on(install_codeghost_update(app.handle().clone(), app.state(), "a".repeat(64)));
     assert!(result.unwrap_err().contains("更新助手未就绪"));

@@ -39,6 +39,20 @@ for (const failure of ['acquire', 'save', 'install', 'none'] as const) {
 
 let checks = 0;
 async function check(name: string, run: () => Promise<void>) { await run(); checks += 1; console.log('✓ ' + name); }
+await check('签名清单必须收到相同源码提交的原生验签回执', async () => {
+  const signed = { ...release, manifestProof: { signature: 'f'.repeat(128), sourceCommit: 'c'.repeat(40) } };
+  for (const verifiedCommit of [undefined, 'a'.repeat(40), signed.manifestProof.sourceCommit]) {
+    const { controller } = fixture({
+      check: async () => ({ currentVersion: '0.0.0.321', config: { ...config, release: signed }, updateAvailable: true }),
+      download: async candidate => {
+        assert.equal(candidate.manifestProof, signed.manifestProof);
+        return { version: release.version, sha256: release.sha256, bytes: 30, verifiedCommit };
+      },
+    });
+    await controller.check(); await controller.download();
+    assert.equal(controller.getSnapshot().status, verifiedCommit === signed.manifestProof.sourceCommit ? 'ready' : 'available');
+  }
+});
 await check('检查、下载、校验后点击即安装，有活动任务时拦截', async () => {
   const { controller, calls } = fixture();
   let notifications = 0; const unsubscribe = controller.subscribe(() => { notifications += 1; });

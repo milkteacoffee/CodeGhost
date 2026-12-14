@@ -111,6 +111,7 @@ pub async fn prepare_codeghost_rollback<RuntimeType: Runtime>(
         )?;
         let ticket = Ticket {
             release: Release {
+                manifest_signature: None,
                 version: point.version,
                 sha256: point.sha256,
             },

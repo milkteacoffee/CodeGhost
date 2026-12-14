@@ -1015,7 +1015,7 @@ export function ModalSettings() {
                 <span>{Math.max(0, VERSION_HISTORY.length - 1)} 个历史版本</span>
               </div>}
               <VersionHistory entries={VERSION_HISTORY.slice(1)} />
-              <div className="about-note">当前为未签名研发预览版。</div><HelpDetails label="版本编号说明"><p>从 CodeGhost Git 产品提交自动生成，首个版本为 v0.0.0.1。每个功能、修复、性能、安全或体验提交对应一个产品版本，从 v0.0.0.1 连续递增；打包提交不会重复占用版本号。底层 Tauri 安装兼容版本仍遵循三段式 SemVer。</p></HelpDetails>
+              <HelpDetails label="版本编号说明"><p>从 CodeGhost Git 产品提交自动生成，首个版本为 v0.0.0.1。每个功能、修复、性能、安全或体验提交对应一个产品版本，从 v0.0.0.1 连续递增；打包提交不会重复占用版本号。底层 Tauri 安装兼容版本仍遵循三段式 SemVer。</p></HelpDetails>
             </div>
           )}
     </SettingsWorkspaceFrame>

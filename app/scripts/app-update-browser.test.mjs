@@ -17,9 +17,10 @@ let server, browser, context, page;
 const check = async (name, run) => { await run(); report.checks.push(name); };
 const capture = async name => { await page.screenshot({ path: path.join(output, name + '.png'), fullPage: true }); report.screenshots.push(name + '.png'); };
 try {
-  server = await createServer({ root: environment.appRoot, configFile: false, envDir: false, publicDir: false, plugins: [tailwindcss(), react()], appType: 'custom',
+  server = await createServer({ root: environment.appRoot, configFile: false, envDir: false, plugins: [tailwindcss(), react()], appType: 'custom',
     cacheDir: path.join(output, 'vite-cache'),
-    resolve: { alias: { '@generated/version-history': environment.versionHistory } }, server: { host: '127.0.0.1', port: 0, strictPort: true } });
+    resolve: { alias: { '@generated/version-history': environment.versionHistory } }, server: { host: '127.0.0.1', port: 0, strictPort: true,
+      watch: { ignored: ['**/src-tauri/**', '**/portable-launcher/**'] } } });
   server.middlewares.use('/app-update-preview', async (_request, response, next) => {
     try { response.setHeader('Content-Type', 'text/html; charset=utf-8'); response.end(await server.transformIndexHtml('/app-update-preview', '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><script type="module" src="/src/__tests__/app-update.browser.tsx"></script></html>')); }
     catch (error) { next(error); }
@@ -57,6 +58,7 @@ try {
         if (read) return [1]; read = true;
         const body = { code: 0, data: { product: 'codeghost', docs_url: 'https://modelghost.cn/codeghost-docs.html', changelog_url: 'https://modelghost.cn/changelog.html', support_url: 'https://modelghost.cn/contact.html', privacy_url: 'https://modelghost.cn/privacy.html',
           release: { channel: 'preview', version: fixture.version, published: true, download_url: 'https://modelghost.cn/downloads/CodeGhost.exe', sha256: 'a'.repeat(64), format: 'portable-exe', signed: false, released_at: '2026-11-02T00:00:00Z' } } };
+        if (fixture.proof) body.data.release.manifest_signature = fixture.proof;
         return [...new TextEncoder().encode(JSON.stringify(body)), 0];
       }
       if (command.startsWith('plugin:http|fetch_cancel')) return null;
@@ -67,7 +69,7 @@ try {
         if (fixture.hold) await new Promise(resolve => { fixture.finish = resolve; });
         if (fixture.cancelled) throw '下载已取消';
         emit({ phase: 'verifying', sha256: 'a'.repeat(64), received: 62_000_000, total: 62_000_000 });
-        return { version: fixture.version, sha256: 'a'.repeat(64), bytes: 62_000_000 };
+        return { version: fixture.version, sha256: 'a'.repeat(64), bytes: 62_000_000, verifiedCommit: fixture.proof?.source_commit };
       }
       if (command === 'cancel_codeghost_update') { fixture.cancelled = true; fixture.finish?.(); return null; }
       if (command === 'install_codeghost_update') { if (fixture.failInstall) throw '更新助手未就绪'; return null; }
@@ -82,10 +84,11 @@ try {
   page.on('dialog', dialog => { report.errors.push('unexpected dialog: '+dialog.message()); void dialog.dismiss(); });
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await page.goto(origin + '/app-update-preview'); await page.locator('#settings-tab-about').click();
-  const region = page.getByRole('region', { name: '官网版本更新' });
+  const region = page.getByRole('region', { name: '版本与更新' });
   await check('关于页自动检查官网最新四段版本，并直接提供下载', async () => {
     await region.getByRole('button', { name: '下载更新', exact: true }).waitFor();
     assert.match(await region.textContent(), /v99.0.0.999/);
+    await region.locator('.about-logo img').evaluate(image => image.decode());
     assert.equal(await page.evaluate(() => window.__updateIpc.calls.filter(call => call.command === 'download_codeghost_update').length), 0);
     await capture('available-desktop');
   });
@@ -95,7 +98,7 @@ try {
       await page.setViewportSize(viewport);
       const button = await region.locator('.about-hero').getByRole('button', { name: '检查更新', exact: true }).boundingBox();
       const product = await region.locator('.about-product').boundingBox();
-      const metadata = await page.locator('.about-build-grid').boundingBox();
+      const metadata = await region.locator('.about-release-timeline').boundingBox();
       assert.ok(button && product && metadata);
       assert.ok(button.x >= product.x + product.width - 1);
       assert.ok(button.x >= 0 && button.x + button.width <= viewport.width && button.y >= 0 && button.y + button.height <= viewport.height);
@@ -159,6 +162,21 @@ try {
     await capture('ready-desktop'); await page.setViewportSize({ width: 1100, height: 760 }); await capture('ready-small-desktop');
     const bounds = await region.boundingBox(); assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 1100);
     assert.equal(await region.getByRole('button', { name: '更新并重启', exact: true }).count(), 1);
+  });
+  await check('只在收到原生验签回执后显示源码，Windows 签名状态单列', async () => {
+    await page.evaluate(async () => {
+      await window.__updateView.discard();
+      window.__updateIpc.proof = { signature: 'b'.repeat(128), source_commit: 'c'.repeat(40), target: 'windows-x86_64' };
+      await window.__updateView.check();
+    });
+    await region.getByRole('button', { name: '产品与更新说明' }).click();
+    await region.getByText(/下载时将核对发布清单签名/).waitFor();
+    assert.doesNotMatch(await region.textContent(), /已通过独立验签/);
+    await region.getByRole('button', { name: '下载更新', exact: true }).click();
+    await region.getByText(/发布清单已通过独立验签/).waitFor();
+    assert.match(await region.textContent(), /cccccccccccc.*未使用 Windows 代码签名/);
+    assert.equal(await page.evaluate(() => window.__updateIpc.calls.findLast(call => call.command === 'download_codeghost_update').args.input.manifestSignature), 'b'.repeat(128));
+    await page.evaluate(() => { delete window.__updateIpc.proof; });
   });
   await check('网络失败不冒充最新，已最新与开发版均不错误提供更新', async () => {
     await page.evaluate(() => window.__updateView.discard());

@@ -32,6 +32,7 @@ fn run() -> Result<(), String> {
     let process = LauncherProcess::open(std::process::id())?;
     let ticket = Ticket {
         release: Release {
+            manifest_signature: None,
             version: "0.0.0.999".into(),
             sha256: update::hash_file(&directory.join("package.exe"))?,
         },
