@@ -43,6 +43,14 @@ test('回环地址与 HTTPS 网关分开处理，拒绝 URL 凭据、附加参�
   }
 });
 
+test('Cockpit 服务地址和完整调用地址统一到同一目录，反向代理前缀保持不变', () => {
+  for (const suffix of ['', '/', '/v1/', '/v1/models', '/v1/responses', '/v1/chat/completions', '/v1/messages']) {
+    assert.deepEqual(gatewayAddress('http://localhost:8100' + suffix, 'cockpit'), { base: 'http://127.0.0.1:8100/v1', local: true });
+  }
+  assert.equal(gatewayAddress('https://proxy.example/pool/v1/models/', 'cockpit').base, 'https://proxy.example/pool/v1');
+  assert.equal(gatewayAddress('https://proxy.example', 'other').base, 'https://proxy.example');
+});
+
 test('跟随模型时仍保留显式输出上限、费用预约和 Anthropic 必填字段', () => {
   const providerId = openSubscriptionGateway('other'), target = { providerId, model: 'demo' };
   const automatic = resolveModelRequestBudget({ target });
@@ -70,7 +78,8 @@ test('原生 Gemini 允许思考预算超过本地估算，同时遵守明确上
 test('订阅主对话实际请求省略默认长度，指定单次上限时保留各协议字段', async () => {
   for (const kind of ['cockpit', 'trae'] as const) {
     const id = openSubscriptionGateway(kind);
-    saveProviderOverride(id, { enabled: true, baseUrl: 'https://gateway.example/v1', localAuth: false, models: ['demo'] });
+    const model = kind === 'cockpit' ? 'workbuddy/acp-demo' : 'demo';
+    saveProviderOverride(id, { enabled: true, baseUrl: 'https://gateway.example/v1', localAuth: false, models: [model] });
     const responses = kind === 'cockpit';
     const wire = responses ? [{ type: 'response.output_text.delta', delta: 'OK' },
       { type: 'response.completed', response: { status: 'completed', usage: { input_tokens: 2, output_tokens: 1 } } }]
@@ -82,12 +91,13 @@ test('订阅主对话实际请求省略默认长度，指定单次上限时保�
         return new Response(wire.map(frame => 'data: ' + (typeof frame === 'string' ? frame : JSON.stringify(frame)) + '\n\n').join(''),
           { headers: { 'content-type': 'text/event-stream' } });
       };
-      const result = await streamChatDetailed(id, 'demo', [{ role: 'user', content: 'synthetic' }], () => undefined,
+      const result = await streamChatDetailed(id, model, [{ role: 'user', content: 'synthetic' }], () => undefined,
         undefined, [], 'synthetic-key', undefined, undefined, { singleProvider: true, maxAttempts: 1, maxOutputTokens: limit });
       assert.equal(result.text, 'OK');
       assert.equal(sent.length, 1);
       assert.equal(sent[0].url, 'https://gateway.example/v1/' + (responses ? 'responses' : 'chat/completions'));
       assert.equal(sent[0].body[responses ? 'max_output_tokens' : 'max_tokens'], limit);
+      assert.equal(sent[0].body.model, model);
       assert.equal(sent[0].body.max_completion_tokens, undefined);
     }
   }

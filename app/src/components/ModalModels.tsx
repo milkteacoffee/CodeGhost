@@ -281,7 +281,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   const baseInput = modelBaseUrlInput(baseUrl, gatewayKind ? '' : insecureHttpOrigin);
   if (gatewayKind && baseUrl.trim()) {
     try {
-      const address = gatewayAddress(baseInput.value);
+      const address = gatewayAddress(baseInput.value, gatewayKind);
       baseInput.value = address.base;
     } catch (error) {
       baseInput.error = error instanceof Error ? error.message : '请检查订阅网关地址';
@@ -598,7 +598,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
       const invalidHeader = headerRows.find((row) => (row.key.trim() && !row.value.trim()) || (!row.key.trim() && row.value.trim()));
       if (invalidHeader) throw new Error('请求头的键和值必须成对填写');
       const existing = getProviderOverride(state.mmProvider);
-      const gateway = existing.subscriptionGateway ? gatewayAddress(baseInput.value) : undefined;
+      const gateway = existing.subscriptionGateway ? gatewayAddress(baseInput.value, existing.subscriptionGateway) : undefined;
       const savedGroupName = selected.type === 'relay' ? validateKeyGroupName(selected.id, groupName) : undefined;
       const mergedPricing: Record<string, ModelPricing> = {};
       for (const [name, draft] of Object.entries(pricingDrafts)) {
@@ -660,6 +660,9 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     autoSave.schedule(draftIdentity, save, 'provider:' + state.mmProvider);
   }, [draftIdentity, loadingCredential, localTab, testing, state.mmProvider]);
 
+  const cockpitModels = gatewayKind === 'cockpit' && discovery.state.phase === 'ready'
+    ? discoveredModels.filter(model => outputProfile(model).type === 'text' && !selectedModels.includes(model))
+    : [];
   const modelOptions = [
     ...(discovery.state.phase === 'ready' ? discoveredModels : []),
     ...manualModels,
@@ -768,7 +771,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
               <Input id="model-base-url" ref={baseUrlRef} type="text" inputMode="url" data-help="直接粘贴供应商控制台提供的接口 URL 即可；系统会按协议规范化并预览请求地址。本机网关支持 localhost 或 127.0.0.1；官方直连可留空使用默认。更改自动保存。" value={baseUrl} aria-invalid={baseUrlTouched && Boolean(baseInput.error || (cur.type === 'relay' && !baseUrl.trim()))} aria-describedby="model-base-url-feedback" onBlur={() => {
                 setBaseUrlTouched(true);
                 if (!baseInput.error) { setBaseUrl(normalizeModelBaseUrl(baseInput.value, protocol)); }
-              }} readOnly={Boolean(getProviderOverride(cur.id).parentProviderId)} onChange={event => setBaseUrl(event.target.value)} placeholder={cur.id === 'qwen' ? '粘贴控制台复制的接口 URL' : cur.base || '粘贴供应商提供的接口 URL'} />
+              }} readOnly={Boolean(getProviderOverride(cur.id).parentProviderId)} onChange={event => setBaseUrl(event.target.value)} placeholder={gatewayKind === 'cockpit' ? 'Cockpit Tools API 服务地址' : cur.id === 'qwen' ? '粘贴控制台复制的接口 URL' : cur.base || '粘贴供应商提供的接口 URL'} />
               {rootId !== cur.id && <div className="hint">地址和协议由供应商统一管理。
                 <button type="button" className="btn" disabled={busy} onClick={() => pick(rootId)}>编辑中转站</button>
               </div>}
@@ -840,6 +843,11 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
             <FieldGroup>
             <div className="mm-catalog-status">
               <button type="button" className="btn ghost" disabled={busy} aria-haspopup="dialog" onClick={() => setManualModelOpen(true)}><Plus size={13} />添加模型</button>
+              {cockpitModels.length > 0 && <button type="button" className="btn ghost" disabled={busy}
+                onClick={() => {
+                  setSelectedModels(current => [...new Set([...current, ...cockpitModels])]);
+                  if (!defaultChatModel) setSelectedModel(cockpitModels[0]);
+                }}><Plus size={13} />启用全部对话模型（{cockpitModels.length}）</button>}
               <span role="status" aria-live="polite" data-phase={discovery.state.phase}>
                 {discovery.state.message}
               </span>

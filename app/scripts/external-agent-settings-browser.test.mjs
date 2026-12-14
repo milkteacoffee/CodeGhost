@@ -41,7 +41,9 @@ try {
         if (command === 'set_api_key') { keys.set(args.providerId, args.apiKey); return; }
         if (command === 'discover_model_catalog') {
           state.catalogs.push(args.baseUrl);
-          return [{ id: 'synthetic-gateway-model', capabilities: { tools: true } }];
+          return [{ id: 'synthetic-gateway-model', capabilities: { tools: true } },
+            { id: 'custom-agent/routed', capabilities: { tools: true } },
+            { id: 'image-source', capabilities: { outputType: 'image' } }];
         }
         if (command !== 'external_agent') return original(command, args);
         const request = args.request; state.calls.push({ ...request, workspacePath: args.workspacePath });
@@ -126,11 +128,14 @@ try {
       await page.getByText('远程订阅网关必须使用 HTTPS', { exact: true }).first().waitFor({ timeout: 4000 });
       assert.deepEqual(await page.evaluate(() => window.__externalFixture.catalogs), []);
     }
-    await address.fill('http://localhost:9000/v1/responses');
+    await address.fill(ide ? 'http://localhost:9000/v1/responses' : 'http://localhost:9000');
     await address.blur();
     if (!ide) {
       const model = page.locator('[data-model="synthetic-gateway-model"] input[type="checkbox"]');
-      await model.check({ timeout: 6000 });
+      await page.getByRole('button', { name: '启用全部对话模型（2）' }).click({ timeout: 6000 });
+      assert.equal(await model.isChecked(), true);
+      assert.equal(await page.locator('[data-model="custom-agent/routed"] input').isChecked(), true);
+      assert.equal(await page.locator('[data-model="image-source"] input').isChecked(), false);
       assert.deepEqual(await page.evaluate(() => window.__externalFixture.catalogs), ['http://127.0.0.1:9000/v1']);
     }
     await native.click();

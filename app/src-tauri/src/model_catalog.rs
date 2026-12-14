@@ -9,13 +9,20 @@ pub struct ModelCatalogEntry {
 
 fn capabilities(item: &Value) -> Map<String, Value> {
     let mut result = Map::new();
-    let sources = [item.get("capabilities").unwrap_or(&Value::Null), item];
+    let sources = [item.get("capabilities").unwrap_or(&Value::Null), item, &item["model_info"]];
     for (field, aliases) in [
         ("vision", &["vision", "supports_vision"][..]),
         ("tools", &["tools", "supports_tools", "supports_function_calling"][..]),
     ] {
         if let Some(value) = sources.iter().find_map(|source| aliases.iter().find_map(|alias| source.get(alias)?.as_bool())) {
             result.insert(field.into(), Value::Bool(value));
+        }
+    }
+    if let Some(flags) = item.get("capabilities").and_then(Value::as_array) {
+        for field in ["tools", "vision"] {
+            if flags.iter().any(|value| value.as_str() == Some(field)) {
+                result.entry(field.to_owned()).or_insert(Value::Bool(true));
+            }
         }
     }
     let context = sources.iter().find_map(|source| {
@@ -54,11 +61,12 @@ fn capabilities(item: &Value) -> Map<String, Value> {
         [("image", "image"), ("video", "video"), ("audio", "audio-speech"), ("text", "text")].iter()
             .find_map(|(modality, output)| values.iter().any(|value| value.as_str() == Some(modality)).then_some(*output))
     });
-    if let Some(output_type) = output_type.or(inferred_output) {
+    let image_source = item.get("cockpit_image").and_then(Value::as_bool) == Some(true);
+    if let Some(output_type) = output_type.or(inferred_output).or(image_source.then_some("image")) {
         result.insert("outputType".into(), output_type.into());
     }
     let input_modalities = item.get("architecture").and_then(|value| value.get("input_modalities"))
-        .or_else(|| item.get("input_modalities")).and_then(Value::as_array);
+        .or_else(|| item.get("input_modalities")).or_else(|| item["model_info"].get("input_modalities")).and_then(Value::as_array);
     if let Some(input_modalities) = input_modalities {
         for (field, modality) in [("vision", "image"), ("audioInput", "audio")] {
             result.entry(field.to_owned()).or_insert_with(|| Value::Bool(input_modalities.iter().any(|value| value.as_str() == Some(modality))));
@@ -93,6 +101,24 @@ pub fn parse_model_catalog(body: &Value) -> Result<Vec<ModelCatalogEntry>, Strin
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cockpit_catalog_preserves_routed_names_and_separates_image_sources() {
+        let models = parse_model_catalog(&json!({"data":[
+            {"id":"workbuddy/acp-demo","capabilities":["completion","tools","vision","thinking"],
+                "model_info":{"context_length":128000,"input_modalities":["text","image"]}},
+            {"id":"custom-source","cockpit_image":true},
+            {"id":"workbuddy/acp-demo"},
+            {"id":"custom-text","cockpit_image":false}
+        ]})).unwrap();
+        assert_eq!(models.len(), 3);
+        assert_eq!(models[0].id, "workbuddy/acp-demo");
+        assert_eq!(models[0].capabilities["contextTokens"], 128000);
+        assert_eq!(models[0].capabilities["tools"], true);
+        assert_eq!(models[0].capabilities["vision"], true);
+        assert_eq!(models[1].capabilities["outputType"], "image");
+        assert!(models[2].capabilities.get("outputType").is_none());
+    }
 
     #[test]
     fn native_multimodal_outputs_are_preserved_without_inventing_generation_from_input() {

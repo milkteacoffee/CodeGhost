@@ -160,7 +160,8 @@ export async function ideConfiguration(request: IdeConfigurationRequest = {}, cr
         || !['openai', 'anthropic', 'responses'].includes(request.protocol ?? '')) throw new Error('模型配置格式无效');
       if (new Set(request.models.map(model => model.trim())).size !== request.models.length) throw new Error('模型 ID 不能重复');
       if (request.nativeOutput !== undefined && typeof request.nativeOutput !== 'boolean') throw new Error('回复长度设置无效');
-      const gateway = getProviderOverride(id).subscriptionGateway ? gatewayAddress(request.baseUrl?.trim() ?? '') : undefined;
+      const gatewayKind = getProviderOverride(id).subscriptionGateway;
+      const gateway = gatewayKind ? gatewayAddress(request.baseUrl?.trim() ?? '', gatewayKind) : undefined;
       const baseUrl = gateway ? normalizeModelBaseUrl(gateway.base, request.protocol!) : request.baseUrl?.trim();
       if (gateway && !buildModelEndpoint(baseUrl!, request.protocol!)) throw new Error('订阅网关地址与协议不匹配');
       if (request.baseUrl && !isSafeModelBaseUrl(request.baseUrl)) throw new Error('地址须使用 HTTPS 或本机 HTTP，且不含凭据和查询参数');

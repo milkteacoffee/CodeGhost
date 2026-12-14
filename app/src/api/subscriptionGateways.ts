@@ -27,13 +27,18 @@ export function openSubscriptionGateway(kind: SubscriptionGateway): string {
   return id;
 }
 
-export function gatewayAddress(value: string): { base: string; local: boolean } {
+export function gatewayAddress(value: string, kind?: SubscriptionGateway): { base: string; local: boolean } {
   let url: URL;
   try { url = new URL(value); } catch { throw new Error('请填写有效的订阅网关地址'); }
   if (url.username || url.password || /[?#\\]/.test(value) || !['https:', 'http:'].includes(url.protocol)) {
     throw new Error('订阅网关地址不能包含凭据、查询参数或片段');
   }
   if (url.hostname === 'localhost' && url.protocol === 'http:') url.hostname = '127.0.0.1';
+  if (kind === 'cockpit') {
+    // 支持服务根地址和完整调用地址，保留反向代理的路径前缀。
+    const path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|responses|models|messages)$/, '');
+    url.pathname = path || '/v1';
+  }
   const local = url.hostname === '127.0.0.1' || url.hostname === '[::1]';
   if (!local && url.protocol !== 'https:') throw new Error('远程订阅网关必须使用 HTTPS');
   return { base: url.href.replace(/\/+$/, ''), local };
