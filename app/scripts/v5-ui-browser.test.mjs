@@ -70,6 +70,7 @@ try {
 
   await waitFor("Boolean(document.querySelector('#export'))");
   await waitFor("document.body.textContent.includes('检查已关联')");
+  assert.match(await evaluate("document.querySelector('.file-verification-valid').title"), /已批准的计划.*代码 a{12}.*环境 c{12}/);
   assert.equal(await evaluate("document.querySelectorAll('.file-verification-unknown').length"),1);
   // 连接限制的真实设置入口与主输入区去重，由model-settings场景独立验证。
   checks.push('逐文件验证保留已关联与未归属状态');
@@ -97,6 +98,7 @@ try {
   checks.push('导入先审阅与核对，主动写入草稿，不自动发送或执行');
   await evaluate("window.v5.changeVersion()");
   await waitFor("document.body.textContent.includes('需复验')");
+  await waitFor("document.querySelector('.file-verification-stale')?.title.includes('文件或依赖变更记录已变化')");
   await evaluate("document.querySelector('.usage-request-audit summary').click()");
   assert.ok((await evaluate("document.querySelector('.usage-request-audit').textContent")).includes('provider-claimed'));
   await evaluate("document.querySelector('button[aria-label=MCP无状态模式]').click()");

@@ -20,7 +20,7 @@ const invoke=async(cmd:string,args:any)=>{
 };
 Object.assign(window,{__CODEGHOST_TEST__:true,__TAURI__:{core:{invoke}},__TAURI_INTERNALS__:{invoke},v5:{exports,changeVersion:()=>{changed=true;window.dispatchEvent(new Event('focus'));}}});
 const session={id:'fixture',title:'修复本地任务',messages:[{t:'text',text:'PRIVATE_TRANSCRIPT_MUST_NOT_EXPORT'}]} as Session;
-const verification={status:'passed' as const,codeVersion:baseline as any,evidenceScope:{runId:'run',paths:['src/main.ts'],basis:'approved-plan' as const,recordedAt:new Date().toISOString()}};
+const verification={status:'passed' as const,exitCode:0,codeVersion:baseline as any,evidenceScope:{runId:'run',paths:['src/main.ts'],basis:'approved-plan' as const,recordedAt:new Date().toISOString()}};
 export function Fixture(){
   const[open,setOpen]=useState(false),[imported,setImported]=useState<HandoffPackage>(),[prompt,setPrompt]=useState('原草稿'),[mcp,setMcp]=useState({...newMcpServer(),transport:'http' as const});
   return <div id="app" data-theme="dark" style={{display:'block',minHeight:'100vh',padding:32,background:'var(--canvas)',color:'var(--ink)'}}><main style={{maxWidth:960,margin:'auto'}}>

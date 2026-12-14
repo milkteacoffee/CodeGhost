@@ -33,7 +33,7 @@ const version={fingerprint:'a'.repeat(64),files:2,scope:'non-ignored-workspace' 
 test('代码、进程重启、工具链与依赖活动任一变化均使旧通过失效',()=>{
   assert.equal(verificationVersionStatus(version,{...version}),'valid');
   for(const key of ['fingerprint','runtimeId','environmentFingerprint','mutationRevision'] as const)assert.equal(verificationVersionStatus(version,{...version,[key]:'f'.repeat(64)}),'stale');
-  const record={status:'passed' as const,codeVersion:version,evidenceScope:{runId:'run-1',paths:['src/a.ts'],basis:'approved-plan' as const,recordedAt:new Date().toISOString()}};
+  const record={status:'passed' as const,exitCode:0,codeVersion:version,evidenceScope:{runId:'run-1',paths:['src/a.ts'],basis:'approved-plan' as const,recordedAt:new Date().toISOString()}};
   assert.equal(fileVerificationStatus('src/a.ts',record,version),'valid');assert.equal(fileVerificationStatus('src/b.ts',record,version),'unknown');
   assert.equal(fileVerificationStatus('src/a.ts',record,{...version,runtimeId:'f'.repeat(64)}),'stale');
 });
