@@ -150,15 +150,16 @@ impl WorkspaceSnapshot {
     }
 
     pub fn code_version(&self) -> Option<WorkspaceCodeVersion> {
-        if self.reason.is_some() || self.mutation_revision.is_none()
-            || crate::verification_watch::stamp(Path::new(&self.workspace)).ok()!=self.mutation_revision { return None; }
+        if self.reason.is_some() { return None; }
+        let (stamp, branch_unverified) = crate::verification_watch::stamp_with_branch(Path::new(&self.workspace)).ok()?;
+        if self.mutation_revision.as_ref()? != &stamp { return None; }
         let mut hash = Sha256::new();
         for value in std::iter::once(self.workspace.as_str()).chain(self.files.iter().flat_map(|(path, digest)| [path.as_str(), digest.as_str()])) {
             hash.update((value.len() as u64).to_le_bytes());
             hash.update(value.as_bytes());
         }
         Some(WorkspaceCodeVersion { mutation_revision:self.mutation_revision.clone()?,runtime_id: crate::verification_environment::runtime_id().into(),
-            branch_unverified: self.files.contains_key(".git") || Path::new(&self.workspace).join(".git").is_file(),
+            branch_unverified,
             environment_fingerprint: self.environment_fingerprint.clone(),
             fingerprint: format!("{:x}", hash.finalize()), files: self.files.len(),
             scope: "non-ignored-workspace".into(), captured_at: std::time::SystemTime::now()

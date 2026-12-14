@@ -122,6 +122,7 @@ fn begin_with_mode(root: &Path, task_id: &str, paths: Vec<String>, branch_mode: 
     }
     isolation.status = "running".into();
     save(root, &isolation)?;
+    crate::verification_worktree::register(root, &path, &isolation);
     Ok(isolation)
 }
 
@@ -353,6 +354,7 @@ fn cleanup(root: &Path, isolation: &mut Isolation) -> RefactorResult<()> {
     let path = validate(root, isolation)?;
     refactor_git::checked(root, &["worktree", "remove", "--force", &refactor_git::argument_path(&path)], None)?;
     if path.exists() { return Err("Git返回成功但Worktree目录仍存在".into()); }
+    crate::verification_worktree::unregister(&path);
     isolation.status = "cleaned".into();
     save(root, isolation)
 }
@@ -369,6 +371,7 @@ pub fn inspect(root: &Path, id: &str) -> RefactorResult<serde_json::Value> {
     refactor_git::checked(&path, &["merge-base", "--is-ancestor", &isolation.baseline_head, "HEAD"], None)?;
     let range = format!("{}..HEAD", isolation.baseline_head);
     let commits = refactor_git::text(&path, &["rev-list", "--count", &range])?.parse::<usize>().map_err(|_| "提交计数无效")?;
+    if isolation.status == "running" { crate::verification_worktree::register(root, &path, &isolation); }
     Ok(serde_json::json!({ "id": id, "commits": commits, "elapsedMs": now_ms().saturating_sub(isolation.created_at_ms) }))
 }
 

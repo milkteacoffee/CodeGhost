@@ -35,12 +35,12 @@ fn relevant(root:&Path,path:&Path)->bool{
 
 // Notifications can arrive after a version request. Bind HEAD synchronously
 // even when two branches point to the same commit.
-fn branch_stamp(root: &Path) -> Result<[u8; 32], String> {
+fn branch_stamp(root: &Path) -> Result<([u8; 32], bool), String> {
     use crate::refactor_fs::{is_link, open_checked};
     use std::{fs, io::{ErrorKind, Read}};
     let git = root.join(".git");
     let meta = match fs::symlink_metadata(&git) {
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok([0; 32]),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(([0; 32], false)),
         Err(_) => return Err("无法核对 Git 目录".into()),
         Ok(meta) => meta,
     };
@@ -56,8 +56,15 @@ fn branch_stamp(root: &Path) -> Result<[u8; 32], String> {
     if data.is_empty() || data.len() as u64 != file_meta.len() { return Err("Git 分支记录不完整".into()); }
     let mut hash = Sha256::new();
     hash.update([meta.is_dir() as u8]);
-    hash.update(data);
-    Ok(hash.finalize().into())
+    hash.update(&data);
+    let mut unverified = !meta.is_dir();
+    if unverified {
+        if let Some(binding) = crate::verification_worktree::stamp(root, &data) {
+            hash.update(binding);
+            unverified = false;
+        }
+    }
+    Ok((hash.finalize().into(), unverified))
 }
 
 #[cfg(test)]
@@ -134,6 +141,10 @@ mod tests {
     }
 }
 pub fn stamp(root:&Path)->Result<String,String>{
+    stamp_with_branch(root).map(|(stamp, _)| stamp)
+}
+
+pub fn stamp_with_branch(root:&Path)->Result<(String, bool),String>{
     let mut watches=WATCHES.get_or_init(||Mutex::new(BTreeMap::new())).lock().map_err(|_|"验证监听不可用")?;
     if watches.get(root).is_some_and(|v|v.failed.load(Ordering::SeqCst)){watches.remove(root);return Err("验证监听失效，不能沿用证据".into());}
     if !watches.contains_key(root){
@@ -160,8 +171,9 @@ pub fn stamp(root:&Path)->Result<String,String>{
     drop(watches);
     let mut hash = Sha256::new();
     hash.update(identity);
-    hash.update(branch_stamp(root)?);
+    let (branch, unverified) = branch_stamp(root)?;
+    hash.update(branch);
     if failed.load(Ordering::SeqCst) { return Err("验证监听失效，不能沿用证据".into()); }
     hash.update(revision.load(Ordering::SeqCst).to_le_bytes());
-    Ok(format!("{:x}",hash.finalize()))
+    Ok((format!("{:x}",hash.finalize()), unverified))
 }

@@ -138,6 +138,7 @@ mod workspace_version;
 mod verification_session;
 mod verification_environment;
 mod verification_watch;
+mod verification_worktree;
 mod child_environment;
 mod atomic_text;
 mod login_state;

@@ -1,6 +1,33 @@
 use super::*;
 
 #[test]
+fn managed_worktree_snapshots_bind_the_registered_branch_and_both_pointers() {
+    use crate::workspace_changes::WorkspaceSnapshot;
+    for branched in [false, true] {
+        let directory = repository();
+        let root = directory.path().canonicalize().unwrap();
+        let mut isolation = begin_with_mode(&root, "验证工作树", vec!["src/a.ts".into()], branched).unwrap();
+        let path = PathBuf::from(&isolation.path);
+        let snapshot = WorkspaceSnapshot::capture(&path);
+        assert!(!snapshot.code_version().unwrap().branch_unverified);
+        crate::verification_worktree::unregister(&path);
+        assert!(snapshot.code_version().is_none());
+        assert!(WorkspaceSnapshot::capture(&path).code_version().unwrap().branch_unverified);
+        inspect(&root, &isolation.id).unwrap();
+        assert!(!WorkspaceSnapshot::capture(&path).code_version().unwrap().branch_unverified);
+        let admin = root.join(".git/worktrees").join(path.file_name().unwrap());
+        for file in [admin.join("HEAD"), admin.join("gitdir"), path.join(".git")] {
+            let saved = fs::read(&file).unwrap();
+            fs::write(&file, "gitdir: ../outside\n").unwrap();
+            assert!(snapshot.code_version().is_none());
+            assert!(WorkspaceSnapshot::capture(&path).code_version().is_none_or(|v| v.branch_unverified));
+            fs::write(&file, saved).unwrap();
+        }
+        cleanup(&root, &mut isolation).unwrap();
+    }
+}
+
+#[test]
 fn reviewed_worktree_integrates_exact_legacy_bytes_without_utf8_conversion() {
     let directory=repository();let root=directory.path().canonicalize().unwrap();
     let before=crate::encoded_text::write_bytes(None,"中文=old\r\n",Some("gb18030"),None,4096).unwrap();
