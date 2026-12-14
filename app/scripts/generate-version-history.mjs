@@ -37,10 +37,13 @@ const runGit = args => execFileSync('git', ['-C', gitRoot, ...args], {
 
 // Public source archives and shallow clones have no private release history.
 const policy = JSON.parse(readFileSync(resolve(appRoot, 'version-policy.json'), 'utf8'));
-if (policy.schemaVersion !== 1 || !/^\d+\.\d+\.\d+\.\d+$/.test(policy.sourceVersion)
-  || policy.sourceVersion.split('.').some(part => Number(part) > 65535)
-  || !/^\d{4}-\d{2}-\d{2}$/.test(policy.sourceDate) || !policy.sourceTitle) {
-  throw new Error('Invalid public source version');
+if (policy?.schemaVersion !== 1 || typeof policy.sourceVersion !== 'string'
+  || !/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){3}$/.test(policy.sourceVersion)
+  || policy.sourceVersion === '0.0.0.0' || policy.sourceVersion.split('.').some(part => Number(part) > 65535)
+  || typeof policy.sourceDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(policy.sourceDate)
+  || !Number.isFinite(Date.parse(policy.sourceDate)) || new Date(policy.sourceDate).toISOString().slice(0, 10) !== policy.sourceDate
+  || typeof policy.sourceTitle !== 'string' || !/\p{Script=Han}/u.test(policy.sourceTitle)) {
+  throw new Error('公开版本策略格式无效，请核对四段版本号、日期和中文说明');
 }
 const history = [{ version: 'v' + policy.sourceVersion, date: policy.sourceDate, commit: 'unknown',
   category: '体验', title: policy.sourceTitle }];
