@@ -82,6 +82,46 @@ test('deny在fullauto仍拒绝且不请求审批或执行命令', async () => {
     onApprovalRequest: async () => assert.fail('禁止操作不能询问升级') }));
   assert.equal(calls.length, 1);
 });
+test('签发期间取消时只撤销一次，不再准备命令', async () => {
+  const controller = new AbortController();
+  const original = window.__TAURI_INTERNALS__.invoke;
+  window.__TAURI_INTERNALS__.invoke = async (name, args) => {
+    const value = await original(name, args);
+    if (name === 'begin_run_access') controller.abort(new Error('stop during grant'));
+    return value;
+  };
+  await assert.rejects(run({ signal: controller.signal }), error => error === controller.signal.reason);
+  assert.deepEqual(calls.map(item => item.command), ['discover_project_checks', 'begin_run_access', 'revoke_run_access']);
+});
+
+test('审批期间取消必须等待唯一撤销回执，并保留迟到失败与原始中断', async () => {
+  const controller = new AbortController();
+  const original = window.__TAURI_INTERNALS__.invoke;
+  const failure = new Error('revocation failed');
+  const pending = Promise.withResolvers();
+  window.__TAURI_INTERNALS__.invoke = async (name, args) => {
+    const value = await original(name, args);
+    if (name === 'revoke_run_access') return pending.promise;
+    return value;
+  };
+  const checking = run({ signal: controller.signal,
+    permissionPolicy: { version: 1, allow: [], deny: [], ask: [{ tool: 'exec_command' }] },
+    onApprovalRequest: async () => {
+      controller.abort(new Error('stop during approval'));
+      setImmediate(() => pending.reject(failure));
+      return 'approve';
+    },
+  });
+  await assert.rejects(checking, error => {
+    assert.match(error.message, /授权撤销未确认/);
+    assert.deepEqual(error.cause.errors, [controller.signal.reason, failure]);
+    return true;
+  });
+  assert.deepEqual(calls.map(item => item.command),
+    ['discover_project_checks', 'begin_run_access', 'prepare_command', 'revoke_run_access', 'discard_command']);
+  assert.equal(events.length, 0);
+});
+
 test('预先取消保留原始原因，零命令', async () => {
   const parent = new AbortController();
   parent.abort('fixture stop');

@@ -47,7 +47,10 @@ export async function verifyIsolatedCandidate(result: AgentRunResult, options: A
     const grant = await beginRunAccess({ ...options, projectRootPath: options.workspacePath,
       accessScope: 'project', computerAllowed: false, computerTarget: undefined });
     let revokeError: unknown;
-    const revoke = () => { if (grant) void revokeRunAccess(grant).catch(error => { revokeError = error; }); };
+    let revocation: Promise<void> | undefined;
+    const revoke = () => {
+      if (grant) revocation ??= revokeRunAccess(grant).catch(error => { revokeError = error; });
+    };
     options.signal?.addEventListener('abort', revoke, { once: true });
     let outcome: ToolResult | undefined;
     let executionFailed = false;
@@ -55,6 +58,7 @@ export async function verifyIsolatedCandidate(result: AgentRunResult, options: A
     let commandApproval: ToolCommandPlan | undefined;
     let rejected = false;
     try {
+      options.signal?.throwIfAborted();
       const context = { workspacePath: options.workspacePath, sessionId: options.sessionId,
         executionMode: grant ? { grant } : options.mode || 'autoedit' as const, signal: options.signal };
       commandApproval = await prepareToolCommand(call, context);
@@ -72,7 +76,8 @@ export async function verifyIsolatedCandidate(result: AgentRunResult, options: A
       executionFailed = true; executionFailure = error;
     } finally {
       options.signal?.removeEventListener('abort', revoke);
-      if (grant) await revokeRunAccess(grant).catch(error => { revokeError = error; });
+      revoke();
+      await revocation;
       if (commandApproval) await discardCommand(commandApproval.intent);
     }
     const stopped = getStopUnconfirmed(executionFailure) ? executionFailure : outcome?.stopFailure
