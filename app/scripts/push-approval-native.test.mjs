@@ -7,12 +7,16 @@ import {promisify} from 'node:util';
 import {mkdir,mkdtemp,readFile,writeFile,realpath,rm} from 'node:fs/promises';
 import path from 'node:path';
 
-for(const scenario of ['approve','changed','reject','unattended','shell-approve','shell-change','shell-reject'])test('准确新包推送审批 / '+scenario,{timeout:60000},async()=>{
+// Separate evidence even when several CLI suites run against the same build.
+const parent=path.resolve(import.meta.dirname,'../../.dgb-local/push-approval-native');
+await mkdir(parent,{recursive:true});
+const evidence=await mkdtemp(path.join(parent,'run-'));
+
+for(const scenario of ['approve','changed','reject','unattended','shell-approve','shell-change','shell-reject','remote-race','shell-remote-race'])test('准确新包推送审批 / '+scenario,{timeout:60000},async()=>{
   const shell=scenario.startsWith('shell-');
   const executable=process.env.CODEGHOST_NATIVE_EXE,expected=process.env.CODEGHOST_NATIVE_EXPECTED_SHA;
   assert(executable&&path.isAbsolute(executable));assert.match(expected??'',/^[a-f0-9]{64}$/);
   assert.equal(createHash('sha256').update(await readFile(executable)).digest('hex'),expected);
-  const evidence=path.resolve(import.meta.dirname,'../../.dgb-local/push-approval-native');await mkdir(evidence,{recursive:true});
   const root=await mkdtemp(path.join(evidence,'case-')),workspace=path.join(root,'workspace'),repo=path.join(workspace,'repo'),remote=path.join(workspace,'remote.git');
   await mkdir(workspace);
   const env={};for(const key of ['SYSTEMROOT','WINDIR','PATH','TEMP','TMP','COMSPEC','PATHEXT','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS'])
@@ -30,6 +34,8 @@ for(const scenario of ['approve','changed','reject','unattended','shell-approve'
   const baseline=await git(remote,['rev-parse','refs/heads/main']);
   await writeFile(path.join(repo,'fixture.txt'),'second');await git(repo,['commit','-am','second']);
   const prepared=await git(repo,['rev-parse','HEAD']);
+  const race=scenario.endsWith('remote-race');
+  let competing,unknown=false,gitRejected=false,msysDenied=false;
   let requests=0,called=false,child,passed=false;
   const failures=[];
   const server=createServer(async(request,response)=>{
@@ -37,6 +43,14 @@ for(const scenario of ['approve','changed','reject','unattended','shell-approve'
       assert.equal(request.url,'/v1/chat/completions');assert.equal(request.headers.authorization,'Bearer synthetic-push-approval');
       let raw='';for await(const chunk of request){raw+=chunk;assert(raw.length<2097152);}
       const body=JSON.parse(raw);assert(++requests<=5);
+      // Record only diagnostic categories, never the model request.
+      for(const message of body.messages??[]){
+        if(message.role!=='tool')continue;
+        const text=String(message.content);
+        unknown ||= text.includes('"kind":"outcome-unknown"');
+        gitRejected ||= /non-fast-forward|fetch first|\[rejected\]/i.test(text);
+        msysDenied ||= /NtCreateDirectoryObject.*0xC0000022/i.test(text);
+      }
       let delta,finish='stop';
       if(body.max_tokens===1||body.max_completion_tokens===1)delta={content:'OK'};
       else if(!called){called=true;finish='tool_calls';delta={tool_calls:[{index:0,id:'push-1',type:'function',
@@ -78,6 +92,13 @@ for(const scenario of ['approve','changed','reject','unattended','shell-approve'
             assert(stdout.includes(prepared));assert(stdout.includes('refs/heads/main'));assert(stdout.includes('remote.git'));
           }
           if(scenario==='changed'){await writeFile(path.join(repo,'fixture.txt'),'third');await git(repo,['commit','-am','third']);}
+          if(race){
+            // Another writer advances the same remote while the approval is open.
+            const tree=await git(remote,['rev-parse',baseline+'^{tree}']);
+            competing=await git(remote,['commit-tree',tree,'-p',baseline,'-m','competing writer']);
+            assert.notEqual(competing,prepared);
+            await git(remote,['update-ref','refs/heads/main',competing,baseline]);
+          }
           child.stdin.end((scenario.endsWith('reject')?'n':'y')+'\n/exit\n');
         })().catch(error=>{failures.push(String(error));child.kill();});
       }
@@ -90,19 +111,27 @@ for(const scenario of ['approve','changed','reject','unattended','shell-approve'
     let timer;
     const code=await Promise.race([closed,new Promise((_,reject)=>{timer=setTimeout(()=>{child.kill();reject(Error(stdout+stderr));},40000);})]).finally(()=>clearTimeout(timer));
     await action;
-    await writeFile(path.join(evidence,scenario+'-attempt.json'),JSON.stringify({stdout,stderr,code,requests},null,2));
+    await writeFile(path.join(evidence,scenario+'-attempt.json'),JSON.stringify({stdout,stderr,code,requests,unknown,gitRejected,msysDenied},null,2));
     if(interactive){assert.equal(code,0,stdout+stderr);assert.equal(answered,true);}
     else{assert(code>0&&code<=6,stdout+stderr);assert.equal(answered,false);assert.equal(JSON.parse(stdout).success,false);}
     assert.equal(called,true);assert.deepEqual(failures,[]);
     assert.equal(stdout.split('[y 允许 / n 拒绝 / a 本轮全部允许] >').length-1,interactive?1:0);
     const remoteCommit=await git(remote,['rev-parse','refs/heads/main']);
-    assert.equal(remoteCommit,scenario.endsWith('approve')?prepared:baseline,stdout+stderr);
+    const diagnostic=msysDenied?'Git for Windows MSYS startup denied (0xC0000022)':stdout+stderr;
+    assert.equal(remoteCommit,scenario.endsWith('approve')?prepared:race?competing:baseline,diagnostic);
+    if(race){
+      const tool=shell?'exec_command':'git_push';
+      assert.equal(stdout.split('工具 '+tool+'：失败').length-1,1,diagnostic);
+      assert(!stdout.includes('工具 '+tool+'：成功'),diagnostic);
+      assert.equal(gitRejected,true,diagnostic);
+      if(!shell)assert.equal(unknown,true,diagnostic);
+    }
     if(scenario==='shell-change')assert(stdout.includes('执行环境已变化'),stdout+stderr);
     if(scenario==='shell-approve')assert(stdout.includes('工具 exec_command：成功'),stdout+stderr);
     if(scenario==='changed')assert(stdout.includes('工具 git_push：失败'));
     if(scenario==='approve')assert(stdout.includes('工具 git_push：成功'));
     await writeFile(path.join(evidence,scenario+'-result.json'),JSON.stringify({status:'passed',scenario,expected,
-      approvedCommit:prepared,remoteCommit,requests,realProvider:'not_run',personalConfigurationRead:false},null,2));
+      approvedCommit:prepared,remoteCommit,competing,unknown,gitRejected,requests,realProvider:'not_run',personalConfigurationRead:false},null,2));
     passed=true;
   }finally{
     if(child&&child.exitCode===null)child.kill();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));

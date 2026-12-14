@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "policy": "after-fix",
+  "baselineCommit": "61683217e97d898f85c033b172d6b9f9a217b157",
+  "baselineReason": "对应 Windows v0.0.6.1 的公开源码。仅比较公开仓库变更，官网构建和发布回执由发行仓单独维护。",
+  "lastDeployment": null
+}
