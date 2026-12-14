@@ -77,7 +77,14 @@ try {
         { type: 'message_start', message: { usage: { input_tokens: 2 } } },
         { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'OK' } },
         { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }, { type: 'message_stop' },
-      ] : [{ choices: [{ delta: { content: 'OK' }, finish_reason: 'stop' }], usage: { prompt_tokens: 2, completion_tokens: 1 } }];
+      ] : [{ model: 'upstream-v1', choices: [{ delta: { content: 'OK' }, finish_reason: 'stop' }], usage: { prompt_tokens: 2, completion_tokens: 1 } }];
+      if (wire.mode === 'tool') {
+        const nonce = JSON.parse(body.messages[0].content.match(/nonce ("[^"]+")/)[1]);
+        frames.splice(0, frames.length, { model: 'upstream-v2', choices: [{ finish_reason: 'tool_calls',
+          delta: { tool_calls: [{ id: 'test', index: 0, type: 'function', function: {
+            name: 'codeghost_development_probe', arguments: JSON.stringify({ nonce, code: 'export const answer = 42;' }),
+          } }] } }], usage: { prompt_tokens: 9, completion_tokens: 27 } });
+      }
       const response = () => new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join('') + 'data: [DONE]\n\n');
       if (wire.mode === 'failure') return new Response(new Headers(init.headers).get('authorization') + ' ' + new Headers(init.headers).get('x-group'), { status: 401 });
       if (wire.mode === 'pending') return new Promise((resolve, reject) => {
@@ -112,6 +119,8 @@ try {
     for (const model of ['model-alpha', 'model-beta']) assert.equal(await testButton(model).isEnabled(), true);
     await sendTest('model-beta'); await result('model-beta').filter({ hasText: '连接正常' }).waitFor();
     assert.match(await result('model-beta').innerText(), /\d+ ms/);
+    await result('model-beta').getByText('试跑回执').click();
+    assert.match(await result('model-beta').innerText(), /服务端自报 upstream-v1.*SSE 1 个事件.*输入 2 \/ 输出 1/);
     assert.equal(await result('model-alpha').count(), 0);
     const actual = await page.evaluate(() => ({ config: window.__probe.rawConfig(), model: window.__probe.snapshot().model, providerId: window.__probe.snapshot().providerId,
       request: window.__connectionWire.requests.at(-1), ledger: window.__probe.ledger().entries }));
@@ -130,12 +139,23 @@ try {
     await page.waitForFunction(() => !document.querySelector('[aria-label="测试连接"]').disabled);
     const checks = page.locator('[aria-label="当前模型验证记录"]');
     assert.match(await checks.innerText(), /连接\s*已通过/);
+    assert.match(await checks.innerText(), /已返回正文.*请求上限 1 Token/);
     assert.match(await checks.innerText(), /账单未核对/);
     await page.getByRole('button', { name: '测试编程工具', exact: true }).click(); await confirmTest();
     await page.getByRole('alert', { name: '配置测试未通过', exact: true }).waitFor();
     assert.match(await page.getByRole('alert', { name: '配置测试未通过', exact: true }).innerText(), /未通过编程工具测试/);
     const request = await page.evaluate(() => window.__connectionWire.requests.at(-1));
     assert.equal(request.body.model, 'model-alpha'); assert.ok(request.body.tools.length > 0);
+  });
+  await check('同一别名返回另一型号时不拼接旧连接结论，工具回执不冒充文件执行', async () => {
+    await page.evaluate(() => { window.__connectionWire.mode = 'tool'; });
+    await page.getByRole('button', { name: '测试编程工具', exact: true }).click(); await confirmTest();
+    const checks = page.locator('[aria-label="当前模型验证记录"]');
+    await checks.getByText(/工具回执.*upstream-v2/).waitFor();
+    assert.match(await checks.innerText(), /连接\s*未测试\s*工具参数\s*已通过/);
+    assert.match(await checks.innerText(), /请求上限 512 Token.*输入 9 \/ 输出 27/);
+    assert.doesNotMatch(await checks.innerText(), /upstream-v1|synthetic-saved-key/);
+    await page.evaluate(() => { window.__connectionWire.mode = 'success'; });
   });
   await check('刷新目录时清除连接和工具结论，不自动重试付费请求', async () => {
     const before = await page.evaluate(() => window.__connectionWire.requests.length);

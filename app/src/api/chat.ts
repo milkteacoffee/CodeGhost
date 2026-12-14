@@ -38,6 +38,7 @@ import { flushEndpointStats } from './providerStats';
 import type { ToolDefinition } from './toolSchemas';
 import type { PowerLevel } from '../data/types';
 import { readStreamChunk } from './streamRead';
+import { createProbeEvidence, type ModelProbeEvidence } from './modelProbeEvidence';
 import { capabilityMismatch, declaredCapabilityMismatch, describeRequestNeeds } from './providerCapability';
 import { generationOnlyModelNotice } from './modelOutput';
 import { failoverTuning, type FailoverTuning } from './failoverTuning';
@@ -226,6 +227,7 @@ export interface ChatResult extends Pick<RequestObservation, 'requestId' | 'requ
   toolCalls: NativeToolCall[];
   /** 本次调用的降级过程：每个目标为什么被跳过、失败在什么原因、实际发了几个请求。 */
   attempts?: FailoverAttempt[];
+  evidence?: ModelProbeEvidence;
 }
 
 export interface NativeToolCall {
@@ -982,7 +984,12 @@ export async function streamChat(
 
 // OpenAI 兼容 API（DeepSeek / OpenAI / Kimi / 智谱 / 通义 / 豆包 / MiniMax）
 /** In-memory endpoint override used only by an explicit unsaved-configuration probe. */
-interface ProbeEndpoint { insecureHttpOrigin?: string; endpoint: string; headers: Record<string, string> }
+interface ProbeEndpoint {
+  insecureHttpOrigin?: string;
+  endpoint: string;
+  headers: Record<string, string>;
+  observe: ReturnType<typeof createProbeEvidence>['observe'];
+}
 
 export interface UnsavedProbeConfig {
   insecureHttpOrigin?: string;
@@ -1019,7 +1026,8 @@ async function streamUnsavedConfigurationProbeInternal(config: UnsavedProbeConfi
   assertModelEgress(endpoint ?? '');
   await assertUnboundedUsageRequest(signal, '未保存模型配置探测');
   if (!endpoint || !config.apiKey.trim()) throw new Error('INVALID_PROBE_CONFIGURATION');
-  const target: ProbeEndpoint = { endpoint, insecureHttpOrigin: config.insecureHttpOrigin, headers: config.headers ?? {} };
+  const probe = createProbeEvidence(config, endpoint, model, maxOutputTokens);
+  const target: ProbeEndpoint = { endpoint, insecureHttpOrigin: config.insecureHttpOrigin, headers: config.headers ?? {}, observe: probe.observe };
   const deadline = createRequestDeadline(30_000, signal);
   const started = performance.now();
   let result: Awaited<ReturnType<typeof streamOpenAICompat>> | undefined;
@@ -1032,9 +1040,11 @@ async function streamUnsavedConfigurationProbeInternal(config: UnsavedProbeConfi
         : config.protocol==='gemini'
           ? streamGemini(config.providerId,model,messages,config.apiKey,()=>undefined,deadline.signal,tools,undefined,maxOutputTokens,target,traceContext)
           : streamOpenAICompat(config.providerId, model, messages, config.apiKey, () => undefined, deadline.signal, tools, undefined, undefined, maxOutputTokens, target, traceContext);
-    result = await abortable(invoke, deadline.signal);
+    const response = await abortable(invoke, deadline.signal);
     deadline.check();
-    return { ...result, providerId: config.providerId, model, switched: false };
+    const evidence = probe.complete(response);
+    result = response;
+    return { ...result, providerId: config.providerId, model, switched: false, evidence };
   } finally {
     const outcome = result ? 'success' : deadline.signal.aborted ? 'cancelled' : 'failure';
     const usage = result?.usage ?? partialRequestUsage.get(traceContext)?.();
@@ -1043,7 +1053,7 @@ async function streamUnsavedConfigurationProbeInternal(config: UnsavedProbeConfi
       outcome, durationMs: performance.now() - started, usage,
       audit: { selectedProviderId: config.providerId, selectedModel: model, providerId: config.providerId, model,
         routeReason: 'selected', attemptId: traceContext.traceId, outcome, retryAttempt: 0,
-        ...providerReceipts.get(traceContext), cache: partialRequestCache.get(traceContext)?.(), cachePrefix: readCachePrefix(traceContext) } }, 'probe');
+        ...probe.audit(providerReceipts.get(traceContext)), cache: partialRequestCache.get(traceContext)?.(), cachePrefix: readCachePrefix(traceContext) } }, 'probe');
     deadline.dispose();
   }
 }
@@ -1070,7 +1080,7 @@ async function streamGemini(providerId:string,model:string,messages:ChatMessage[
   if(!response.ok)throw await checkedCachePolicyError(response,signal,traceContext);
   const parser=createGeminiResponse({providerId,model,tools:tools.length,probeOneToken:maxOutputTokens===1,onDelta,onThinking,
     usage:trackedTokenUsage('gemini',traceContext)});
-  await consumeSse(response,json=>{observeProviderReceipt(traceContext,json);parser.observe(json);},signal);
+  await consumeSse(response,json=>{probeTarget?.observe(json);observeProviderReceipt(traceContext,json);parser.observe(json);},signal);
   const result=parser.finish();
   if(plan.additionalInputTokens&&(!result.usage.estimated&&result.usage.inputTokens<plan.additionalInputTokens
     ||result.usage.cacheReadTokens!==undefined&&result.usage.cacheReadTokens<plan.additionalInputTokens))
@@ -1146,6 +1156,7 @@ async function streamOpenAICompat(
   const usage = usageTracker.usage;
   const pendingCalls = new PendingToolCalls<number>();
   await consumeSse(res, (json) => {
+    probeTarget?.observe(json);
     if (json.type === 'error' || json.error) throw new Error(`STREAM_PROVIDER_ERROR: ${readTextValue(json.error?.message) || readTextValue(json.error?.type) || readTextValue(json.message) || readTextValue(json.code) || '供应商流式错误'}`);
     // Validate all choices before notifying observers or retaining tool arguments.
     // Missing/null containers and empty usage tails remain compatible placeholders.
@@ -1269,6 +1280,7 @@ async function streamAnthropic(
   const replay = new AnthropicThinkingReplay();
   const pendingCalls = new PendingToolCalls<number>();
   await consumeSse(res, (json) => {
+    probeTarget?.observe(json);
     replay.observe(json);
     if (json.type === 'error' || json.error) {
       streamError = readTextValue(json.error?.message) || readTextValue(json.error?.type) || '供应商流式错误';
@@ -1476,6 +1488,7 @@ async function streamResponses(
   const toolIdentities = new ResponsesToolIdentities();
   const replay = new ResponsesThinkingReplay();
   await consumeSse(res, (json) => {
+    probeTarget?.observe(json);
     const type = String(json.type ?? '');
     // Failed terminal events carry errors inside response, even after valid text or tool deltas.
     if (type === 'response.failed' || json.response?.status === 'failed') {

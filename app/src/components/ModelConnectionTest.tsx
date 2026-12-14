@@ -4,6 +4,7 @@ import { ModelConnectionTester, type ModelConnectionSnapshot } from '../api/mode
 import type { ModelOutputType } from '../api/modelOutputTypes';
 import { I } from './Icons';
 import { useProbeConfirmation } from './ModelProbeConfirmation';
+import { probeEvidenceText } from '../api/modelProbeEvidence';
 
 const TestContext = createContext<{ tester: ModelConnectionTester; snapshot: ModelConnectionSnapshot;
   ask: ReturnType<typeof useProbeConfirmation>['ask'] } | null>(null);
@@ -49,6 +50,7 @@ export function ModelConnectionTest({ model, types, disabled, compact = false }:
     </div>
     {result && <div className={`mm-model-test-result ${status}`} role="status" aria-label={`${model} 连接测试结果`}>
       <span>{summary}{status !== 'testing' && status !== 'unsupported' ? ` · ${result.durationMs} ms` : ''}</span>
+      {result.evidence && <details><summary>试跑回执</summary><span>{probeEvidenceText(result.evidence)}</span></details>}
       {result.failure && <details><summary>错误详情</summary><pre>{result.failure.detail}</pre></details>}
     </div>}
   </div>;

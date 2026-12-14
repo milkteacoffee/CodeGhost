@@ -22,6 +22,7 @@ import { getEndpointHealth } from '../api/providerHealth';
 import { listFailoverTraces } from '../api/providerFailover';
 import { streamUnsavedConfigurationProbe } from '../api/chat';
 import { testUnsavedDevelopmentCapability } from '../api/developmentProbe';
+import { probeEvidenceText, type ModelProbeEvidence } from '../api/modelProbeEvidence';
 import { ProviderHealthOverview } from './ProviderHealthOverview';
 import { GenerationHealthOverview } from './GenerationSettings';
 import { saveGenerationEndpoints } from '../api/generation/registry';
@@ -340,7 +341,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   const probe = useProbeConfirmation(probeScope, requestEndpoint, protocol, testDisabled);
   const probeScopeRef = useRef(probeScope);
   probeScopeRef.current = probeScope;
-  const [checks, setChecks] = useState<{ connection?: string; development?: string }>({});
+  const [checks, setChecks] = useState<Partial<Record<'connection' | 'development', { label: string; evidence?: ModelProbeEvidence }>>>({});
   const activeProbe = useRef<AbortController | undefined>(undefined);
   useEffect(() => {
     setChecks({});
@@ -352,10 +353,15 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
       activeProbe.current = undefined;
     };
   }, [probeScope]);
-  const markCheck = (kind: 'connection' | 'development', passed: boolean) => {
+  const markCheck = (kind: 'connection' | 'development', passed: boolean, evidence?: ModelProbeEvidence) => {
     if (probeScopeRef.current !== probeScope) return;
     const value = (passed ? '已通过' : '未通过') + ' · ' + new Date().toLocaleTimeString();
-    setChecks(previous => ({ ...previous, [kind]: value }));
+    setChecks(previous => {
+      const other = previous[kind === 'connection' ? 'development' : 'connection']?.evidence;
+      const changed = evidence && other && (evidence.route !== other.route
+        || evidence.reportedModel && other.reportedModel && evidence.reportedModel !== other.reportedModel);
+      return { ...(changed ? {} : previous), [kind]: { label: value, evidence } };
+    });
   };
   useEffect(() => {
     if (discovery.state.phase === 'error') {
@@ -460,14 +466,12 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     setFailureSource(null);
     try {
       // 只使用用户已确认的快照，避免其他窗口在确认后切换地址或凭据。
-      if (kind === 'connection') {
-        await streamUnsavedConfigurationProbe(modelTestConfig, defaultChatModel, [{ role: 'user', content: 'OK' }],
-          [], controller.signal, { maxOutputTokens: 1 });
-      } else {
-        await testUnsavedDevelopmentCapability(modelTestConfig, defaultChatModel, controller.signal);
-      }
+      const result = kind === 'connection'
+        ? await streamUnsavedConfigurationProbe(modelTestConfig, defaultChatModel, [{ role: 'user', content: 'OK' }],
+          [], controller.signal, { maxOutputTokens: 1 })
+        : await testUnsavedDevelopmentCapability(modelTestConfig, defaultChatModel, controller.signal);
       if (!isActive()) return;
-      markCheck(kind, true);
+      markCheck(kind, true, result.evidence);
       toast(kind === 'connection' ? '连接正常' : '已通过原生工具参数测试，尚未验证文件写入和命令执行。');
     } catch (error) {
       if (!isActive()) return;
@@ -988,11 +992,13 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
               <Tooltip label="测试连接"><button type="button" className="icon-btn" aria-label="测试连接" disabled={testDisabled} onClick={() => requestTest('connection')}><I name="i-refresh" size={14} /></button></Tooltip>
             </div>
             <div className="hint" aria-label="当前模型验证记录" aria-live="polite" style={{ overflowWrap: 'anywhere' }}>
-              <div>{gatewayKind ? '网关别名' : '请求模型'}　{defaultChatModel || '未选择'} · {protocol} · 实际上游模型未知</div>
+              <div>{gatewayKind ? '网关别名' : '请求模型'}　{defaultChatModel || '未选择'} · {protocol} · 上游身份未独立验证</div>
               <div>目录　{discovery.state.phase === 'ready' ? (discoveredModels.includes(defaultChatModel) ? '已列出' : '未列出') : discovery.state.message}
                 {discovery.checkedAt > 0 && ' · ' + new Date(discovery.checkedAt).toLocaleTimeString()}</div>
-              <div>连接　{checks.connection || '未测试'}　工具参数　{checks.development || '未测试'}</div>
-              <div>流式传输未单独核验 · 余额未查询 · 账单未核对</div>
+              <div>连接　{checks.connection?.label || '未测试'}　工具参数　{checks.development?.label || '未测试'}</div>
+              {checks.connection?.evidence && <div>连接回执　{probeEvidenceText(checks.connection.evidence)}</div>}
+              {checks.development?.evidence && <div>工具回执　{probeEvidenceText(checks.development.evidence)}</div>}
+              <div>余额未查询 · 账单未核对</div>
               <div>{gatewayKind ? '订阅网关 · 计费以网关与上游订阅为准' : '自带 API Key · 计费以接入服务商为准'}</div>
             </div>
             <Tooltip label="测试编程工具" description="检查当前模型能否返回正确的工具参数，会产生少量模型用量，不修改文件。"><button type="button" aria-label="测试编程工具" className="btn" disabled={testDisabled} onClick={() => requestTest('development')}>测试编程工具</button></Tooltip>

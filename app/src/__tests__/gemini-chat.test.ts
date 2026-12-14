@@ -68,5 +68,8 @@ test('截断与取消保留已收用量，不能返回完整结果或自动追�
 test('未保存配置探测复用原生解析器，不更换端点或走兼容协议',async()=>{
   requests.length=0;events=[frame([{text:'ok'}],'STOP'),{usageMetadata:{promptTokenCount:5,candidatesTokenCount:1}}];
   const result=await streamUnsavedConfigurationProbe({providerId,protocol:'gemini',baseUrl,apiKey},model,[{role:'user',content:'probe'}],[]);
+  assert.equal(result.evidence?.events,2);
+  assert.equal(result.evidence?.usage?.inputTokens,5);
+  assert.equal(result.evidence?.protocol,'gemini');
   assert.equal(result.text,'ok');assert.equal(requests.length,1);assert(requests[0].url.includes(':streamGenerateContent?alt=sse'));
 });

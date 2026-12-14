@@ -2,11 +2,13 @@ import { streamUnsavedConfigurationProbe, type UnsavedProbeConfig } from './chat
 import { presentConfigFailure, type ConfigFailurePresentation } from './configFailurePresentation';
 import type { ModelOutputType } from './modelOutputTypes';
 import { abortable, createRequestDeadline } from './requestDeadline';
+import type { ModelProbeEvidence } from './modelProbeEvidence';
 
 export interface ModelConnectionResult {
   status: 'testing' | 'success' | 'failure' | 'cancelled' | 'unsupported';
   durationMs: number;
   failure?: ConfigFailurePresentation;
+  evidence?: ModelProbeEvidence;
 }
 
 export interface ModelConnectionSnapshot {
@@ -56,10 +58,10 @@ export class ModelConnectionTester {
     let result: ModelConnectionResult;
     try {
       if (!model.trim()) throw new Error('INVALID_PROBE_CONFIGURATION: 缺少模型ID');
-      await abortable(this.probe(this.config, model, [{ role: 'user', content: 'OK' }], [],
+      const response = await abortable(this.probe(this.config, model, [{ role: 'user', content: 'OK' }], [],
         deadline.signal, { maxOutputTokens: 1 }), deadline.signal);
       deadline.check();
-      result = { status: 'success', durationMs: 0 };
+      result = { status: 'success', durationMs: 0, evidence: response.evidence };
     } catch (error) {
       result = controller.signal.aborted ? { status: 'cancelled', durationMs: 0 }
         : { status: 'failure', durationMs: 0, failure: presentConfigFailure(error, 'test',

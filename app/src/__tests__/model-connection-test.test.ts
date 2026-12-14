@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPersistentKvFixture } from './persistent-kv-fixture';
 import type { ChatResult, UnsavedProbeConfig } from '../api/chat';
+import { createProbeEvidence, probeEvidenceText } from '../api/modelProbeEvidence';
 
 const storage = new Map<string, string>();
 Object.assign(globalThis, { localStorage: {
@@ -25,6 +26,17 @@ globalThis.fetch = async (url, init) => {
   requests.push({ url: String(url), body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers) });
   if (mode === 'failure') return new Response('synthetic-probe-key synthetic-header-secret ' + encodeURIComponent('synthetic-probe-key'), { status: 401 });
   if (mode === 'network') throw new TypeError('Failed to fetch');
+  if (mode === 'done-only') return new Response('data: [DONE]\n\n');
+  if (mode === 'conflict' || mode === 'alias' || mode === 'echo') {
+    const first = mode === 'echo' ? config.apiKey : 'reported-v1';
+    const second = mode === 'conflict' ? 'reported-v2' : first;
+    const events = [
+      { model: first, choices: [{ delta: { content: 'a' } }] },
+      { model: second, choices: [{ delta: { content: 'b' }, finish_reason: 'length' }] },
+      { model: second, usage: { prompt_tokens: 3, completion_tokens: 2, prompt_cache_hit_tokens: 1 } },
+    ];
+    return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join('') + 'data: [DONE]\n\n');
+  }
   if (mode === 'pending') return new Promise((_resolve, reject) => {
     init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
   });
@@ -51,6 +63,11 @@ test('三个协议准确发送行模型及当前草稿请求头，单次最小�
     const beforeCount = requests.length;
     await tester.test('second-model', ['text']);
     assert.equal(tester.getSnapshot().results.get('second-model')?.status, 'success');
+    const receipt = tester.getSnapshot().results.get('second-model')?.evidence;
+    assert.equal(receipt?.protocol, protocol);
+    assert.equal(receipt?.requestedLimit, 1);
+    assert.equal(receipt?.usage?.outputTokens, 1);
+    assert.equal(receipt?.events, protocol === 'anthropic' ? 4 : protocol === 'responses' ? 2 : 1);
     assert.equal(tester.getSnapshot().activeModel, undefined);
     assert.equal(requests.length, beforeCount + 1);
     const request = requests.at(-1)!;
@@ -70,6 +87,44 @@ test('三个协议准确发送行模型及当前草稿请求头，单次最小�
   assert.equal(entry?.inputTokens, 6);
   assert.equal(entry?.outputTokens, 3);
   assert.ok(entry && entry.cost > 0);
+});
+
+test('同名模型跨端点隔离，单独记录上游自报、SSE、超限和缓存用量，不把空流判为连接成功', async () => {
+  protocol = 'openai';
+  const probe = async (baseUrl: string, model = 'probe-only') => {
+    const tester = new ModelConnectionTester({ ...config, baseUrl });
+    await tester.test(model, ['text']);
+    return tester.getSnapshot().results.get(model)!;
+  };
+  try {
+    mode = 'done-only';
+    assert.equal((await probe(config.baseUrl)).status, 'failure');
+    mode = 'alias';
+    const receipt = (await probe(config.baseUrl)).evidence!;
+    assert.equal(receipt.reportedModel, 'reported-v1');
+    assert.equal(receipt.events, 3);
+    assert.equal(receipt.limitReached, true);
+    assert.equal(receipt.usage?.outputTokens, 2);
+    assert.equal(receipt.usage?.cacheReadTokens, 1);
+    assert.notEqual(receipt.route, (await probe('https://other.example.test/v1')).evidence?.route);
+    assert.notEqual(receipt.route, (await probe(config.baseUrl, 'probe-only-latest')).evidence?.route);
+    mode = 'conflict';
+    assert.equal((await probe(config.baseUrl)).status, 'failure');
+    mode = 'echo';
+    const safe = await probe(config.baseUrl);
+    assert.equal(safe.evidence?.reportedModel, undefined);
+    assert.doesNotMatch(JSON.stringify(safe), /synthetic-probe-key|synthetic-header-secret/);
+  } finally { mode = 'success'; }
+});
+
+test('试跑隐藏回显凭据和不完整用量，单次回报不推断模型上限', () => {
+  const tracker = createProbeEvidence(config, config.baseUrl, 'display-model', 1);
+  tracker.observe({ model: config.headers!['X-Group'] });
+  const sample = tracker.complete({ ...success, usage: { inputTokens: 1, outputTokens: 0, estimated: true } });
+  assert.equal(sample.usage, undefined);
+  assert.match(probeEvidenceText(sample), /用量未完整回报/);
+  assert.doesNotMatch(JSON.stringify([tracker.audit({ providerReceiptId: config.apiKey }), sample]), /synthetic-probe-key|synthetic-header-secret/);
+  assert.match(probeEvidenceText({ ...sample, usage: { inputTokens: 10, outputTokens: 2 } }), /超出请求上限/);
 });
 
 test('单行失败独立、鉴权详情脱敏、手动重试成功且没有隐式请求', async () => {

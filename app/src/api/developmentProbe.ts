@@ -31,7 +31,7 @@ export async function testUnsavedDevelopmentCapability(config: UnsavedProbeConfi
   signal?.throwIfAborted();
   onUsage?.(result.usage);
   assertDevelopmentProbe(result, nonce);
-  return { usage: result.usage };
+  return { usage: result.usage, evidence: result.evidence };
 }
 
 /** User initiated, single provider, one attempt; usage is recorded as probe cost. */

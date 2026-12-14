@@ -18,12 +18,16 @@ import { installPersistentKvFixture } from './persistent-kv-fixture';
 const storage = new Map<string, string>();
 const events: Event[] = [];
 const calls: string[] = [];
+let traceChecks = 0;
 class FixtureCustomEvent extends Event { detail: unknown; constructor(name: string, options?: { detail?: unknown }) { super(name); this.detail = options?.detail; } }
 Object.assign(globalThis, { CustomEvent: FixtureCustomEvent, localStorage: {
   getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value),
   removeItem: (key: string) => storage.delete(key),
 }, window: { __CODEGHOST_TEST__: true, setTimeout, clearTimeout, dispatchEvent: (event: Event) => { events.push(event); return true; },
-  __TAURI_INTERNALS__: { invoke: async (command: string) => { calls.push(command); throw new Error('禁止真实 IPC'); } } } });
+  __TAURI_INTERNALS__: { invoke: async (command: string) => {
+    if (command === 'model_trace_policy') { traceChecks++; return { mode: 'off', retentionDays: 30 }; }
+    calls.push(command); throw new Error('禁止真实 IPC');
+  } } } });
 installPersistentKvFixture();
 globalThis.fetch = async () => { calls.push('fetch'); throw new Error('禁止真实网络'); };
 const providerId = 'oneapi-multimodal-test';
@@ -200,9 +204,11 @@ await test('自动故障候选跳过自定义生成别名，继续原供应商�
       : new Response('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
   };
   const before = calls.length;
+  const beforeTrace = traceChecks;
   try {
     const result = await streamChatDetailed(providerId, 'missing-chat', [{ role: 'user', content: 'synthetic' }], () => {}, undefined, [], 'synthetic');
     assert.equal(result.model, 'good-chat'); assert.deepEqual(requested, ['missing-chat', 'good-chat']); assert.equal(calls.length, before);
+    assert.equal(traceChecks - beforeTrace, requested.length);
   } finally {
     globalThis.fetch = originalFetch;
     saveModelRoutingConfig({ strategy: 'standard', failoverEnabled: false, providerOrder: [], modelOrder: {} });
