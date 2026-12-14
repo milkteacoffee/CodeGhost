@@ -26,6 +26,7 @@ try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
   browser=await chromium.launch({executablePath:process.env.CODEGHOST_BROWSER_EXE||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'reduce'});
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   page.on('pageerror',error=>report.errors.push(String(error)));await page.goto(origin,{waitUntil:'load'});
   const select=async(name,option)=>{await page.getByRole('combobox',{name,exact:true}).click();await page.getByRole('option',{name:option,exact:true}).click();};
@@ -46,8 +47,15 @@ try{
   await check('切换TTL撤销费用及保留确认和旧绑定',async()=>{
     await select('缓存保留期限','12h');const {policy}=await snapshot();assert.equal(policy.routeBinding,undefined);assert.equal(policy.retentionApproved,false);assert.equal(policy.writePricingApproved,false);assert.equal(await confirm().isDisabled(),true);
   });
-  await check('网关档案需明确确认，确认本身不访问模型',async()=>{
+  await check('官方端点拒绝不匹配的手动档案',async()=>{
     await select('缓存接口规则','OpenAI旧版路由键');assert.equal(await confirm().isDisabled(),true);
+    assert.equal(await page.getByRole('checkbox',{name:/我已确认这个端点/}).count(),0);
+  });
+  await check('网关档案需明确确认，确认本身不访问模型',async()=>{
+    await page.evaluate(()=>window.__cachePolicyFixture.route({providerId:'fixture-gateway',apiModel:'alias',protocol:'responses',endpoint:'https://gateway.example/v1/responses'}));
+    await page.getByRole('button',{name:/缓存与费用/}).click();
+    assert.match(await page.locator('.model-cache-policy').innerText(), /复核 2026-12-11.*到期 2027-03-11/);
+    assert.equal(await confirm().isDisabled(),true);
     await page.getByRole('checkbox',{name:/我已确认这个端点/}).check();await confirm().click();await page.getByRole('status').waitFor();
     assert.ok((await snapshot()).policy.routeBinding);
   });
@@ -69,6 +77,18 @@ try{
     assert.equal(await page.getByRole('status').count(),0);
   });
   await page.getByRole('button',{name:/缓存与费用/}).click();
+  await check('到期档案即使已确认也不允许新增绑定，调回有效日期后恢复',async()=>{
+    const before=await snapshot();
+    await page.clock.setFixedTime(new Date('2027-03-11T00:00:00Z'));
+    await page.evaluate(()=>window.__cachePolicyFixture.prices({...window.__cachePolicyFixture.snapshot().pricing}));
+    await page.getByText(/档案已过期/).waitFor();
+    assert.equal(await confirm().isDisabled(),true);
+    assert.deepEqual((await snapshot()).policy,before.policy);
+    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    await page.evaluate(()=>window.__cachePolicyFixture.prices({...window.__cachePolicyFixture.snapshot().pricing}));
+    await page.getByText(/档案已过期/).waitFor({state:'hidden'});
+    assert.equal(await confirm().isEnabled(),true);
+  });
   await check('深浅桌面主题和125%缩放，字段与说明不越界',async()=>{
     for(const [theme,width,height,zoom] of [['dark',1440,960,1],['light',1024,900,1.25]]){
       await page.setViewportSize({width,height});await page.evaluate(({theme,zoom})=>{window.__cachePolicyFixture.theme(theme);document.documentElement.style.zoom=String(zoom);},{theme,zoom});

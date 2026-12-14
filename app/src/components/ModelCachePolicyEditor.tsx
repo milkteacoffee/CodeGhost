@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {CACHE_PROFILES,modelCacheRouteBinding,parseModelCachePolicy,resolveModelCacheProfile,type CachePricing,type CacheProfileId,type CacheRoute,type CacheTtl,type ModelCachePolicy} from '../api/modelCachePolicy';
+import {CACHE_PROFILES,cacheProfileReview,modelCacheRouteBinding,parseModelCachePolicy,resolveModelCacheProfile,type CachePricing,type CacheProfileId,type CacheRoute,type CacheTtl,type ModelCachePolicy} from '../api/modelCachePolicy';
 import {BoundedSelect} from './BoundedSelect';
 import {SettingsDisclosure} from './SettingsDisclosure';
 import './model-cache-policy.css';
@@ -15,6 +15,7 @@ export function ModelCachePolicyEditor(props:{route:CacheRoute;pricing:CachePric
 function ScopedCachePolicyEditor({route,pricing,value,onChange}:{route:CacheRoute;pricing:CachePricing;value?:ModelCachePolicy;onChange:(value:ModelCachePolicy|undefined)=>void}) {
   const policy=parseModelCachePolicy(value)??{enabled:false};
   const profile=resolveModelCacheProfile(route,policy.profile);
+  const review = profile && cacheProfileReview(profile);
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const lifecycle=useRef({active:true,generation:0});
   const scope=JSON.stringify([route,policy,pricing]);
@@ -25,7 +26,7 @@ function ScopedCachePolicyEditor({route,pricing,value,onChange}:{route:CacheRout
   const priced=typeof pricing.inputPerMillion==='number'&&Number.isFinite(pricing.inputPerMillion)&&pricing.inputPerMillion>=0
     &&typeof pricing.cacheWritePerMillion==='number'&&Number.isFinite(pricing.cacheWritePerMillion)&&pricing.cacheWritePerMillion>=0;
   const manual=policy.profile!==undefined&&policy.profile!=='auto';
-  const ready=policy.enabled&&profile&&(!needsPrice||priced&&policy.retentionApproved&&policy.writePricingApproved)&&(!manual||policy.gatewayConfirmed)
+  const ready=policy.enabled&&profile&&!review?.reason&&(!needsPrice||priced&&policy.retentionApproved&&policy.writePricingApproved)&&(!manual||policy.gatewayConfirmed)
     &&(!ttls.length||ttls.includes(policy.ttl as never));
   const confirm=async()=>{
     if(!ready||!profile||busy)return;
@@ -33,6 +34,10 @@ function ScopedCachePolicyEditor({route,pricing,value,onChange}:{route:CacheRout
     try{
       const routeBinding=await modelCacheRouteBinding(route,profile,policy.ttl,pricing);
       if(!current.active||token!==current.generation)return;
+      if (cacheProfileReview(profile).reason) {
+        setNotice('档案复核时间无效，已保留服务默认设置。');
+        return;
+      }
       let guardBaseline:ModelCachePolicy['guardBaseline'];
       try{
         const ledger=readUsageLedger();
@@ -44,7 +49,9 @@ function ScopedCachePolicyEditor({route,pricing,value,onChange}:{route:CacheRout
     }catch{if(current.active&&token===current.generation)setNotice('当前连接无法建立明确的缓存绑定，保持服务默认；请检查HTTPS地址与所选档案。');}
     finally{if(current.active)setBusy(false);}
   };
-  return <SettingsDisclosure className="model-cache-policy" label="缓存与费用（按模型）" summary={policy.enabled?(policy.routeBinding?'已确认 · 运行时复核':'待确认'):'服务默认'}>
+  const summary = !policy.enabled ? '服务默认' : !profile ? '无匹配档案' : review?.reason ? '已暂停'
+    : policy.routeBinding ? '已确认 · 运行时复核' : '待确认';
+  return <SettingsDisclosure className="model-cache-policy" label="缓存与费用（按模型）" summary={summary}>
     <p className="hint">关闭额外控制时保持服务默认，不代表关闭供应商自动缓存。未知型号不推测，兼容网关需要逐档确认。</p>
     <label>平台缓存控制<BoundedSelect aria-label="平台缓存控制" value={String(policy.enabled)} disabled={busy}
       onChange={event=>update({enabled:event.target.value==='true',namespace:policy.namespace??crypto.randomUUID()})}>
@@ -57,12 +64,16 @@ function ScopedCachePolicyEditor({route,pricing,value,onChange}:{route:CacheRout
         {CACHE_PROFILES.filter(item=>item.protocols.includes(route.protocol)).map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
       </BoundedSelect></label>
       <p className="hint">{profile?profile.title+' · '+profile.evidence:'尚未确认此模型的缓存合同。保留原请求；只有核实兼容网关合同后才手动选档案。'}</p>
+      {profile && <p className="hint">版本 {profile.revision} · 复核 {profile.checkedAt}
+        {review?.expiresAt && ' · 到期 ' + review.expiresAt + ' 00:00 UTC'}</p>}
+      {review?.reason && <p className="hint" role="status">{review.reason === 'clock-unavailable'
+        ? '系统时间与复核日期不符，已暂停附加缓存参数。' : '档案已过期或日期无效，已暂停附加缓存参数。'}</p>}
       {profile?.minimumPrefixTokens&&<p className="hint">该模型的已核最小前缀为{profile.minimumPrefixTokens} Token；不添加填充文字，实际命中以服务回执为准。</p>}
       {ttls.length>0&&<label>允许的保留期限<BoundedSelect aria-label="缓存保留期限" value={policy.ttl??''} disabled={busy}
         onChange={event=>update({ttl:event.target.value as CacheTtl||undefined,retentionApproved:false,writePricingApproved:false})}>
         <option value="">请选择并确认</option>{ttls.map(ttl=><option key={ttl} value={ttl}>{ttl}</option>)}
       </BoundedSelect></label>}
-      {manual&&<label className="cache-policy-ack"><input type="checkbox" checked={policy.gatewayConfirmed===true} disabled={busy}
+      {manual&&profile&&<label className="cache-policy-ack"><input type="checkbox" checked={policy.gatewayConfirmed===true} disabled={busy}
         onChange={event=>update({gatewayConfirmed:event.target.checked})}/>我已确认这个端点、模型和协议支持所选规则</label>}
       {needsPrice&&<>
         {priced&&<p className="hint">当前单价：输入{pricing.inputPerMillion}、缓存写入{pricing.cacheWritePerMillion}／百万Token，{pricing.currency??'币种未说明'}，倍率{pricing.multiplier??1}。</p>}

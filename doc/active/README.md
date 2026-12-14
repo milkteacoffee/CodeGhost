@@ -13,7 +13,7 @@
 | D03 | [外部操作](../../app/src/api/externalOperations.ts)超时或开始核对后拒收旧执行方的迟到结果。官方 CLI 按运行 ID 和序号接收状态 | [双窗口核对](../../app/src/__tests__/external-operations.test.ts)覆盖并发冲突和重复回执。跨宿主、跨工作树的完整接手还需验证 |
 | D04 | [文件检查状态](../../app/src/api/verificationScope.ts)显示检查来源、代码与环境指纹及复验原因 | [逐文件测试](../../app/src/__tests__/file-verification-evidence.test.ts)覆盖非零退出、缺少环境、损坏回执和越界路径。依赖关系不明确时仍需复验 |
 | D05 | Node 兼容入口已补文件授权核销。继续检查其他工具的权限边界 | [计划专项](../../app/scripts/plan-safety-agent.test.mjs)覆盖未批准、拒绝、超时、执行、修复及外部冲突。[文件专项](../../app/scripts/file-intent.test.mjs)检查改参、取消、过期和重放 |
-| D06 | 增加[模型策略](../../app/src/api/modelCachePolicy.ts)复核和迟到费用修订 | 未知用量保持未知。重复返回的费用不重复计算 |
+| D06 | [缓存档案](../../app/src/api/modelCachePolicy.ts)显示版本与复核期限。时钟回拨至复核日前、到期或路由失配时保留原请求 | [策略测试](../../app/src/__tests__/model-cache-policy.test.ts)核对 90 天边界与回执版本。迟到账单和退款修订仍待补齐 |
 
 ## 后续方向
 

@@ -173,6 +173,17 @@ function staticSystem(request:Record<string,unknown>,protocol:CacheProtocol,ttl:
   }
   return;
 }
+export function cacheProfileReview(profile: CacheProfile, now = Date.now()) {
+  const start = Date.parse(profile.checkedAt + 'T00:00:00Z');
+  const end = start + 90 * 86400000;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || new Date(start).toISOString().slice(0, 10) !== profile.checkedAt) {
+    return { reason: 'profile-expired' as const };
+  }
+  const expiresAt = new Date(end).toISOString().slice(0, 10);
+  if (!Number.isFinite(now) || now < start) return { expiresAt, reason: 'clock-unavailable' as const };
+  return { expiresAt, reason: now >= end ? 'profile-expired' as const : undefined };
+}
+
 export async function projectModelCacheRequest(input:{route:CacheRoute;policy:unknown;request:Record<string,unknown>;pricing?:CachePricing;now?:number}):Promise<{request:Record<string,unknown>;audit:CachePolicyAudit}> {
   const {route,request}=input,policy=parseModelCachePolicy(input.policy);
   const audit:CachePolicyAudit={revision:1,state:'default'};
@@ -182,9 +193,8 @@ export async function projectModelCacheRequest(input:{route:CacheRoute;policy:un
   const profile=resolveModelCacheProfile(route,policy.profile);
   if(!profile)return unchanged('profile-unknown');
   Object.assign(audit,{profile:profile.id,profileRevision:profile.revision});
-  const now=input.now??Date.now();
-  if(!Number.isFinite(now))return unchanged('clock-unavailable');
-  if(now>Date.parse(profile.checkedAt+'T00:00:00Z')+90*86400000)return unchanged('profile-expired');
+  const review = cacheProfileReview(profile, input.now);
+  if (review.reason) return unchanged(review.reason);
   if(profile.id==='automatic')return {request,audit:{...audit,reason:'service-automatic'}};
   if(!namespace(policy.namespace))return unchanged('namespace-required');
   if(!profile.ttl.includes(policy.ttl as CacheTtl) && (profile.ttl.length>0 || policy.ttl!==undefined))return unchanged('ttl-unsupported');
@@ -231,7 +241,7 @@ export function restoreCachePolicyAudit(raw:unknown):CachePolicyAudit|undefined 
     'guard-task-validation','guard-task-evidence','guard-task-state-unavailable'];
   const validParameter=(item:unknown)=>typeof item==='string'&&item.length<=128&&/^(?:prompt_cache_key|prompt_cache_options|cache_control|system\.\d+\.cache_control|messages\.\d+\.content\.\d+\.cache_control|instructions\.0\.content\.0\.prompt_cache_breakpoint)$/.test(item);
   if(value.revision!==1 || !['default','applied','not-applied'].includes(String(value.state))
-    || value.profile!==undefined&&!profile || value.profileRevision!==undefined&&!CACHE_PROFILES.some(item=>item.revision===value.profileRevision)
+    || value.profile!==undefined&&!profile || value.profileRevision!==undefined&&profile?.revision!==value.profileRevision
     || value.ttl!==undefined&&!['5m','1h','30m','12h'].includes(String(value.ttl))
     || value.reason!==undefined&&!reasons.includes(String(value.reason))
     || value.circuitStatus!==undefined&&!['stored','not-stored'].includes(String(value.circuitStatus))

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {modelCacheRouteBinding,parseModelCachePolicy,projectModelCacheRequest,resolveModelCacheProfile,type CacheRoute,type ModelCachePolicy,type CacheProfileId,type CacheTtl} from '../api/modelCachePolicy';
+import {modelCacheRouteBinding,parseModelCachePolicy,projectModelCacheRequest,resolveModelCacheProfile,restoreCachePolicyAudit,type CacheRoute,type ModelCachePolicy,type CacheProfileId,type CacheTtl} from '../api/modelCachePolicy';
 const namespace='12345678-1234-4234-9234-123456789abc';
-const now=Date.parse('2026-12-11T12:00:00Z');
+const now=Date.parse('2026-12-14T12:00:00Z');
 const pricing={inputPerMillion:2,cacheWritePerMillion:4,multiplier:1};
 const route:CacheRoute={providerId:'fixture',apiModel:'gpt-5.4',protocol:'responses',endpoint:'https://api.openai.com/v1/responses'};
 const request={model:'gpt-5.4',instructions:'synthetic stable rules',input:[{role:'user',content:'one'}],tools:[{type:'function',name:'read_file'}]};
@@ -96,6 +96,29 @@ test('过期资料、异常时钟、非法单价和路由变化均保留原请�
   assert.equal((await projectModelCacheRequest({route:changed,request,policy,pricing,now})).audit.reason,'profile-unknown');
 });
 
+
+test('缓存策略仅在复核时间起至第九十天前有效，回拨与到期均不修改请求', async () => {
+  const policy = await policyFor();
+  const start = Date.parse(resolveModelCacheProfile(route)!.checkedAt + 'T00:00:00Z');
+  const end = start + 90 * 86400000;
+  for (const time of [start, end - 1]) {
+    assert.equal((await projectModelCacheRequest({ route, policy, request, pricing, now: time })).audit.state, 'applied');
+  }
+  for (const time of [start - 1, end, Number.POSITIVE_INFINITY]) {
+    const result = await projectModelCacheRequest({ route, policy, request, pricing, now: time });
+    assert.equal(result.request, request);
+    assert.equal(result.audit.reason, time === end ? 'profile-expired' : 'clock-unavailable');
+    assert.deepEqual(restoreCachePolicyAudit(result.audit), result.audit);
+  }
+});
+
+test('历史回执不能把另一份缓存档案的版本冒充当前版本', async () => {
+  const policy = await policyFor();
+  const { audit } = await projectModelCacheRequest({ route, policy, request, pricing, now });
+  const explicit = resolveModelCacheProfile({ ...route, apiModel: 'gpt-5.6' }, 'openai-explicit')!;
+  assert.deepEqual(restoreCachePolicyAudit(audit), audit);
+  assert.equal(restoreCachePolicyAudit({ ...audit, profileRevision: explicit.revision }), undefined);
+});
 
 test('合同只匹配精确服务地址、模型和协议，错配时不修改请求',async()=>{
   for(const endpoint of ['https://api.openai.com:8443/v1/responses','https://api.openai.com/x/v1/responses',
