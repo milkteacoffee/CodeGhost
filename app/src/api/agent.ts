@@ -1181,7 +1181,13 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   const toolHistoryReplay = new ToolHistoryReplay(messages);
   interruptedContext = () => captureTurnContext(messages, initialContext, '', undefined, archivedContext);
   let lastAssistant: ChatMessage | undefined;
-  const executionMode = toolExecutionMode(policy, readOnly || Boolean(args.readOnlySubAgent) || Boolean(args.isSubAgent) || Boolean(retry), args.executionGrant);
+  // 保留 plan 的逐步审批策略。只有用户明确批准的执行阶段才向宿主申请受控模式。
+  const approvedExecution = policy === 'plan' && args.planRecord?.status === 'approved'
+    && !readOnly && !args.readOnlySubAgent && !retry;
+  const executionMode = policy === 'plan' && !approvedExecution
+    ? toolExecutionMode('plan', false, args.executionGrant)
+    : toolExecutionMode(approvedExecution ? 'autoedit' : policy,
+      readOnly || Boolean(args.readOnlySubAgent) || Boolean(args.isSubAgent) || Boolean(retry), args.executionGrant);
   const autonomousExecution = createAutonomousExecutionGuard({ policy, readOnly: readOnly || Boolean(args.readOnlySubAgent),
     canExecute: toolDefinitions.some(tool => tool.name === 'exec_command'),
     request: args.workspaceDeliveryRequest || (currentTask ? chatContentToText(currentTask.content) : '') });
@@ -3098,6 +3104,7 @@ async function runPlanMode(
     onPlanStep: options.onPlanStep,
     onActionPrompt: options.onActionPrompt,
     planStepCount: draft.steps.length,
+    readOnly: Boolean(options.hostReadOnly || options.readOnlySubAgent || options.interactionMode === 'chat'),
     planRecord: draft.record,
     onPlanUpdate: plan => { draft.record = plan; options.onPlanUpdate?.(plan); },
     signal: options.signal,

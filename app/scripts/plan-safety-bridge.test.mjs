@@ -129,3 +129,51 @@ test('新安全入口仍保留原生操作白名单和请求体积硬上限', ()
   assert.throws(() => startNativeOperation(root, { content: 'a'.repeat(48 * 1024 * 1024) },
     'task-safety'), /48MiB/);
 });
+
+test('只有同一宿主的版本可复用，其他进程、文件变化均失效', async t => {
+  const { workspace, bridge, invoke } = await fixture(true);
+  const other = installNodeRuntime(workspace, false);
+  t.after(() => { other.close(); bridge.close(); });
+  const current = () => invoke('workspace_code_version', {});
+  const first = await current();
+  const request = { cmd: process.execPath, args: ['--version'], workspacePath: workspace,
+    executionMode: 'autoedit', trackWorkspaceChanges: true };
+  const { ticket } = await invoke('prepare_command', { request });
+  const result = await invoke('exec_command', { ...request, commandTicket: ticket });
+  assert.equal(result.exit_code, 0);
+  const during = result.workspace_changes.code_version;
+  const after = await current();
+  for (const field of ['runtimeId','fingerprint','mutationRevision','environmentFingerprint']) {
+    assert.match(first[field], /^[0-9a-f]{64}$/);
+    assert.equal(first[field], during[field]);
+    assert.equal(first[field], after[field]);
+  }
+  assert.equal((await invoke('exec_command', { ...request, commandTicket: ticket })).not_started, true);
+  const isolated = await other.invoke('workspace_code_version', { workspacePath: workspace });
+  assert.equal(isolated.fingerprint, after.fingerprint);
+  assert.notEqual(isolated.runtimeId, after.runtimeId);
+  await assert.rejects(other.invoke('prepare_command', { request }), /allow-write/);
+  fs.writeFileSync(path.join(workspace, 'source.txt'), 'updated');
+  let changed;
+  for (let i=0;i<40;i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    changed = await current().catch(() => undefined);
+    if (changed && changed.fingerprint !== after.fingerprint) break;
+  }
+  assert.ok(changed);
+  assert.notEqual(changed.fingerprint, after.fingerprint);
+  assert.notEqual(changed.mutationRevision, after.mutationRevision);
+});
+
+test('取消核对只影响目标命令，后续核对可用', async t => {
+  const { workspace, bridge, invoke } = await fixture(true);
+  t.after(() => bridge.close());
+  const request = { cmd: process.execPath, args: ['-e','setTimeout(()=>{},20000)'], workspacePath: workspace,
+    executionMode: 'autoedit', trackWorkspaceChanges: true };
+  const { ticket } = await invoke('prepare_command', { request });
+  const pending = invoke('exec_command', { ...request, commandTicket: ticket, commandId:'cancel-check' });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  await invoke('cancel_command', { commandId:'cancel-check' });
+  assert.equal((await pending).cancelled, true);
+  assert.match((await invoke('workspace_code_version', {})).runtimeId, /^[0-9a-f]{64}$/);
+});

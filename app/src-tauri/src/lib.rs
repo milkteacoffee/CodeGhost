@@ -134,6 +134,7 @@ mod script_runtime;
 mod local_components;
 mod workspace_changes;
 mod workspace_version;
+mod verification_session;
 mod verification_environment;
 mod verification_watch;
 mod child_environment;
@@ -878,6 +879,9 @@ pub fn run() {
         std::process::exit(code_intelligence::run_inspect(&argv[1..]));
     }
     if matches!(argv.first().map(String::as_str), Some("refactor")) {
+        if argv.get(1).map(String::as_str) == Some("--verification-session") {
+            std::process::exit(verification_session::run(&argv[2..]));
+        }
         if argv.get(1).map(String::as_str) == Some("--task-safety") {
             std::process::exit(task_safety_bridge::run_cli(&argv[2..]));
         }

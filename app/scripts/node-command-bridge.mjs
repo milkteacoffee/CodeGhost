@@ -48,6 +48,7 @@ const GUI_ONLY = new Map([
 const WORKSPACE_KEY = 'workspacePath';
 import { inspectCode } from './native-code-bridge.mjs';
 import { startRefactor, startNativeOperation } from './native-refactor-bridge.mjs';
+import { openVerificationSession } from './native-verification-session.mjs';
 
 export class CommandBridgeError extends Error {
   constructor(message, stopFailure) {
@@ -1583,6 +1584,13 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
       || (command === 'workspace_lock_acquire' ? args.path : undefined) || workspace;
     const target = roots.get(key(requested));
     if (!target) throw new Error('headless拒绝未登记的子工作区；只能授权原生begin_isolation返回的目录');
+    const verificationHost = () => {
+      if (!target.verification || target.verification.closed) {
+        target.verification = openVerificationSession(requested, allowWrite);
+      }
+      return target.verification;
+    };
+    if (command === 'workspace_code_version') return verificationHost().run('version').promise;
     if (command === 'cancel_refactor' || command === 'cancel_command') {
       const id = args.operationId || args.commandId;
       if (typeof id !== 'string' || !/^[a-z0-9-]{1,96}$/i.test(id)) throw new Error('取消标识无效');
@@ -1614,8 +1622,10 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
       }
       const id = args.commandId || crypto.randomUUID();
       if (operations.has(id)) throw new Error('命令标识已在运行');
-      const operation = startRefactor(requested, { operation: 'run_command', cmd: args.cmd, args: args.args || [],
-        cwd: current.directory, timeout_secs: args.timeoutSecs, env: args.env, track_workspace_changes: args.trackWorkspaceChanges });
+      const request = { operation: 'run_command', cmd: args.cmd, args: args.args || [],
+        cwd: current.directory, timeout_secs: args.timeoutSecs, env: args.env, track_workspace_changes: args.trackWorkspaceChanges };
+      if (args.trackWorkspaceChanges && verificationHost().busy) return { not_started: true, error: '项目正在核对，命令未启动' };
+      const operation = args.trackWorkspaceChanges ? verificationHost().run(request) : startRefactor(requested, request);
       operations.set(id, { ...operation, root: key(requested) });
       if (pendingCancellation.delete(id)) operation.cancel();
       try { return await operation.promise; }
@@ -1635,7 +1645,10 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
           });
         }
         if (result.cleaned || result.status === 'cleaned') {
-          for (const [path, entry] of roots) if (entry.id === result.id && entry.parent === key(requested)) roots.delete(path);
+          for (const [path, entry] of roots) if (entry.id === result.id && entry.parent === key(requested)) {
+            entry.verification?.close();
+            roots.delete(path);
+          }
         }
         return result;
       } finally { operations.delete(args.operationId); }
@@ -1650,7 +1663,7 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     }
     return result;
   };
-  return { bridge, invoke };
+  return { bridge, invoke, close: () => { for (const target of roots.values()) target.verification?.close(); } };
 }
 
 export const SUPPORTED_COMMANDS = [

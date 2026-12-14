@@ -35,11 +35,21 @@ function run(mode) {
   });
 }
 
+test('未批准计划时只读，不保存文件、不准备或启动命令', async () => {
+  const row = await run('decline-plan');
+  assert.equal(row.failure, undefined);
+  assert.equal(row.source, undefined);
+  assert.equal(row.fetches, 1);
+  assert.equal(row.native.some(item => ['guarded_task_edit', 'prepare_command', 'exec_command'].includes(item.command)), false);
+  assert.match(row.text, /取消/);
+});
+
 for (const mode of ['reject', 'timeout']) {
   test('独立验收未获准后保留已写文件且不启动命令：' + mode, async () => {
     const row = await run(mode);
     assert.equal(row.failure, undefined);
     assert.equal(row.rejectedCalls, 1);
+    assert.deepEqual(row.native.filter(item => item.command === 'prepare_command').map(item => item.mode), ['autoedit']);
     assert.equal(row.fetches, 4);
     assert.equal(row.source, 'export const sum = (left, right) => left + right;\n');
     assert.equal(row.native.filter(item => item.command === 'guarded_task_edit').length, 1);

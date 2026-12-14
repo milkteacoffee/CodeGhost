@@ -40,8 +40,11 @@ const withStorage = createPersistentKvFixture(async (command, args) => {
   }
 }, new Map());
 // Keep command preparation, consumption and release in the same real bridge.
-const invoke = (command, args) => ['prepare_command', 'discard_command'].includes(command)
-  ? original(command, args) : withStorage(command, args);
+const invoke = (command, args) => {
+  if (command === 'prepare_command') native.push({ command, mode: args.request.executionMode });
+  return ['prepare_command', 'discard_command'].includes(command)
+    ? original(command, args) : withStorage(command, args);
+};
 window.__TAURI_INTERNALS__.invoke = invoke;
 window.__TAURI__.core.invoke = invoke;
 saveAgentSettings({ ...getAgentSettings(), hooksEnabled: false, skillsEnabled: false, projectRulesEnabled: false });
@@ -80,7 +83,7 @@ try { result = await runAgent('编写并保存求和模块，执行项目测试�
   providerId: 'qwen', model: 'fixture', apiKey: 'explicit-plan-fixture-key', workspacePath: workspace,
   mode: 'plan', maxIterations: 10, autoVerifyAfterEdits: true, scopedProjectRulesEnabled: false,
   allowedTools: ['write_file', 'replace_text', 'read_file', 'exec_command', 'discover_project_checks', 'update_plan_step'],
-  onPlanReady: async draft_ => { plan = draft_.record; return { kind: 'approve' }; },
+  onPlanReady: async draft_ => { plan = draft_.record; return { kind: mode === 'decline-plan' ? 'reject' : 'approve' }; },
   onPlanUpdate: current => { plan = current; }, onApprovalRequest: async request =>
     request.tool.name === 'exec_command' && ['reject', 'timeout'].includes(mode) ? mode : 'approve-all',
   onToolCall: (tool, output) => events.push({ name: tool.name, output: structuredClone(output) }),
