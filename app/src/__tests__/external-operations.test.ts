@@ -17,6 +17,102 @@ function fixture() {
   return { disk, store, journal: new ExternalOperationJournal('session', 'D:/fixture', store) };
 }
 const call = { name: 'mcp_call_tool', arguments: { server_id: 'deploy', tool_name: 'publish', arguments: { secret: 'must-not-persist' } } };
+const push = { name: 'git_push', arguments: { repo_path: 'D:/fixture' } };
+const target = { repository: 'a'.repeat(64), repoPath: 'D:/fixture', remote: 'origin', remoteDigest: 'b'.repeat(64),
+  ref: 'refs/heads/main', commit: 'c'.repeat(40) };
+
+test('相同工具的其他参数、命令和仓库不能签收原操作', async () => {
+  for (const [original, changed] of [
+    [call, { ...call, arguments: { ...call.arguments, arguments: { secret: 'changed' } } }],
+    [{ name: 'exec_command', arguments: { cmd: 'npm', args: ['test'] } }, { name: 'exec_command', arguments: { cmd: 'npm', args: ['run', 'build'] } }],
+    [push, { ...push, arguments: { repo_path: 'D:/fixture/other' } }],
+  ] as const) {
+    const { journal } = fixture();
+    const id = await journal.begin(original, original === push ? target : undefined);
+    await assert.rejects(journal.settle(id, changed, { success: true }), /身份/);
+    assert.equal((await journal.pending())[0].state, 'started');
+    await journal.settle(id, original, { success: true });
+  }
+});
+
+test('未知工具、越界的预备身份与错配证据不能污染持久日志', async () => {
+  const { journal, disk } = fixture();
+  await assert.rejects(journal.begin({ name: 'read_file', arguments: {} }));
+  await assert.rejects(journal.begin(call, undefined, undefined, undefined, crypto.randomUUID()));
+  assert.equal(disk.size, 0);
+  await journal.begin(call);
+  const stored = JSON.parse(disk.get(journal.key)!);
+  stored.entries[0].remoteRef = target;
+  disk.set(journal.key, JSON.stringify(stored));
+  await assert.rejects(journal.pending(), /身份/);
+});
+
+test('并发恢复只查询一次同一快照，旧游标不能写入确认', async () => {
+  const { journal, store } = fixture();
+  const other = new ExternalOperationJournal('session', 'D:/fixture', store);
+  await journal.begin(push, target);
+  let queries = 0;
+  const inspect = async () => { queries++; return false; };
+  await Promise.all([journal.reconcile(inspect), other.reconcile(inspect)]);
+  assert.equal(queries, 1);
+  await journal.reconcile(async () => {
+    await other.reconcile(inspect);
+    return true;
+  });
+  assert.equal((await journal.pending()).length, 1);
+});
+
+test('并发结束的操作不占恢复预算，下一项仍可查询', async () => {
+  const { journal, store } = fixture();
+  const id = await journal.begin(push, target);
+  const next = { ...target, commit: 'd'.repeat(40) };
+  await journal.begin(push, next);
+  const read = store.read;
+  store.read = async key => {
+    store.read = read;
+    const snapshot = await read(key);
+    await journal.settle(id, push, { success: true });
+    return snapshot;
+  };
+  const observed: string[] = [];
+  await journal.reconcile(async proof => { observed.push(proof.commit); return true; }, { maximumQueries: 1 });
+  assert.deepEqual(observed, [next.commit]);
+  assert.deepEqual(await journal.pending(), []);
+});
+
+test('写回确认时遇到 CAS 冲突并取消，不能重试写入成功', async () => {
+  const { journal, store } = fixture();
+  const stop = new AbortController();
+  await journal.begin(push, target);
+  await assert.rejects(journal.reconcile(async () => {
+    const exchange = store.exchange;
+    store.exchange = async () => {
+      store.exchange = exchange;
+      stop.abort();
+      return { swapped: false };
+    };
+    return true;
+  }, { signal: stop.signal }), { name: 'AbortError' });
+  assert.equal((await journal.pending()).length, 1);
+});
+
+test('读取日志跨过查询截止时间时保留待核对状态', async () => {
+  const { journal, store } = fixture();
+  await journal.begin(push, target);
+  let inspected = false;
+  await journal.reconcile(async (_proof, signal) => {
+    inspected = true;
+    const read = store.read;
+    store.read = async key => {
+      store.read = read;
+      await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+      return read(key);
+    };
+    return true;
+  }, { maximumMs: 100 });
+  assert(inspected);
+  assert.equal((await journal.pending()).length, 1);
+});
 
 test('写前落盘，重建对象保留未知状态，重复调用不能重放，参数不落盘', async () => {
   const { journal, store, disk } = fixture();

@@ -8,6 +8,23 @@ export interface McpOperationProof {
 const name = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value);
 const digest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
+/** MCP 写操作和 Shell 发布共用同一只读回执格式。 */
+export function completedOperationStatus(value: unknown, proof: Pick<McpOperationProof, 'operationId' | 'argumentsDigest'>): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const result = value as { isError?: unknown; content?: unknown; structuredContent?: unknown };
+  if (result.isError !== undefined && result.isError !== false) return false;
+  if (!Array.isArray(result.content) || result.content.length !== 1) return false;
+  const block = result.content[0];
+  if (block?.type !== 'text' || typeof block.text !== 'string' || block.text.length > 64000) return false;
+  const matches = (status: unknown) => !!status && typeof status === 'object' && !Array.isArray(status)
+    && 'operation_id' in status && status.operation_id === proof.operationId
+    && 'arguments_digest' in status && status.arguments_digest === proof.argumentsDigest
+    && 'state' in status && status.state === 'completed';
+  try {
+    return matches(JSON.parse(block.text)) && (result.structuredContent === undefined || matches(result.structuredContent));
+  } catch { return false; }
+}
+
 export function parseMcpRecoveryRules(value: unknown): McpOperationRecoveryRule[] {
   if (!Array.isArray(value) || value.length > 16) throw new Error('恢复适配器必须是最多16项的JSON数组');
   const rows = value.map(row => {

@@ -1,9 +1,9 @@
 import { getAgentSettings, type McpServerConfig } from './agentSettings';
-import { callMcpTool, type McpToolInfo } from './mcp';
+import { callMcpTool, mcpConnectionMatches, type McpToolInfo } from './mcp';
 import { codeModeTrustIdentity, trustedCodeModeTool } from './mcpCodeMode';
 import { getStopUnconfirmed } from './executionFailure';
 import { mcpFailureIdentity } from './toolRecovery';
-import { parseMcpRecoveryRules, mcpRecoveryRuleDigest, operationArgumentsDigest, validMcpOperationProof, type McpOperationProof } from './externalOperationProof';
+import { completedOperationStatus, parseMcpRecoveryRules, mcpRecoveryRuleDigest, operationArgumentsDigest, validMcpOperationProof, type McpOperationProof } from './externalOperationProof';
 import type { ToolCall } from './tools';
 
 /** 仅显式用户配置启用；服务端annotations、模型输出和项目提示均不能注册核对器。 */
@@ -48,17 +48,13 @@ export async function inspectMcpOperation(proof: McpOperationProof, context: {
   const args = { operation_id: proof.operationId, arguments_digest: proof.argumentsDigest };
   if (!rule || rule.writeTool !== proof.writeTool || mcpRecoveryRuleDigest(rule) !== proof.ruleDigest || !trustedCodeModeTool(server, server.id + '/' + rule.statusTool)
     || !context.allowed(server.id, rule.statusTool, args)) return false;
+  if (!context.call && !mcpConnectionMatches(server)) return false;
   try {
     const value = await (context.call ?? callMcpTool)(server.id, rule.statusTool,
       args, context.signal);
     context.signal?.throwIfAborted();
-    if (!value || typeof value !== 'object') return false;
-    const result = value as { isError?: unknown; content?: Array<{ type?: unknown; text?: unknown }> };
-    if (result.isError === true || !Array.isArray(result.content) || result.content.length !== 1) return false;
-    const block = result.content[0];
-    if (block.type !== 'text' || typeof block.text !== 'string' || block.text.length > 64000) return false;
-    const observed = JSON.parse(block.text);
-    return !!observed && observed.operation_id === proof.operationId && observed.arguments_digest === proof.argumentsDigest && observed.state === 'completed';
+    if (!context.call && !mcpConnectionMatches(server)) return false;
+    return completedOperationStatus(value, proof);
   } catch (error) {
     if (getStopUnconfirmed(error)) throw error;
     context.signal?.throwIfAborted(); return false;

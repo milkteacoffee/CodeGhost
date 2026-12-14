@@ -34,6 +34,8 @@ export interface CommandResult {
   cancelled?: boolean;
   sandboxed?: boolean;
   outcome_unknown?: boolean;
+  truncated?: boolean;
+  output_truncated?: boolean;
   stdout: string;
   stderr: string;
   exit_code: number | null;

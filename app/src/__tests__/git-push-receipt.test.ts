@@ -9,6 +9,26 @@ import { ExternalOperationJournal } from '../api/externalOperations';
 import { inspectRemoteRef, prepareBoundPush, runBoundPush } from '../api/gitPushReceipt';
 import { fileJournalStore, fixtureEnvironment, installGitReceiptBridge } from './fixtures/git-receipt-fixture';
 
+test('Git 只读核对拒绝部分输出、未知结果及查询期间的取消', async () => {
+  const proof = { repository: 'a'.repeat(64), repoPath: 'D:/fixture', remote: 'origin', remoteDigest: 'b'.repeat(64),
+    ref: 'refs/heads/main', commit: 'c'.repeat(40) };
+  for (const field of ['truncated', 'output_truncated', 'outcome_unknown', 'cancelled', 'abort']) {
+    let reads = 0;
+    const stop = new AbortController();
+    const invoke = async (command: string) => {
+      if (command === 'prepare_command') return { ticket: 'b'.repeat(64), directory: '.', environment: 'fixture' };
+      if (command !== 'exec_command') return;
+      reads++;
+      if (field === 'abort') stop.abort();
+      return { success: true, exit_code: 0, stdout: proof.repoPath, stderr: '', [field]: true };
+    };
+    (globalThis as any).window = { __TAURI_INTERNALS__: { invoke } };
+    await assert.rejects(inspectRemoteRef(proof, { workspace: proof.repoPath, signal: stop.signal }),
+      field === 'abort' ? { name: 'AbortError' } : /查询未完成/);
+    assert.equal(reads, 1);
+  }
+});
+
 test('真实 Git 副作用在丢失回执后由新进程只读核验，绝不重放推送', async () => {
   const root = mkdtempSync(join(tmpdir(), 'codeghost-push-receipt-'));
   const repo = join(root, 'repo'), remote = join(root, 'remote.git'), journalPath = join(root, 'journal.json');
@@ -53,6 +73,7 @@ test('真实 Git 副作用在丢失回执后由新进程只读核验，绝不重
     git(repo,['commit','-am','third fixture']);
     const refused = await runBoundPush(stale,context);
     assert.equal(refused.success,false);assert.equal(refused.changed,false);
+    assert.equal(refused.commandNotStarted,true);
     assert.equal(refused.outcomeUnknown,undefined);
     assert.equal(git(remote,['rev-parse','refs/heads/main']),plan.evidence.commit);
     assert.equal((await runBoundPush(stale,context)).success,false);

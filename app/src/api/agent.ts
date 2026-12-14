@@ -403,10 +403,13 @@ async function runAdmittedAgent(initialUserMessage: string, input: AgentOptions)
     const recoveringShell = pendingBefore.filter(entry => entry.shellProof).map(entry => entry.id);
     const recoveringContainers=pendingBefore.filter(entry=>entry.containerProof).map(entry=>entry.id);
     await journal.reconcile(async (evidence, signal) => {
+      if (!isToolAllowed('git_push', input.allowedTools) || !isToolAllowed('exec_command', input.allowedTools)
+        || input.mode === 'plan' || input.readOnlySubAgent) return false;
       const pushPermission = evaluatePolicy(permissionPolicy, callShape('git_push', { repo_path: evidence.repoPath }));
       const readPermission = evaluatePolicy(permissionPolicy, callShape('exec_command', { cmd: 'git', args: ['ls-remote'], cwd: evidence.repoPath }));
       if ([pushPermission, readPermission].some(value => value.decision === 'deny' || value.bucket === 'ask')) return false;
-      try { return await inspectRemoteRef(evidence, { workspace: input.workspacePath!, signal }); }
+      try { return await inspectRemoteRef(evidence, { workspace: input.workspacePath!, signal,
+        executionMode: toolExecutionMode(input.mode ?? 'autoedit', false, input.executionGrant) }); }
       catch (error) { if (getStopUnconfirmed(error)) throw error; input.signal?.throwIfAborted(); return false; }
     }, { signal: input.signal, inspectMcp: (proof, signal) => inspectMcpOperation(proof, { signal,
       allowed: (serverId, statusTool, arguments_) => isMcpServerAllowed(serverId, input.allowedMcpServerIds)

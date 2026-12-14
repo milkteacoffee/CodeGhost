@@ -43,11 +43,29 @@ const { getAgentSettings } = await import('../api/agentSettings');
 const { persistentStorage } = await import('../api/persistentKv');
 const { createContinuationTracker } = await import('../api/continuationState');
 const { operationJournal } = await import('../api/externalOperations');
+const { connectMcpServer } = await import('../api/mcp');
 const { projectTaskCompletion } = await import('../api/taskOutcome');
 const settings = getAgentSettings(), server = shellServer();
 const configure = () => persistentStorage.setItem('codeghost.agent-settings.v1', JSON.stringify({ ...settings, mcpServers: [server] }));
 const options: AgentOptions = { providerId: 'deepseek', model: 'DeepSeek V3.2', mode: 'fullauto', maxIterations: 3,
   autoVerifyAfterEdits: false, workspacePath: shellWorkspace, permissionPolicy: { version: 1, deny: [], ask: [], allow: [] } };
+test('恢复 Git 推送需要当前任务同时允许原工具和只读命令', async () => {
+  configure();
+  for (const allowedTools of [['git_push'], ['exec_command'], ['git_push', 'exec_command']]) {
+    const sessionId = 'recover-' + allowedTools.join('-');
+    const journal = operationJournal(sessionId, shellWorkspace)!;
+    await journal.begin({ name: 'git_push', arguments: { repo_path: shellWorkspace } }, {
+      repository: 'a'.repeat(64), repoPath: shellWorkspace, remote: 'origin', remoteDigest: 'b'.repeat(64),
+      ref: 'refs/heads/main', commit: 'c'.repeat(40),
+    });
+    executions.length = 0;
+    replies = ['等待核对'];
+    await runAgent('继续', { ...options, sessionId, allowedTools });
+    assert.equal(executions.length > 0, allowedTools.length === 2);
+    assert(executions.every(item => item.cmd === 'git' && item.args.includes('rev-parse')));
+    assert.equal((await journal.pending()).length, 1);
+  }
+});
 test('完全控制和全部放行仍不能绕过已配置发布的逐次审批', async () => {
   configure(); executions.length = 0; replies = [[shellCall]]; let asked = 0;
   const result = await runAgent('执行已配置的合成发布', { ...options, sessionId: 'shell-approval-reject', onApprovalRequest: async request => {
@@ -108,7 +126,27 @@ test('原生明确未启动时关闭写前记录，不生成外部核对债务�
     assert.notEqual(projectTaskCompletion(result, result.toolCalls).status, 'done');
   } finally { refusedBeforeStart = false; }
 });
+test('同名服务更换地址后，两类恢复均不得向旧连接查询', async () => {
+  const { prepareMcpOperation, inspectMcpOperation } = await import('../api/mcpOperationRecovery');
+  const { prepareShellOperation, inspectShellOperation } = await import('../api/shellOperationRecovery');
+  const { recoveryCall } = await import('./mcp-recovery-fixture');
+  const shell = prepareShellOperation(shellCall, shellWorkspace, [server])!;
+  const mcp = prepareMcpOperation(recoveryCall, [server])!;
+  const context = { workspace: shellWorkspace, servers: [server], allowed: () => true };
+  queries.length = 0;
+  await connectMcpServer({ ...server, endpoint: 'previous-synthetic-connection' });
+  assert.equal(await inspectMcpOperation(mcp.proof, context), false);
+  assert.equal(await inspectShellOperation(shell.proof, context), false);
+  assert.equal(queries.length, 0);
+  await connectMcpServer(server);
+  lastOperation = mcp.proof;
+  assert.equal(await inspectMcpOperation(mcp.proof, context), true);
+  lastOperation = shell.proof;
+  assert.equal(await inspectShellOperation(shell.proof, context), true);
+  assert.equal(queries.length, 2);
+});
 test('实际Agent恢复只查外部状态，本地命令失败继续保持未完成', async () => {
+  await connectMcpServer(server);
   configure(); executions.length = 0; queries.length = 0; bodies.length = 0; failCommand = true;
   const states: import('../api/continuationState').ContinuationState[] = [];
   const recoveryOptions = { ...options, sessionId: 'shell-resume-debt', onApprovalRequest: async () => 'approve' as const, onContinuationState: state => states.push(state) };
@@ -155,6 +193,7 @@ test('环境变化后续做普通命令仍要逐次确认，实际执行成功�
   assert.equal(resumed.commandApprovalPending, undefined);
 });
 test('外部确认不能清除独立验证失败与停止未确认', async () => {
+  await connectMcpServer(server);
   configure(); const sessionId = 'shell-resume-validation';
   const tracker = createContinuationTracker(sessionId, shellWorkspace);
   tracker.observe({ name: 'exec_command', arguments: { cmd: 'node', args: ['verify.mjs'] } }, { success: false, result: { exit_code: 1 }, error: 'synthetic verification failure' }, true);

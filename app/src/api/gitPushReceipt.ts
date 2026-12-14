@@ -18,7 +18,9 @@ export interface GitReceiptContext { workspace: string; signal?: AbortSignal; ex
 async function gitRead(repo: string, args: string[], context: GitReceiptContext): Promise<string> {
   const result = await execCommand('git', ['-c', 'core.fsmonitor=false', ...args], repo, 15,
     { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never', GIT_OPTIONAL_LOCKS: '0' }, context.workspace, false, context.signal, context.executionMode);
-  if (!result.success || result.exit_code !== 0 || result.cancelled) throw new Error('Git 推送身份或远端引用查询未完成；未重放推送');
+  context.signal?.throwIfAborted();
+  if (result.success !== true || result.exit_code !== 0 || result.cancelled || result.outcome_unknown
+    || result.truncated || result.output_truncated) throw new Error('Git 推送身份或远端引用查询未完成；未重放推送');
   return result.stdout.trim();
 }
 
@@ -74,7 +76,8 @@ function validRef(ref: string): boolean {
 export function validRemoteEvidence(value: unknown): value is RemoteRefEvidence {
   if (!value || typeof value !== 'object') return false;
   const v = value as RemoteRefEvidence;
-  return /^[a-f0-9]{64}$/.test(v.repository) && /^[a-f0-9]{64}$/.test(v.remoteDigest)
+  return typeof v.repository === 'string' && typeof v.remoteDigest === 'string' && typeof v.commit === 'string'
+    && /^[a-f0-9]{64}$/.test(v.repository) && /^[a-f0-9]{64}$/.test(v.remoteDigest)
     && typeof v.repoPath === 'string' && !!sessionWorkspaceKey(v.repoPath) && typeof v.remote === 'string'
     && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$/.test(v.remote) && typeof v.ref === 'string' && validRef(v.ref)
     && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(v.commit);
@@ -95,9 +98,9 @@ export async function runBoundPush(plan: BoundPushPlan, context: GitReceiptConte
     if (typeof receipt?.notStarted !== 'boolean' || !result || typeof result.success !== 'boolean'
       || typeof result.stdout !== 'string' || typeof result.stderr !== 'string'
       || !(result.exit_code === null || Number.isInteger(result.exit_code))) throw new Error('推送执行回执无效，请先核对原远端');
-    const success = !receipt.notStarted && result.success && result.exit_code === 0 && !result.outcome_unknown;
+    const success = !receipt.notStarted && result.success && result.exit_code === 0 && !result.outcome_unknown && !result.cancelled;
     return { success, result: { ...result, stdout: redactGitPushOutput(result.stdout), stderr: redactGitPushOutput(result.stderr) },
-      ...(receipt.notStarted ? { changed: false, error: redactGitPushOutput(result.stderr) }
+      ...(receipt.notStarted ? { changed: false, commandNotStarted: true, error: redactGitPushOutput(result.stderr) }
         : !success ? { outcomeUnknown: true as const, error: '推送没有完整成功回执；恢复时仅查询原远端分支，禁止自动重放' } : {}) };
   } finally {
     context.signal?.removeEventListener('abort', cancel);

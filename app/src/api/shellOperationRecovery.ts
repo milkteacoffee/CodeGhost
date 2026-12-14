@@ -1,7 +1,8 @@
 import {getAgentSettings,type McpServerConfig} from './agentSettings';
 import {codeModeTrustIdentity,trustedCodeModeTool} from './mcpCodeMode';
-import {callMcpTool} from './mcp';
+import {callMcpTool, mcpConnectionMatches} from './mcp';
 import {getStopUnconfirmed} from './executionFailure';
+import { completedOperationStatus } from './externalOperationProof';
 import {parseShellRecoveryRules,shellRuleMatches,shellCommandIdentity,shellWorkspaceDigest,shellArgumentsDigest,shellRecoveryRuleDigest,validShellOperationProof,type ShellOperationProof} from './externalShellProof';
 import type {ToolCall} from './tools';
 type ShellServer=McpServerConfig;
@@ -35,11 +36,9 @@ export async function inspectShellOperation(proof:ShellOperationProof,context:{w
   const args={operation_id:proof.operationId,arguments_digest:proof.argumentsDigest};
   if(!rule||shellRecoveryRuleDigest(rule)!==proof.ruleDigest||shellWorkspaceDigest(rule.workspace)!==proof.workspaceDigest
     ||!trustedCodeModeTool(server,server.id+'/'+rule.statusTool)||!context.allowed(server.id,rule.statusTool,args))return false;
+  if (!context.call && !mcpConnectionMatches(server)) return false;
   try{const value=await(context.call??callMcpTool)(server.id,rule.statusTool,args,context.signal);context.signal?.throwIfAborted();
-    if(!value||typeof value!=='object')return false;
-    const result=value as {isError?:unknown;content?:Array<{type?:unknown;text?:unknown}>};
-    if(result.isError===true||!Array.isArray(result.content)||result.content.length!==1)return false;
-    const block=result.content[0];if(block.type!=='text'||typeof block.text!=='string'||block.text.length>64000)return false;
-    const status=JSON.parse(block.text);return !!status&&status.operation_id===proof.operationId&&status.arguments_digest===proof.argumentsDigest&&status.state==='completed';
+    if (!context.call && !mcpConnectionMatches(server)) return false;
+    return completedOperationStatus(value, proof);
   }catch(error){if(getStopUnconfirmed(error))throw error;context.signal?.throwIfAborted();return false;}
 }

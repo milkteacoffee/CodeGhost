@@ -287,8 +287,8 @@ export class McpCallOutcomeUnknownError extends Error {
 /** 保存配置与实际连接必须一致，防止名单授权落到旧连接或已变更的服务。 */
 export function mcpConnectionMatches(server: McpServerConfig): boolean {
   const connected = runtimeConfigs.get(server.id)?.server;
-  if (!connected) return false;
-  return (['endpoint', 'transport', 'args', 'env', 'authMode', 'oauthClientId', 'oauthScopes', 'stateless', 'experimentalTasks'] as const)
+  if (!connected || remoteServers.has(server.id) !== (server.transport !== 'stdio')) return false;
+  return (['endpoint', 'transport', 'args', 'env', 'headers', 'authMode', 'oauthClientId', 'oauthScopes', 'stateless', 'experimentalTasks'] as const)
     .every(key => connected[key] === server[key]);
 }
 

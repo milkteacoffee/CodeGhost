@@ -30,11 +30,30 @@ interface JournalStore {
 const TRACKED = new Set(['exec_command', 'mcp_call_tool', 'git_push']);
 const UNSETTLED = new Set<OperationState>(['started', 'unknown']);
 const MAX_ENTRIES = 256;
+const operationIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([key, item]) => [key, canonical(item)]));
+}
+
+function operationSignature(call: ToolCall, root: string, remoteRef?: RemoteRefEvidence): string {
+  const args = call.arguments;
+  const identity = call.name === 'exec_command'
+    ? [call.name, verificationIdentity(args.cmd, args.args || [], args.cwd, root)]
+    : call.name === 'git_push' ? [call.name, verificationIdentity('git', ['push'], args.repo_path, root), remoteRef]
+      : [call.name, args.server_id, args.tool_name, args.arguments || {}];
+  return verificationDigest(JSON.stringify(canonical(identity)));
+}
+
+function pendingMatch(journal: Journal, snapshot: ExternalOperation): ExternalOperation | undefined {
+  const current = journal.entries.find(item => item.id === snapshot.id);
+  if (!current || !UNSETTLED.has(current.state) || current.tool !== snapshot.tool
+    || current.signature !== snapshot.signature || current.startedRevision !== snapshot.startedRevision
+    || current.lastInspectedAt !== snapshot.lastInspectedAt) return;
+  const proofs = (item: ExternalOperation) => JSON.stringify([item.remoteRef, item.mcpProof, item.shellProof, item.containerProof]);
+  return proofs(current) === proofs(snapshot) ? current : undefined;
 }
 
 /** 写前日志只保存身份摘要，不能把命令、MCP 参数或凭据写入长期存储。 */
@@ -57,12 +76,13 @@ export class ExternalOperationJournal {
     const value = JSON.parse(raw) as Journal;
     if (value.version !== 1 || value.scope !== this.scope || !Number.isSafeInteger(value.revision) || value.revision < 0
       || !Array.isArray(value.entries) || value.entries.length > MAX_ENTRIES
-      || value.entries.some(item => !item || !/^[a-f0-9-]{36}$/.test(item.id) || !/^[a-f0-9]{64}$/.test(item.signature)
+      || value.entries.some(item => !item || typeof item.id !== 'string' || !operationIdPattern.test(item.id)
+        || typeof item.signature !== 'string' || !/^[a-f0-9]{64}$/.test(item.signature)
         || !TRACKED.has(item.tool) || !['started', 'confirmed', 'failed', 'not-started', 'unknown'].includes(item.state)
         || !Number.isSafeInteger(item.updatedAt) || item.updatedAt < 0
         || item.startedRevision !== undefined && (!Number.isSafeInteger(item.startedRevision) || item.startedRevision < 1 || item.startedRevision > value.revision)
         || item.lastInspectedAt !== undefined && (!Number.isSafeInteger(item.lastInspectedAt) || item.lastInspectedAt < 0)
-        || item.remoteRef !== undefined && !validRemoteEvidence(item.remoteRef)
+        || item.remoteRef !== undefined && (item.tool !== 'git_push' || !validRemoteEvidence(item.remoteRef))
         || item.mcpProof !== undefined && (item.tool !== 'mcp_call_tool' || item.remoteRef !== undefined || !item.startedRevision || !validMcpOperationProof(item.mcpProof))
         || item.shellProof !== undefined && (item.tool !== 'exec_command' || item.remoteRef !== undefined || item.mcpProof !== undefined || !item.startedRevision || !validShellOperationProof(item.shellProof))
         || item.containerProof!==undefined&&(item.tool!=='exec_command'||item.shellProof!==undefined||item.remoteRef!==undefined||item.mcpProof!==undefined||!item.startedRevision
@@ -73,14 +93,18 @@ export class ExternalOperationJournal {
     return value;
   }
 
-  private async update(change: (journal: Journal) => void): Promise<void> {
+  private async update(change: (journal: Journal) => void | false, active?: () => boolean): Promise<boolean> {
     for (let attempt = 0; attempt < 8; attempt++) {
+      if (active && !active()) return false;
       const before = await this.store.read(this.key);
+      if (active && !active()) return false;
       const journal = this.parse(before);
       if (!Number.isSafeInteger(journal.revision + 1)) throw new Error('操作日志序号达到上限；已阻止执行');
-      change(journal);
+      if (change(journal) === false) return false;
       journal.revision++;
-      if ((await this.store.exchange(this.key, before, JSON.stringify(journal))).swapped) return;
+      const after = JSON.stringify(journal);
+      if (active && !active()) return false;
+      if ((await this.store.exchange(this.key, before, after)).swapped) return true;
     }
     throw new Error('操作日志并发更新未完成；本次执行已阻止');
   }
@@ -91,6 +115,8 @@ export class ExternalOperationJournal {
 
   async begin(call: ToolCall, remoteRef?: RemoteRefEvidence, mcpProof?: McpOperationProof, shellProof?: ShellOperationProof,
     preparedCommandId?: string): Promise<string> {
+    if (!TRACKED.has(call.name) || preparedCommandId !== undefined && (call.name !== 'exec_command'
+      || typeof preparedCommandId !== 'string' || !operationIdPattern.test(preparedCommandId))) throw new Error('操作工具或预备身份无效');
     if (remoteRef && (call.name !== 'git_push' || !validRemoteEvidence(remoteRef))) throw new Error('操作目标证据无效');
     if (mcpProof && (call.name !== 'mcp_call_tool' || remoteRef || !validMcpOperationProof(mcpProof)
       || mcpProof.serverId !== call.arguments.server_id || mcpProof.writeTool !== call.arguments.tool_name
@@ -98,12 +124,7 @@ export class ExternalOperationJournal {
     if (shellProof && (call.name !== 'exec_command' || remoteRef || mcpProof || !validShellOperationProof(shellProof)
       || shellProof.commandIdentity !== shellCommandIdentity(call, this.root) || shellProof.argumentsDigest !== shellArgumentsDigest(call, this.root)
       || shellProof.workspaceDigest !== shellWorkspaceDigest(this.root))) throw new Error('Shell操作核对证据无效');
-    const args = call.arguments;
-    const identity = call.name === 'exec_command'
-      ? [call.name, verificationIdentity(args.cmd, args.args || [], args.cwd, this.root)]
-      : call.name === 'git_push' ? [call.name, verificationIdentity('git', ['push'], args.repo_path, this.root), remoteRef]
-        : [call.name, args.server_id, args.tool_name, args.arguments || {}];
-    const signature = verificationDigest(JSON.stringify(canonical(identity)));
+    const signature = operationSignature(call, this.root, remoteRef);
     const id = preparedCommandId ?? crypto.randomUUID();
     await this.update(journal => {
       if (journal.entries.some(entry => entry.id === id)) throw new Error('操作身份重复，已阻止执行');
@@ -135,43 +156,58 @@ export class ExternalOperationJournal {
     const cancel = () => stop.abort(options.signal?.reason);
     options.signal?.throwIfAborted();
     options.signal?.addEventListener('abort', cancel, { once: true });
-    const timer = setTimeout(() => stop.abort(new DOMException('恢复查询预算耗尽', 'TimeoutError')), maximumMs);
+    const deadline = performance.now() + maximumMs;
+    const expire = () => stop.abort(new DOMException('恢复查询预算耗尽', 'TimeoutError'));
+    const timer = setTimeout(expire, maximumMs);
+    const active = () => {
+      options.signal?.throwIfAborted();
+      if (performance.now() >= deadline) expire();
+      return !stop.signal.aborted;
+    };
     let queries = 0;
     try {
-    for (const entry of (await this.pending()).sort((a, b) => (a.lastInspectedAt ?? 0) - (b.lastInspectedAt ?? 0))) {
-      options.signal?.throwIfAborted();
-      if (stop.signal.aborted || queries >= maximumQueries) break;
-      if (!entry.remoteRef && !(entry.mcpProof && options.inspectMcp) && !(entry.shellProof && options.inspectShell) && !(entry.containerProof&&options.inspectContainer)) continue;
-      queries++;
-      await this.update(journal => {
-        const current = journal.entries.find(item => item.id === entry.id);
-        if (current && UNSETTLED.has(current.state)) current.lastInspectedAt = Date.now();
-      });
-      options.signal?.throwIfAborted();
-      if (stop.signal.aborted) break;
-      let matched: boolean;
-      let resolved:OperationState='confirmed';
-      try {
-        if(entry.containerProof){resolved=await options.inspectContainer!(entry.containerProof,stop.signal);matched=['confirmed','failed','not-started'].includes(resolved);}
-        else matched = entry.remoteRef ? await inspect(entry.remoteRef, stop.signal) : entry.mcpProof ? await options.inspectMcp!(entry.mcpProof, stop.signal) : await options.inspectShell!(entry.shellProof!, stop.signal);
-      }
-      catch (error) {
-        if (getStopUnconfirmed(error)) throw error;
-        options.signal?.throwIfAborted();
-        if (stop.signal.aborted) break;
-        throw error;
-      }
-      options.signal?.throwIfAborted();
-      if (stop.signal.aborted) break;
-      if (!matched) continue;
-      await this.update(journal => {
-        const current = journal.entries.find(item => item.id === entry.id);
-        if (current && UNSETTLED.has(current.state) && current.signature===entry.signature && current.startedRevision===entry.startedRevision
-          && JSON.stringify([current.remoteRef, current.mcpProof, current.shellProof,current.containerProof]) === JSON.stringify([entry.remoteRef, entry.mcpProof, entry.shellProof,entry.containerProof])) {
-          current.state = resolved; current.updatedAt = Date.now();
+      const pending = (await this.pending()).sort((a, b) => (a.lastInspectedAt ?? 0) - (b.lastInspectedAt ?? 0));
+      for (const entry of pending) {
+        if (!active() || queries >= maximumQueries) break;
+        if (!entry.remoteRef && !(entry.mcpProof && options.inspectMcp) && !(entry.shellProof && options.inspectShell)
+          && !(entry.containerProof && options.inspectContainer)) continue;
+
+        // 同一毫秒内的并发恢复也必须能区分先后两次核对。
+        const inspectedAt = Math.max(Date.now(), (entry.lastInspectedAt ?? 0) + 1);
+        const claimed = await this.update(journal => {
+          const current = pendingMatch(journal, entry);
+          if (!current) return false;
+          if (!Number.isSafeInteger(inspectedAt)) throw new Error('操作核对时间达到上限');
+          current.lastInspectedAt = inspectedAt;
+        }, active);
+        if (!active()) break;
+        if (!claimed) continue;
+        queries++;
+        let resolved: ContainerOperationState;
+        try {
+          if (entry.containerProof) {
+            resolved = await options.inspectContainer!(entry.containerProof, stop.signal);
+          } else {
+            const matched = entry.remoteRef ? await inspect(entry.remoteRef, stop.signal)
+              : entry.mcpProof ? await options.inspectMcp!(entry.mcpProof, stop.signal)
+                : await options.inspectShell!(entry.shellProof!, stop.signal);
+            resolved = matched === true ? 'confirmed' : 'unknown';
+          }
+        } catch (error) {
+          if (getStopUnconfirmed(error)) throw error;
+          if (!active()) break;
+          throw error;
         }
-      });
-    }
+        if (!active()) break;
+        if (!['confirmed', 'failed', 'not-started'].includes(resolved)) continue;
+        await this.update(journal => {
+          const current = pendingMatch(journal, { ...entry, lastInspectedAt: inspectedAt });
+          if (!current) return false;
+          current.state = resolved;
+          current.updatedAt = Date.now();
+        }, active);
+      }
+      options.signal?.throwIfAborted();
     } finally { clearTimeout(timer); options.signal?.removeEventListener('abort', cancel); }
   }
 
@@ -203,7 +239,9 @@ export class ExternalOperationJournal {
   async settle(id: string, call: ToolCall, result?: ToolResult): Promise<void> {
     await this.update(journal => {
       const entry = journal.entries.find(item => item.id === id);
-      if (!entry || entry.tool !== call.name) throw new Error('操作回执缺少原始身份');
+      if (!entry || entry.tool !== call.name || entry.signature !== operationSignature(call, this.root, entry.remoteRef)) {
+        throw new Error('操作回执缺少原始身份');
+      }
       const state: OperationState = !result || result.outcomeUnknown || result.stopFailure ? 'unknown'
         : commandDidNotStart(result) ? 'not-started'
           : result.success ? 'confirmed' : classifyToolFailure(call, result) === 'outcome-unknown' ? 'unknown' : 'failed';

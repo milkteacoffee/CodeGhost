@@ -47,11 +47,15 @@ test('改连接、只读信任或适配器映射即失效，不能由普通参�
 test('状态服务须精确回显ID和参数摘要；错误、普通文字或其他任务不能解除未知', async () => {
   const { proof } = prepareMcpOperation(recoveryCall, [server])!;
   for (const value of [response(proof, 'pending'), { isError: true, ...response(proof) }, response({ ...proof, operationId: crypto.randomUUID() }),
+    { ...response(proof), isError: 'false' }, { ...response(proof), structuredContent: { state: 'failed' } },
     response({ ...proof, argumentsDigest: 'f'.repeat(64) }), { content: [{ type: 'text', text: '全部完成' }] }, { success: true },
     { content: [{ type: 'text', text: 'x'.repeat(64001) }] }]) {
     assert.equal(await inspectMcpOperation(proof, { servers: [server], allowed: () => true, call: async () => value }), false);
   }
   assert.equal(await inspectMcpOperation(proof, { servers: [server], allowed: () => false, call: async () => { throw new Error('无权限不得调用'); } }), false);
+  const structuredContent = JSON.parse(response(proof).content[0].text);
+  assert.equal(await inspectMcpOperation(proof, { servers: [server], allowed: () => true,
+    call: async () => ({ ...response(proof), isError: false, structuredContent }) }), true);
   assert.equal(await inspectMcpOperation(proof, { servers: [server], allowed: (_server, tool, args) => tool === 'deployment_status' && args.operation_id === proof.operationId,
     call: async () => response(proof) }), true);
 });
