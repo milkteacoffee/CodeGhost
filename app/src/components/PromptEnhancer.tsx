@@ -9,9 +9,10 @@ import './prompt-enhancer.css';
 import { getProviderConnectionName } from '../api/providerKeyGroups';
 
 /** 共享候选对话框，增强不会直接发送任务，迟到回执和其他位置修改的草稿不能被覆盖。 */
-export function PromptEnhancer({ draft, onChange, disabled = false, onConfigure,
+export function PromptEnhancer({ draft, onChange, disabled = false, onConfigure, menuItem = false,
   loadSettings = readPromptEnhancementSettings, generate, providerName = getProviderConnectionName }: {
   draft: string; onChange: (value: string) => void; disabled?: boolean; onConfigure?: () => void;
+  menuItem?: boolean;
   loadSettings?: () => Promise<PromptEnhancementSettings>;
   generate?: (input: { prompt: string; expected?: string; signal?: AbortSignal }) => Promise<EnhancementResult>;
   providerName?: (id: string) => string;
@@ -41,7 +42,9 @@ export function PromptEnhancer({ draft, onChange, disabled = false, onConfigure,
   };
   const target = settings?.model;
   return <Dialog.Root open={open} onOpenChange={next => { if (next) void begin(); else close(); }}><Dialog.Trigger asChild>
-    <ActionButton className="composer-enhance" aria-label="增强提示词" hint="按已保存方式增强当前输入，预览后采用；可在模型设置指定增强模型" disabled={disabled}><Sparkles size={15} /></ActionButton>
+    {menuItem
+      ? <button type="button" className="composer-add-action" disabled={disabled}><Sparkles size={16} /><span>增强提示词</span></button>
+      : <ActionButton className="composer-enhance" aria-label="增强提示词" hint="按已保存方式增强当前输入，预览后采用；可在模型设置指定增强模型" disabled={disabled}><Sparkles size={15} /></ActionButton>}
   </Dialog.Trigger><Dialog.Portal container={typeof document === 'undefined' ? undefined : document.getElementById('app') ?? undefined}>
     <Dialog.Overlay className="cg-enhancement-overlay" />
     <Dialog.Content className="cg-prompt-enhancer" aria-describedby="enhancement-description">

@@ -1,0 +1,141 @@
+.composer-add { position: relative; }
+#app .composer-add .cg-composer-add-trigger[aria-expanded="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+#app .composer-add .cg-composer-add-trigger.has-option { color: var(--accent); }
+#app .composer-add .composer-add-panel {
+  position: absolute;
+  inset: auto auto calc(100% + 8px) 0;
+  z-index: 120;
+  width: 248px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  background: var(--surface-raise);
+  color: var(--ink);
+  border: 1px solid var(--hairline-2);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float);
+  font: 13px/1.5 var(--font-ui);
+  text-align: left;
+  letter-spacing: 0;
+}
+.composer-add-section + .composer-add-section {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--hairline);
+}
+#app .composer-add-section .composer-add-action,
+.composer-video-row label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.composer-add-section :is(.composer-add-action, label) > span {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.composer-add-section svg { color: var(--ink-2); stroke-width: 1.7; }
+#app .composer-add-section .composer-add-action:enabled:is(:hover, :focus-visible),
+.composer-video-row label:hover, .composer-video-row button:hover,
+.composer-video-row button[aria-expanded="true"] { background: var(--desktop-hover, var(--surface-3)); }
+#app .composer-add-section .composer-add-action:disabled { opacity: .48; cursor: not-allowed; }
+.composer-add-action kbd {
+  min-width: 20px;
+  line-height: 19px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-align: center;
+  color: var(--ink-3);
+  border-radius: 5px;
+  border: 1px solid var(--hairline-2);
+}
+.composer-add-action small { color: var(--accent); font-size: 11px; }
+.composer-agent-picker { position: relative; }
+.composer-agent-picker > svg {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 1;
+}
+#app[data-theme] .composer-add-panel .composer-agent-picker .bounded-select.agent-select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-height: 36px;
+  padding: 7px 10px 7px 36px;
+  font: inherit;
+  color: var(--ink);
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+}
+#app[data-theme] .composer-agent-picker .bounded-select:not(:focus-visible) { box-shadow: none; }
+#app[data-theme] .composer-add-panel .composer-agent-picker .bounded-select.agent-select:is(:hover,[aria-expanded="true"]) {
+  background: var(--desktop-hover, var(--surface-3));
+}
+.composer-video-row { position: relative; }
+.composer-video-row label { padding-right: 10px; }
+.composer-video-row label > span { margin-right: 24px; }
+.composer-video-row button {
+  position: absolute;
+  right: 46px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  padding: 5px;
+  border-radius: 6px;
+}
+.composer-video-row button svg { color: var(--ink-3); }
+#app .composer-video-row input[type="checkbox"] {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  flex: none;
+  margin: 0;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border: none;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 30%, transparent);
+  cursor: pointer;
+}
+#app .composer-video-row input:checked { background: var(--accent); }
+.composer-video-row input::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px #0003;
+}
+.composer-video-row input:checked::before { transform: translateX(12px); }
+.video-audio-option p {
+  margin: 2px 10px 6px 36px;
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: normal;
+  line-height: 1.6;
+}
+@media (forced-colors: active) {
+  #app .composer-video-row input[type="checkbox"] { appearance: auto; }
+  .composer-video-row input::before { display: none; }
+}

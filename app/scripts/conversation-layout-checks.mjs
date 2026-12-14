@@ -194,6 +194,53 @@ async function checkDesktopViews(page, out) {
   await page.locator('.composer-add-panel').waitFor();
   for(const action of ['引用项目文件','打开斜杠命令']) assert.equal(await button(action).count(),1);
   await shot('add-menu');
+  const addPanel = page.locator('.composer-add-panel');
+  for (const [themeMode,width,height] of [['light',1280,820], ['dark',900,540]]) {
+    await page.setViewportSize({width,height});
+    await set({themeMode});
+    await page.locator('#app[data-theme="'+themeMode+'"]').waitFor({timeout:3000});
+    await page.mouse.move(0,0);
+    await addPanel.screenshot({path:path.join(out,'composer-menu-'+themeMode+'.png')});
+    const rows = await addPanel.evaluate(panel => {
+      const rect = panel.getBoundingClientRect();
+      const items = [...panel.querySelectorAll('.composer-add-action, .composer-video-row label')];
+      return {
+        fits:rect.top>=0 && rect.bottom<=innerHeight && rect.left>=0 && rect.right<=innerWidth,
+        rows:items.map(item=>{
+          const label=item.querySelector('span');
+          const box=item.getBoundingClientRect();
+          return {left:label.getBoundingClientRect().left,top:box.top,bottom:box.bottom,
+            fits:label.scrollWidth<=label.clientWidth+1 && label.offsetHeight<=parseFloat(getComputedStyle(label).lineHeight)+1};
+        }),
+      };
+    });
+    assert.ok(rows.fits);
+    assert.equal(rows.rows.length,7);
+    rows.rows.forEach((row,i)=>{
+      assert.ok(row.fits && Math.abs(row.left-rows.rows[0].left)<1,JSON.stringify(rows));
+      if(i) assert.ok(row.top>=rows.rows[i-1].bottom);
+    });
+  }
+  await addPanel.locator('button').first().focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await button('引用项目文件').evaluate(el=>el===document.activeElement),true);
+  await button('视频转写说明').click();
+  await addPanel.locator('.video-audio-option p').waitFor({timeout:2000});
+  await addPanel.screenshot({path:path.join(out,'composer-menu-help.png')});
+  const video = addPanel.getByRole('checkbox');
+  await video.check();
+  await page.keyboard.press('Escape');
+  await button('添加内容').click();
+  assert.equal(await video.isChecked(),true);
+  await video.uncheck();
+  await page.setViewportSize({width:1280,height:820});
+  await set({themeMode:'light',sidebarCollapsed:false,reviewCollapsed:true});
+  const agent = addPanel.getByRole('combobox');
+  await agent.click();
+  await addPanel.getByRole('listbox').waitFor({timeout:2000});
+  await page.keyboard.press('Escape');
+  await addPanel.getByRole('listbox').waitFor({state:'hidden',timeout:2000});
+  assert.equal(await addPanel.isVisible(),true);
   await page.keyboard.press('Escape');
   await page.locator('.composer-add-panel').waitFor({state:'hidden'});
   await page.locator('#chatInput').fill('检查现有草稿');

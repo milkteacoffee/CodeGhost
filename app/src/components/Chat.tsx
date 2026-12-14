@@ -3157,23 +3157,21 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             {<ComposerSlot name="shortcuts">
               <ComposerAddMenu disabled={isArchived} includeVideoAudio={includeVideoAudio} prompt={draft}
                 onVideoAudioChange={setIncludeVideoAudio} onAttach={() => void chooseAttachments()}
-                onReference={insertFileReference} onCommand={insertSlashCommand} extras={<>            <ComposerSlot name="enhance"><PromptEnhancer draft={draftFiles.text} onChange={updateDraftText} disabled={isArchived || sessionSending}
-              generate={requestPromptEnhancement}
-              onConfigure={() => dispatch({ type: 'SET', payload: { modalSettings: true, settingsInitialTab: 'models' } })} /></ComposerSlot>
-            <ComposerSlot name="workspace">
-              <ComposerScheduleControl prompt={draft} workspace={workspacePath || (state.draftKind === 'project' ? '' : state.defaultWorkspacePath) || ''}
-                providerId={state.providerId} model={state.model} disabled={isArchived || Boolean(editingMessage)} />
-              <Tooltip label="目标与上下文" description="配置当前会话的持久目标、完成标准、固定上下文和执行轮次。" placement="top">
-                <button type="button" className={'sel ' + (taskExecutionInstructions(taskExecution)
-                  || taskExecution.contextMode !== 'conversation' || taskExecution.roundBudget
-                  ? 'task-execution-active' : '')} disabled={isArchived}
-                  aria-label="目标与上下文" onClick={() => setTaskSettingsOpen(true)}>
-                  <I name="i-sliders" size={15} />
-                </button>
-              </Tooltip>
-
-            </ComposerSlot>
-</>} agentPicker={!firstConversation && agentProfiles.length > 0 && <Tooltip label="自定义 Agent" description={selectedAgentId ? agentProfiles.find(agent => agent.id === selectedAgentId)?.description || '使用已绑定的指令、模型和工具权限。' : '不套用任何自定义 Agent 配置，使用当前会话的模型和执行方式。'} placement="top">
+                onReference={insertFileReference} onCommand={insertSlashCommand}
+                extras={<>
+                  <PromptEnhancer menuItem draft={draftFiles.text} onChange={updateDraftText} disabled={isArchived || sessionSending}
+                    generate={requestPromptEnhancement}
+                    onConfigure={() => dispatch({ type: 'SET', payload: { modalSettings: true, settingsInitialTab: 'models' } })} />
+                  <ComposerScheduleControl prompt={draft} workspace={workspacePath || (state.draftKind === 'project' ? '' : state.defaultWorkspacePath) || ''}
+                    providerId={state.providerId} model={state.model} disabled={isArchived || Boolean(editingMessage)} />
+                  <button type="button" className="composer-add-action" disabled={isArchived}
+                    aria-label="目标与上下文" aria-haspopup="dialog" onClick={() => setTaskSettingsOpen(true)}>
+                    <I name="i-sliders" size={16} /><span>目标与上下文</span>
+                    {Boolean(taskExecutionInstructions(taskExecution) || taskExecution.contextMode !== 'conversation' || taskExecution.roundBudget)
+                      && <small>已设置</small>}
+                  </button>
+                </>}
+                agentPicker={!firstConversation && agentProfiles.length > 0 && <Tooltip label="自定义 Agent" description={selectedAgentId ? agentProfiles.find(agent => agent.id === selectedAgentId)?.description || '使用已绑定的指令、模型和工具权限。' : '不套用任何自定义 Agent 配置，使用当前会话的模型和执行方式。'} placement="top">
                 <BoundedSelect className="sel agent-select" aria-label="选择自定义 Agent" disabled={isArchived} value={selectedAgentId} onChange={event => selectAgent(event.target.value)}>
                   <option value="">不使用自定义 Agent</option>
                   {agentProfiles.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}

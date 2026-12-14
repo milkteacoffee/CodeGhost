@@ -2336,20 +2336,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .composer .ctrl-models > .composer-control-anchor:last-child, .composer .sel-model { min-width: 0; }
 .composer .sel-model { max-width: 100%; }
 .composer .ctx-summary { padding: 4px; }
-.composer-add { position: relative; }
-.composer-add .has-option { color: var(--accent); }
-.composer-add-panel { position: absolute; bottom: calc(100% + 10px); left: 0; z-index: 120; width: 282px; max-width: calc(100vw - 40px); padding: 6px; border: 1px solid var(--hairline-2); border-radius: var(--r-md); background: var(--surface-1); box-shadow: 0 8px 28px #0003; }
-.composer-add-panel > .cg-tooltip { display: block; }
-.composer-add-action { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 8px 10px; border-radius: var(--r-xs); text-align: left; color: var(--ink-2); font-size: var(--text-caption); }
-.composer-add-action:hover, .composer-add-action:focus-visible { background: var(--surface-3); color: var(--ink); }
-.composer-add-action span { flex: 1; }
-.composer-add-action kbd { color: var(--ink-4); font: var(--text-caption) var(--font-ui); }
-.composer-add-options { margin-top: 5px; padding: 12px 10px 8px; border-top: 1px solid var(--hairline); }
-.video-audio-option { font-size: var(--text-caption); line-height: 1.6; color: var(--ink-3); }
-.video-audio-option label { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--text-caption); cursor: pointer; }
-.video-audio-option input { accent-color: var(--accent); }
-.video-audio-option p { margin-top: 6px; }
-.video-audio-option summary { margin-top: 8px; cursor: pointer; }
 
 @container composer (max-width: 800px) {
   .ctrl-workspace .index-status span, .workspace-default-label > span { display: none; }

@@ -38,7 +38,6 @@
 .cg-composer-context-row :is(.sel, .ide-project-chip) { min-width: 0; max-width: 220px; padding: 3px 5px; border: 0; background: transparent; color: var(--ink-3); font: inherit; }
 .cg-composer-context-row .workspace-session > span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cg-composer-context-row .context-meter { margin-left: auto; }
-.composer-add-options > .ctrl-grp { display: flex; align-items: center; gap: 8px; padding-block: 4px; }
 #app[data-theme] .cg-composer-toolbar { font-size: 12px; color: var(--ink-3); }
 #app[data-theme] .cg-composer-toolbar .composer-shortcut { width: 28px; min-width: 28px; padding: 4px; color: var(--ink-3); font-size: 14px; }
 .cg-model-reasoning .mp-top-lbl{color:var(--ink-3);font-size:12px;flex:none}
