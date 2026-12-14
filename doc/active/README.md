@@ -12,7 +12,7 @@
 | D02 | 在[订阅接入](../../app/src/api/subscriptionGateways.ts)中区分模型目录、生成、工具支持和账单状态 | 目录可读不会被显示为扣费已验证。撤权和别名变化后清除旧结论 |
 | D03 | 完善[外部操作](../../app/src/api/externalOperations.ts)中断后的接手流程 | 发送后丢失回执时先只读核对，未确认结果不会自动重放 |
 | D04 | 细化[验证范围](../../app/src/api/verificationScope.ts)与项目规则关联 | 切换模型后仍能查到上次检查。依赖、文件或规则变动后说明为何需要重验 |
-| D05 | 优先排查 Node 兼容模式下计划获批后的保护写入失败，补全各工具的权限边界说明与检查 | [计划专项](../../app/scripts/plan-safety-agent.test.mjs)覆盖未批准、拒绝、超时、执行、修复及外部冲突。切换项目、取消、过期或重复请求均不得沿用旧授权 |
+| D05 | Node 兼容入口已补文件授权核销。继续检查其他工具的权限边界 | [计划专项](../../app/scripts/plan-safety-agent.test.mjs)覆盖未批准、拒绝、超时、执行、修复及外部冲突。[文件专项](../../app/scripts/file-intent.test.mjs)检查改参、取消、过期和重放 |
 | D06 | 增加[模型策略](../../app/src/api/modelCachePolicy.ts)复核和迟到费用修订 | 未知用量保持未知。重复返回的费用不重复计算 |
 
 ## 后续方向

@@ -42,7 +42,7 @@ const withStorage = createPersistentKvFixture(async (command, args) => {
 // Keep command preparation, consumption and release in the same real bridge.
 const invoke = (command, args) => {
   if (command === 'prepare_command') native.push({ command, mode: args.request.executionMode });
-  return ['prepare_command', 'discard_command'].includes(command)
+  return ['prepare_command', 'discard_command', 'prepare_file_action', 'discard_file_action'].includes(command)
     ? original(command, args) : withStorage(command, args);
 };
 window.__TAURI_INTERNALS__.invoke = invoke;

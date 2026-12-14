@@ -18,7 +18,8 @@
  */
 
 /** 需要工作区边界保护的文件系统写命令。 */
-const WRITE_COMMANDS = new Set(['write_file', 'write_binary_file', 'delete_file', 'create_dir', 'replace_text']);
+const WRITE_COMMANDS = new Set(['write_file', 'write_binary_file', 'delete_file', 'create_dir', 'remove_empty_dir', 'replace_text']);
+const isFileAction = command => WRITE_COMMANDS.has(command) || command === 'guarded_task_edit';
 /** 只读文件系统命令。 */
 const READ_COMMANDS = new Set(['read_file', 'list_dir', 'search_content', 'search_files', 'glob_search', 'path_exists', 'list_directory_files']);
 
@@ -49,6 +50,7 @@ const WORKSPACE_KEY = 'workspacePath';
 import { inspectCode } from './native-code-bridge.mjs';
 import { startRefactor, startNativeOperation } from './native-refactor-bridge.mjs';
 import { openVerificationSession } from './native-verification-session.mjs';
+import { createHash, randomBytes } from 'node:crypto';
 
 export class CommandBridgeError extends Error {
   constructor(message, stopFailure) {
@@ -305,6 +307,18 @@ export function createCommandBridge(config) {
       assertInsideWorkspace(absolute, workspace, args.path);
       try {
         await fsApi.mkdir(absolute, { recursive: true });
+        return { success: true, data: undefined };
+      } catch (error) {
+        return { success: false, error: describeIoError(error, args.path) };
+      }
+    },
+    async remove_empty_dir(args) {
+      if (!allowWrite) return { success: false, error: '只读模式不允许移除目录' };
+      const absolute = resolvePath(args.path, workspace);
+      assertInsideWorkspace(absolute, workspace, args.path);
+      if (!pathApi.relative(workspace, absolute)) throw new CommandBridgeError('不能移除工作区根目录');
+      try {
+        await fsApi.rmdir(absolute);
         return { success: true, data: undefined };
       } catch (error) {
         return { success: false, error: describeIoError(error, args.path) };
@@ -627,7 +641,7 @@ export function createCommandBridge(config) {
     // 路径越界属于**任务级失败**，必须转成 success:false 交给 Agent，
     // 而不是抛出去中断工具循环——与 Rust 侧的统一包装语义保持一致。
     try {
-      if (['write_file', 'write_binary_file', 'replace_text', 'delete_file', 'create_dir'].includes(command)) {
+      if (WRITE_COMMANDS.has(command)) {
         await assertGenericKnowledgeWrite(args.path, workspace);
       }
       if (GIT_READ_COMMANDS.has(command)) {
@@ -1547,6 +1561,37 @@ async function createFileCheckpoint(args, workspace) {
   return { success: true, data };
 }
 
+// The compatibility bridge starts a fresh native process for each guarded edit.
+// Keep the one-use binding in the owning Node runtime, never in that subprocess.
+async function fileBinding(operation, parameters, workspace) {
+  if (!isFileAction(operation) || !parameters || typeof parameters !== 'object' ||
+      'fileTicket' in parameters || '__codeghostOperationId' in parameters) throw new Error('文件操作参数无效');
+  if (parameters.executionMode === 'plan' || parameters.executionMode?.readOnly) throw new Error('当前操作只读');
+  const raw = operation === 'guarded_task_edit' ? parameters.arguments?.path : parameters.path;
+  const target = resolvePath(raw, workspace);
+  assertInsideWorkspace(target, workspace, raw);
+  if (!pathApi.relative(workspace, target)) throw new Error('不能修改工作区根目录');
+  const root = await fsApi.realpath(workspace);
+  const rootStat = await fsApi.stat(root, { bigint: true });
+  let anchor = target;
+  for (;;) {
+    const item = await lstatOrNull(anchor);
+    if (item) {
+      if (item.isSymbolicLink()) throw new Error('文件操作不能指向链接');
+      break;
+    }
+    const parent = pathApi.dirname(anchor);
+    if (parent === anchor) throw new Error('无法确认文件父目录');
+    anchor = parent;
+  }
+  const real = await resolveRealWithinWorkspace(anchor, workspace);
+  const stat = await fsApi.stat(real, { bigint: true });
+  if (stat.isFile() && stat.nlink > 1n) throw new Error('无法确认多链接文件的写入范围');
+  const stamp = stat.isFile() ? [String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)] : null;
+  return createHash('sha256').update(JSON.stringify([operation, parameters, root,
+    String(rootStat.dev), String(rootStat.ino), target, real, String(stat.dev), String(stat.ino), stamp])).digest('hex');
+}
+
 /** 供 launcher 使用：把 Node 侧能力暴露成 __TAURI_INTERNALS__ 需要的形态。 */
 export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) {
   const bridge = createCommandBridge({ ...gitQueryOptions, workspace, allowWrite });
@@ -1554,6 +1599,8 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
   const operations = new Map();
   const pendingCancellation = new Set();
   const intents = new Map();
+  const fileIntents = new Map();
+  let closed = false;
   const commandState = async (request, root) => {
     if (!allowWrite || request.executionMode === 'plan' || request.executionMode?.readOnly) {
       throw new Error('命令需要显式--allow-write；headless命令不启用GUI操作系统沙箱');
@@ -1566,7 +1613,6 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     if (!cwdInfo.isDirectory()) throw new Error('工作目录无效');
     const identity = [cwdInfo.dev,cwdInfo.ino,rootInfo.dev,rootInfo.ino].map(String);
     const { cmd, args, cwd, timeoutSecs, env, workspacePath, executionMode, trackWorkspaceChanges, operationId } = request;
-    const { createHash } = await import('node:crypto');
     const digest = createHash('sha256').update(JSON.stringify([project, directory, identity, cmd, args, cwd, timeoutSecs, env,
       workspacePath, executionMode, trackWorkspaceChanges, operationId])).digest('hex');
     return { directory, digest };
@@ -1578,12 +1624,47 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     return pathApi.resolve(ordinary).toLowerCase();
   };
   const invoke = async (command, args = {}) => {
+    if (isFileAction(command) || command === 'prepare_file_action') args = structuredClone(args);
     await ensureRuntime();
-    if (!roots.size) roots.set(key(await fsApi.realpath(workspace)), { bridge });
-    const requested = args.workspacePath || (command === 'prepare_command' && args.request?.workspacePath) || args.request?.workspace_path
+    if (closed) throw new Error('Node 运行环境已关闭');
+    if (!roots.size) {
+      const root = key(await fsApi.realpath(workspace));
+      if (closed) throw new Error('Node 运行环境已关闭');
+      if (!roots.has(root)) roots.set(root, { bridge });
+    }
+    if (command === 'discard_file_action') { fileIntents.delete(args.ticket); return; }
+    const fileIntent = isFileAction(command) && fileIntents.get(args.fileTicket);
+    if (fileIntent) fileIntents.delete(args.fileTicket);
+    const requested = (command === 'prepare_file_action' && args.parameters?.workspacePath) ||
+      args.workspacePath || (command === 'prepare_command' && args.request?.workspacePath) || args.request?.workspace_path
       || (command === 'workspace_lock_acquire' ? args.path : undefined) || workspace;
     const target = roots.get(key(requested));
     if (!target) throw new Error('headless拒绝未登记的子工作区；只能授权原生begin_isolation返回的目录');
+    if (command === 'prepare_file_action') {
+      if (!allowWrite) throw new Error('只读运行未授权文件写入，需要 --allow-write');
+      const digest = await fileBinding(args.operation, args.parameters, target.bridge.workspace);
+      if (closed || roots.get(key(requested)) !== target) throw new Error('工作区授权已结束');
+      const now = performance.now();
+      for (const [id, entry] of fileIntents) if (entry.deadline <= now) fileIntents.delete(id);
+      if (fileIntents.size >= 64) throw new Error('待确认文件操作过多');
+      const ticket = randomBytes(32).toString('hex');
+      fileIntents.set(ticket, { target, digest, deadline: now + 120000 });
+      return ticket;
+    }
+    if (isFileAction(command)) {
+      if (!allowWrite) throw new Error('只读运行未授权文件写入，需要 --allow-write');
+      const id = args.__codeghostOperationId;
+      delete args.fileTicket;
+      delete args.__codeghostOperationId;
+      const parameters = args;
+      if (!fileIntent || fileIntent.target !== target) throw new Error('文件凭据失效');
+      const digest = await fileBinding(command, parameters, target.bridge.workspace);
+      if (closed || fileIntent.deadline <= performance.now() || fileIntent.digest !== digest ||
+          roots.get(key(requested)) !== target) throw new Error('文件目标、参数或权限已变化');
+      if (id !== undefined && (typeof id !== 'string' || !/^[a-z0-9-]{1,96}$/i.test(id) ||
+          pendingCancellation.delete(id))) throw new Error('文件操作已取消或标识无效');
+      return target.bridge.invoke(command, parameters);
+    }
     const verificationHost = () => {
       if (!target.verification || target.verification.closed) {
         target.verification = openVerificationSession(requested, allowWrite);
@@ -1604,7 +1685,6 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     if (command === 'discard_command') { intents.delete(args.ticket); return; }
     if (command === 'prepare_command') {
       const { directory, digest } = await commandState(structuredClone(args.request), requested);
-      const { randomBytes } = await import('node:crypto');
       for (const [id, entry] of intents) if (entry.deadline <= performance.now()) intents.delete(id);
       if (intents.size >= 64) throw new Error('待确认命令过多');
       const ticket = randomBytes(32).toString('hex');
@@ -1663,14 +1743,19 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     }
     return result;
   };
-  return { bridge, invoke, close: () => { for (const target of roots.values()) target.verification?.close(); } };
+  return { bridge, invoke, close: () => {
+    closed = true;
+    fileIntents.clear();
+    intents.clear();
+    for (const target of roots.values()) target.verification?.close();
+  } };
 }
 
 export const SUPPORTED_COMMANDS = [
   'list_project_skills', 'read_project_skill', 'read_skill_resource',
   'get_cwd', 'get_workspace_info', 'get_runtime_environment', 'get_system_resources',
   'read_file', 'list_dir', 'path_exists', 'list_directory_files',
-  'write_file', 'write_binary_file', 'create_dir', 'delete_file', 'replace_text',
+  'prepare_file_action', 'discard_file_action', 'write_file', 'write_binary_file', 'create_dir', 'remove_empty_dir', 'delete_file', 'replace_text',
   'search_content', 'search_files', 'glob_search',
   'code_intelligence', 'search_symbols', 'find_symbol_references',
   'command_exists', 'exec_command', 'discover_project_checks', 'discover_project_check_report',

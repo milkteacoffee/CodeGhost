@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { createCommandBridge, installNodeRuntime, SUPPORTED_COMMANDS } from './node-command-bridge.mjs';
 import { startNativeOperation } from './native-refactor-bridge.mjs';
+import { runPreparedFile } from './fixtures/prepared-file.mjs';
 
 const root = fs.mkdtempSync(path.join(tmpdir(), 'codeghost-plan-safety-'));
 let sequence = 0;
@@ -27,8 +28,11 @@ async function fixture(runtime, allowWrite = true) {
     : createCommandBridge({ workspace, allowWrite });
   const invoke = (command, args) => bridge.invoke(command, { workspacePath: workspace, ...args });
   const capture = () => invoke('capture_task_snapshot', { paths: ['source.txt', 'new.bin'] });
-  const edit = (snapshot, tool, arguments_, allowedPaths = ['source.txt', 'new.bin']) =>
-    invoke('guarded_task_edit', { snapshot, allowedPaths, tool, arguments: arguments_ });
+  const edit = (snapshot, tool, arguments_, allowedPaths = ['source.txt', 'new.bin']) => {
+    const parameters = { workspacePath: workspace, snapshot, allowedPaths, tool, arguments: arguments_ };
+    return runtime ? runPreparedFile(bridge.invoke, 'guarded_task_edit', parameters)
+      : invoke('guarded_task_edit', parameters);
+  };
   return { workspace, invoke, capture, edit, bridge };
 }
 
@@ -94,6 +98,19 @@ for (const runtime of [false, true]) {
     assert.equal(fs.existsSync(path.join(root, 'outside.txt')), false);
   });
 }
+
+test('计划写入核销后仍拒绝未知字段，拒绝后不能复用原授权', async t => {
+  const { workspace, bridge, capture } = await fixture(true);
+  t.after(() => bridge.close());
+  const operation = 'guarded_task_edit';
+  const parameters = { workspacePath: workspace, snapshot: await capture(), allowedPaths: ['source.txt'],
+    tool: 'write_file', arguments: { path: 'source.txt', content: 'blocked' }, unknown: true };
+  const ticket = await bridge.invoke('prepare_file_action', { operation, parameters });
+  const edit = () => bridge.invoke(operation, { ...parameters, fileTicket: ticket });
+  await assert.rejects(edit(), /未知字段/);
+  await assert.rejects(edit(), /凭据/);
+  assert.equal(fs.readFileSync(path.join(workspace, 'source.txt'), 'utf8'), 'before');
+});
 
 test('原生桥拒绝junction和硬链接，不读取外部内容', async () => {
   const row = await fixture(true);
