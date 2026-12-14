@@ -66,6 +66,33 @@ test('恢复 Git 推送需要当前任务同时允许原工具和只读命令', 
     assert.equal((await journal.pending()).length, 1);
   }
 });
+test('本地 MCP 调用绑定审批前参数，拒绝和改参不发送，凭据不进入模型消息', async () => {
+  configure();
+  await connectMcpServer(server);
+  for (const action of ['reject', 'change', 'approve']) {
+    queries.length = 0;
+    bodies.length = 0;
+    const call = { name: 'mcp_call_tool', arguments: { server_id: server.id, tool_name: 'deployment_status',
+      arguments: { id: 'original' }, ticket: 'a'.repeat(64) } };
+    replies = [[call], '已核对'];
+    let asked = 0;
+    await runAgent('查询合成状态', { ...options, sessionId: 'mcp-intent-' + action,
+      permissionPolicy: { version: 1, allow: [], deny: [], ask: [{ tool: 'mcp_call_tool' }] },
+      onApprovalRequest: async request => {
+        asked++;
+        if (action === 'change') request.tool.arguments.arguments.id = 'changed';
+        return action === 'reject' ? 'reject' : 'approve';
+      } });
+    assert.equal(asked, 1);
+    assert.equal(queries.length, action === 'approve' ? 1 : 0);
+    if (action === 'approve') {
+      assert.equal(queries[0].arguments.id, 'original');
+      assert.match(queries[0].ticket, /^[a-f0-9]{64}$/);
+      assert.notEqual(queries[0].ticket, call.arguments.ticket);
+      assert(!JSON.stringify(bodies).includes(queries[0].ticket));
+    }
+  }
+});
 test('完全控制和全部放行仍不能绕过已配置发布的逐次审批', async () => {
   configure(); executions.length = 0; replies = [[shellCall]]; let asked = 0;
   const result = await runAgent('执行已配置的合成发布', { ...options, sessionId: 'shell-approval-reject', onApprovalRequest: async request => {

@@ -73,7 +73,21 @@ mod tests {
             const before=await invoke('mcp_list_servers');
             await invoke('mcp_connect',{{request:{request}}});
             const tools=await invoke('mcp_list_tools');
-            const result=await invoke('mcp_call_tool',{{serverId:'fixture',toolName:'echo',arguments:{{text:'鹈鹕'}}}});
+            const args={{serverId:'fixture',toolName:'echo',arguments:{{text:'鹈鹕'}}}};
+            const reject=async call=>{{let refused=false;try{{await call()}}catch{{refused=true}}if(!refused)throw Error('unexpected MCP execution')}};
+            await reject(()=>invoke('mcp_call_tool',args));
+            const old=await invoke('mcp_prepare_call',args);
+            await invoke('mcp_connect',{{request:{request}}});
+            await reject(()=>invoke('mcp_call_tool',{{...args,ticket:old}}));
+            const changed=await invoke('mcp_prepare_call',args);
+            await reject(()=>invoke('mcp_call_tool',{{...args,ticket:changed,arguments:{{text:'changed'}}}}));
+            await reject(()=>invoke('mcp_call_tool',{{...args,ticket:changed}}));
+            const discarded=await invoke('mcp_prepare_call',args);
+            await invoke('mcp_discard_call',{{ticket:discarded}});
+            await reject(()=>invoke('mcp_call_tool',{{...args,ticket:discarded}}));
+            const ticket=await invoke('mcp_prepare_call',args);
+            const result=await invoke('mcp_call_tool',{{...args,ticket}});
+            await reject(()=>invoke('mcp_call_tool',{{...args,ticket}}));
             await invoke('mcp_disconnect',{{serverId:'fixture'}});
             return JSON.stringify({{before,tools,result,after:await invoke('mcp_list_servers')}});
         }})()"#);
@@ -99,7 +113,7 @@ impl Mcp {
         let args: Value = serde_json::from_str(raw).map_err(|_| "MCP 参数不是有效 JSON")?;
         if !args.is_object() { return Err("MCP 参数必须是对象".into()); }
         let string = |key| super::argument(&args, key).map(str::to_owned);
-        if matches!(command, "mcp_connect" | "mcp_call_tool" | "mcp_read_resource" | "mcp_get_prompt") && !self.allow_write {
+        if matches!(command, "mcp_connect" | "mcp_prepare_call" | "mcp_call_tool" | "mcp_read_resource" | "mcp_get_prompt") && !self.allow_write {
             return Err("当前原生运行只读，未授权启动或调用外部 MCP 服务".into());
         }
         use crate::mcp::*;
@@ -123,9 +137,10 @@ impl Mcp {
                 };
                 Ok(json!(mcp_get_prompt_in_state(&self.state, string("serverId")?, string("promptName")?, arguments)?))
             }
+            "mcp_prepare_call" => Ok(json!(prepare_call(&self.state, &string("serverId")?, &string("toolName")?, &args["arguments"])?)),
+            "mcp_discard_call" => { discard_call(&self.state, &string("ticket")?)?; Ok(Value::Null) }
             "mcp_call_tool" => {
-                let arguments = args.get("arguments").filter(|value| value.is_object()).ok_or("MCP 工具参数必须是对象")?.clone();
-                mcp_call_tool_in_state(&self.state, string("serverId")?, string("toolName")?, arguments)
+                execute_call(&self.state, string("serverId")?, string("toolName")?, args["arguments"].clone(), &string("ticket")?)
             }
             "mcp_disconnect" => { mcp_disconnect_in_state(&self.state, string("serverId")?)?; Ok(Value::Null) }
             _ => Err("未支持的 MCP 原生命令".into()),

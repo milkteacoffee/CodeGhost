@@ -85,6 +85,8 @@ fn lane(command: &str) -> Option<Lane> {
         "resize_process" |
         "mcp_connect" |
         "mcp_call_tool" |
+        "mcp_prepare_call" |
+        "mcp_discard_call" |
         "mcp_read_resource" |
         "mcp_get_prompt" |
         "start_mcp_oauth_callback" => Some(Lane::Serial),

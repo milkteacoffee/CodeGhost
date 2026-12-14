@@ -310,6 +310,7 @@ const recoveryConfig = recoveryServer();
 const recoveredStates: import('../api/continuationState').ContinuationState[] = [];
 try {
   persistentStorage.setItem('codeghost.agent-settings.v1', JSON.stringify({ ...recoverySettings, mcpServers: [recoveryConfig] }));
+  await connectMcpServer(recoveryConfig);
   reset(); replies = [[recoveryCall], '远端操作回执丢失，等待核对。'];
   const recoveryOptions: AgentOptions = { ...options, sessionId: 'mcp-recovery-agent', workspacePath: 'D:/fixture/recovery-agent',
     permissionPolicy: { version: 1, deny: [], ask: [], allow: [] },

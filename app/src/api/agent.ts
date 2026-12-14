@@ -21,7 +21,7 @@ import { createLongDevelopment, longDevelopmentGitBlock, longDevelopmentInstruct
 import { waitForReadStageRecovery } from './retryWait';
 import { createToolFormatRecovery, type ToolFormatRecoveryEvent } from './toolFormatRecovery';
 import type { RequestObservation } from './requestObservation';
-import { commandApprovalSummary, prepareToolCommand, type ToolCommandPlan, describeTool, executeTool, isHighRiskTool, isMutatingCall, isReadOnlyCall, type ToolCall, type ToolResult } from './tools';
+import { commandApprovalSummary, prepareToolCommand, prepareToolMcp, type ToolMcpPlan, type ToolCommandPlan, describeTool, executeTool, isHighRiskTool, isMutatingCall, isReadOnlyCall, type ToolCall, type ToolResult } from './tools';
 import { discardCommand } from './terminal';
 import { approveKnowledgeWrite, prepareKnowledgeWrite, type KnowledgeWritePlan } from './knowledge';
 import type { PowerLevel, PlanBlock } from '../data/types';
@@ -52,7 +52,7 @@ import { inspectMcpOperation } from './mcpOperationRecovery';
 import { inspectShellOperation, shellOperationApprovalReason } from './shellOperationRecovery';
 import { inspectContainerOperation } from './containerOperationRecovery';
 import { discoverCodeModeTools, executeMcpCodeMode, trustedCodeModeTool } from './mcpCodeMode';
-import { mcpConnectionMatches } from './mcp';
+import { discardMcpCall, mcpConnectionMatches } from './mcp';
 import { mandatoryApprovalIdentity, mandatoryApprovalStillValid } from './agentCommandPolicy';
 import { beginRunAccess, revokeRunAccess, runAccessActive } from './runAccess';
 import { createRequestCostTracker, rememberErrorRequestCosts } from './requestCosts';
@@ -2148,8 +2148,18 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
         || targets.some(path => evaluatePolicy(permissionPolicy, callShape('write_file', { path })).bucket === 'ask');
       const policyAllows = evaluatePolicy(permissionPolicy, callShape(call.name, call.arguments)).decision === 'allow';
       let pushApproval: BoundPushPlan | undefined;
+      let mcpApproval: ToolMcpPlan | undefined;
       let commandApproval: ToolCommandPlan | undefined;
       try {
+      if (call.name === 'mcp_call_tool') {
+        try {
+          mcpApproval = await prepareToolMcp(call, { workspacePath: args.workspacePath, sessionId: args.sessionId, signal });
+        } catch (error) {
+          signal?.throwIfAborted();
+          const blocked = { success: false, changed: false, error: String(error) };
+          toolResults.push(blocked); onToolCall(call, blocked); continue;
+        }
+      }
       if (call.name === 'exec_command') {
         try {
           commandApproval = await prepareToolCommand(call, { executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal });
@@ -2280,6 +2290,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       }
 
       if (commandApproval && commandApproval.identity !== mandatoryApprovalIdentity(call)
+        || mcpApproval && mcpApproval.identity !== mandatoryApprovalIdentity(call)
         || !mandatoryApprovalStillValid(call, approvedMandatoryIdentity, mandatoryApproval || !!shellOperationApprovalReason(call, args.workspacePath))) {
         rejectedCalls++;
         const blocked: ToolResult = { success: false, error: 'APPROVAL_ARGUMENTS_CHANGED: 权限确认的参数已变化或新增危险操作，本次未执行；请以实际参数重新请求逐次批准' };
@@ -2450,7 +2461,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             } };
           result = await executeMcpCodeMode(call.arguments.script, context);
           codeModeRemainingCalls = context.remaining;
-        } else result = await executeTool(call, { onActionPrompt: args.onActionPrompt, executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal, toolResultCache, generationApproval: generationPlan, knowledgeApproval: knowledgePlan, onBatchProgress: args.onBatchProgress, preserveInterruptedReceipt, pushApproval, commandApproval });
+        } else result = await executeTool(call, { onActionPrompt: args.onActionPrompt, executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal, toolResultCache, generationApproval: generationPlan, knowledgeApproval: knowledgePlan, onBatchProgress: args.onBatchProgress, preserveInterruptedReceipt, pushApproval, commandApproval, mcpApproval });
       }
       if (isMutatingCall(call) && call.name !== 'exec_command' && result.changed !== false) {
         planProgress?.invalidateAffected(isGuardedEdit(call, activeStep) ? [call.arguments.path] : undefined);
@@ -2526,6 +2537,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       }
       } finally {
         if (pushApproval) await discardBoundPush(pushApproval);
+        if (mcpApproval) await discardMcpCall(mcpApproval.intent);
         if (commandApproval) await discardCommand(commandApproval.intent);
       }
     }

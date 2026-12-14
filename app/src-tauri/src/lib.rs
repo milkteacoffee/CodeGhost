@@ -1185,6 +1185,8 @@ pub fn run() {
             mcp::mcp_list_tools,
             mcp::mcp_list_servers,
             mcp::mcp_call_tool,
+            mcp::mcp_prepare_call,
+            mcp::mcp_discard_call,
             mcp::mcp_list_resources,
             mcp::mcp_read_resource,
             mcp::mcp_list_prompts,

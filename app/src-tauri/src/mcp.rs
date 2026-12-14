@@ -85,6 +85,7 @@ pub struct McpPromptMessage {
 #[derive(Default)]
 pub struct McpState {
     servers: Mutex<HashMap<String, ManagedMcpServer>>,
+    tickets: Mutex<HashMap<[u8; 32], CallTicket>>,
     cancel: Arc<AtomicBool>,
 }
 
@@ -92,7 +93,7 @@ impl McpState {
     /// 每次 CLI 运行使用独立状态与取消信号，不影响桌面连接。
     #[cfg(feature = "native-cli-runtime")]
     pub(crate) fn with_cancel(cancel: Arc<AtomicBool>) -> Self {
-        Self { servers: Mutex::new(HashMap::new()), cancel }
+        Self { cancel, ..Self::default() }
     }
 }
 
@@ -263,11 +264,9 @@ pub(crate) fn mcp_connect_in_state(
         tools,
         capabilities: server.capabilities.clone(),
     };
-    state
-        .servers
-        .lock()
-        .map_err(|_| "MCP 连接管理器已锁定".to_string())?
-        .insert(request.server_id, server);
+    let mut servers = state.servers.lock().map_err(|_| "MCP 连接管理器已锁定")?;
+    invalidate_calls(state, &request.server_id)?;
+    servers.insert(request.server_id, server);
     Ok(snapshot)
 }
 
@@ -611,30 +610,102 @@ fn parse_prompt_messages(result: &Value) -> Result<Vec<McpPromptMessage>, String
     Ok(parsed)
 }
 
+struct CallTicket {
+    server_id: String,
+    digest: String,
+    deadline: std::time::Instant,
+}
+
+// 修改连接和签发、消费凭据时，先锁定 servers，再锁定 tickets。
+fn invalidate_calls(state: &McpState, id: &str) -> Result<(), String> {
+    state.tickets.lock().map_err(|_| "MCP 凭据不可用")?
+        .retain(|_, call| call.server_id != id);
+    Ok(())
+}
+
+fn call_digest(server_id: &str, tool_name: &str, arguments: &Value) -> Result<String, String> {
+    validate_identifier(server_id)?;
+    if tool_name.trim().is_empty() || !arguments.is_object() {
+        return Err("MCP 工具名或参数无效".into());
+    }
+    let bytes = serde_json::to_vec(&(server_id, tool_name, arguments)).map_err(|_| "MCP 参数无效")?;
+    if bytes.len() > 4 * 1024 * 1024 { return Err("MCP 参数超过 4 MiB 上限".into()); }
+    Ok(crate::container_journal::digest(&bytes))
+}
+
+fn check_call_cancelled(state: &McpState, servers: &mut HashMap<String, ManagedMcpServer>) -> Result<(), String> {
+    if !state.cancel.load(Ordering::Acquire) { return Ok(()); }
+    // CLI 的取消标志属于整次运行。进入 RPC 前取消也要关闭该运行的进程树。
+    servers.clear();
+    state.tickets.lock().map_err(|_| "MCP 凭据不可用")?.clear();
+    Err("MCP 调用已取消".into())
+}
+
+pub(crate) fn prepare_call(state: &McpState, server_id: &str, tool_name: &str, arguments: &Value) -> Result<String, String> {
+    let digest = call_digest(server_id, tool_name, arguments)?;
+    let mut servers = state.servers.lock().map_err(|_| "MCP 连接管理器已锁定")?;
+    check_call_cancelled(state, &mut servers)?;
+    if !servers.contains_key(server_id) { return Err("MCP Server 尚未连接，请先在设置中连接".into()); }
+    let mut tickets = state.tickets.lock().map_err(|_| "MCP 凭据不可用")?;
+    let now = std::time::Instant::now();
+    tickets.retain(|_, call| call.deadline > now);
+    if tickets.len() >= 64 { return Err("待确认的 MCP 调用过多".into()); }
+    let mut key = [0; 32];
+    getrandom::fill(&mut key).map_err(|_| "无法生成 MCP 凭据")?;
+    tickets.insert(key, CallTicket { server_id: server_id.into(), digest,
+        deadline: now + std::time::Duration::from_secs(600) });
+    Ok(key.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub(crate) fn discard_call(state: &McpState, ticket: &str) -> Result<(), String> {
+    state.tickets.lock().map_err(|_| "MCP 凭据不可用")?.remove(&crate::run_access::parse_key(ticket)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn mcp_prepare_call(state: State<'_, McpState>, server_id: String, tool_name: String, arguments: Value) -> Result<String, String> {
+    prepare_call(&state, &server_id, &tool_name, &arguments)
+}
+
+#[tauri::command]
+pub fn mcp_discard_call(state: State<'_, McpState>, ticket: String) -> Result<(), String> {
+    discard_call(&state, &ticket)
+}
+
 #[tauri::command]
 pub fn mcp_call_tool(
     state: State<'_, McpState>,
     server_id: String,
     tool_name: String,
     arguments: Value,
+    ticket: String,
 ) -> Result<Value, String> {
-    mcp_call_tool_in_state(&state, server_id, tool_name, arguments)
+    execute_call(&state, server_id, tool_name, arguments, &ticket)
 }
 
+#[cfg(test)]
 pub(crate) fn mcp_call_tool_in_state(
     state: &McpState,
     server_id: String,
     tool_name: String,
     arguments: Value,
 ) -> Result<Value, String> {
-    validate_identifier(&server_id)?;
-    if tool_name.trim().is_empty() {
-        return Err("MCP 工具名不能为空".to_string());
-    }
+    let ticket = prepare_call(state, &server_id, &tool_name, &arguments)?;
+    execute_call(state, server_id, tool_name, arguments, &ticket)
+}
+
+pub(crate) fn execute_call(state: &McpState, server_id: String, tool_name: String, arguments: Value, ticket: &str) -> Result<Value, String> {
     let mut servers = state
         .servers
         .lock()
         .map_err(|_| "MCP 连接管理器已锁定".to_string())?;
+    check_call_cancelled(state, &mut servers)?;
+    let pending = state.tickets.lock().map_err(|_| "MCP 凭据不可用")?
+        .remove(&crate::run_access::parse_key(ticket)?).ok_or("MCP 凭据已失效，尚未发送")?;
+    if pending.deadline <= std::time::Instant::now() || pending.server_id != server_id
+        || pending.digest != call_digest(&server_id, &tool_name, &arguments)? {
+        return Err("MCP 调用或连接已变化，尚未发送，请重新确认".into());
+    }
     let server = servers
         .get_mut(&server_id)
         .ok_or_else(|| "MCP Server 尚未连接，请先在设置中连接".to_string())?;
@@ -652,11 +723,9 @@ pub fn mcp_disconnect(state: State<'_, McpState>, server_id: String) -> Result<(
 
 pub(crate) fn mcp_disconnect_in_state(state: &McpState, server_id: String) -> Result<(), String> {
     validate_identifier(&server_id)?;
-    state
-        .servers
-        .lock()
-        .map_err(|_| "MCP 连接管理器已锁定".to_string())?
-        .remove(&server_id);
+    let mut servers = state.servers.lock().map_err(|_| "MCP 连接管理器已锁定")?;
+    invalidate_calls(state, &server_id)?;
+    servers.remove(&server_id);
     Ok(())
 }
 
@@ -822,7 +891,10 @@ mod tests {
         let second_raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, second_pid) };
         assert!(!second_raw.is_null());
         let second_descendant = unsafe { OwnedHandle::from_raw_handle(second_raw) };
+        let prepared = super::prepare_call(&state, "second", "pid", &json!({})).unwrap();
         state.cancel.store(true, std::sync::atomic::Ordering::Release);
+        assert!(super::execute_call(&state, "second".into(), "pid".into(), json!({}), &prepared).unwrap_err().contains("取消"));
+        assert!(state.tickets.lock().unwrap().is_empty());
         assert!(super::mcp_call_tool_in_state(&state, "second".into(), "pid".into(), json!({})).unwrap_err().contains("取消"));
         assert_eq!(unsafe { WaitForSingleObject(second_descendant.as_raw_handle(), 2000) }, 0);
         super::mcp_disconnect_in_state(&state, "second".into()).unwrap();
@@ -967,6 +1039,25 @@ mod tests {
         // 不依赖 Tauri State：原生 CLI 与桌面入口调用同一连接管理器。
         let state = super::McpState::default();
         state.servers.lock().unwrap().insert("mock".into(), server);
+        let args = json!({"text":"one"});
+        let issue = || super::prepare_call(&state, "mock", "echo", &args).unwrap();
+        let send = |key: &str| super::execute_call(&state, "mock".into(), "echo".into(), args.clone(), key);
+        let expired = issue();
+        state.tickets.lock().unwrap().get_mut(&crate::run_access::parse_key(&expired).unwrap()).unwrap().deadline = std::time::Instant::now();
+        assert!(send(&expired).is_err());
+        let changed = issue();
+        assert!(super::execute_call(&state, "mock".into(), "other".into(), args.clone(), &changed).is_err());
+        assert!(send(&changed).is_err());
+        let ticket = issue();
+        let barrier = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..4).map(|_| scope.spawn(|| {
+                barrier.wait();
+                send(&ticket).is_ok()
+            })).collect();
+            assert_eq!(threads.into_iter().map(|t| t.join().unwrap()).filter(|ok| *ok).count(), 1);
+        });
+        assert!(state.tickets.lock().unwrap().is_empty());
         assert_eq!(super::mcp_list_tools_in_state(&state).unwrap().len(), 1);
         assert_eq!(super::mcp_list_servers_in_state(&state).unwrap().len(), 1);
         assert!(super::mcp_list_resources_in_state(&state).unwrap().is_empty());

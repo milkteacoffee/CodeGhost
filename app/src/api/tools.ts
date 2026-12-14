@@ -21,7 +21,7 @@ import { checkProcessService } from './processService';
 import { listAvailableSkills, readAvailableSkill, readAvailableSkillResource } from './skillRegistry';
 import { formatSearchOutcome, webSearch } from './webSearch';
 import { getAgentSettings } from './agentSettings';
-import { callMcpTool, getMcpPrompt, listMcpPrompts, listMcpResources, listMcpTools, McpCallOutcomeUnknownError, readMcpResource } from './mcp';
+import { callMcpTool, getMcpPrompt, listMcpPrompts, listMcpResources, listMcpTools, McpCallOutcomeUnknownError, prepareMcpCall, readMcpResource, type McpCallIntent } from './mcp';
 import { formatMcpToolListing, searchMcpToolCatalog } from './mcpDiscovery';
 import { discoverProjectChecks, discoverProjectCheckReport, detectToolchains } from './verification';
 import { findSemanticDefinition, findSemanticReferences, languageServerForPath } from './lsp';
@@ -252,6 +252,7 @@ type ToolExecutionContext = { onActionPrompt?: (prompt: ActionPrompt) => Promise
   /** 调用方负责在中断后记录宿主已返回的回执，并终止工具循环。 */
   preserveInterruptedReceipt?: boolean;
   pushApproval?: BoundPushPlan;
+  mcpApproval?: ToolMcpPlan;
   commandApproval?: ToolCommandPlan;
 };
 
@@ -276,6 +277,20 @@ export async function prepareToolCommand(tool: ToolCall, context: ToolExecutionC
   return { intent, operationId, identity, recovery };
 }
 
+export interface ToolMcpPlan {
+  identity: string;
+  intent: McpCallIntent;
+  recovery: ReturnType<typeof prepareMcpOperation>;
+}
+
+export async function prepareToolMcp(tool: ToolCall, context: ToolExecutionContext): Promise<ToolMcpPlan> {
+  const identity = JSON.stringify([tool.name, tool.arguments]);
+  const recovery = operationJournal(context.sessionId, context.workspacePath) ? prepareMcpOperation(tool) : undefined;
+  const args = (recovery?.call ?? tool).arguments;
+  const intent = await prepareMcpCall(args.server_id, args.tool_name, args.arguments || {}, context.signal);
+  return { identity, intent, recovery };
+}
+
 export function commandApprovalSummary(plan: ToolCommandPlan, summary: string): string {
   return [summary, plan.intent.environment, plan.intent.directory].join('\n');
 }
@@ -292,7 +307,14 @@ export async function executeTool(tool: ToolCall, context: ToolExecutionContext 
       pushPlan = context.pushApproval;
       if (!pushPlan) throw new Error('推送缺少审批前的准确目标，请重新请求本次推送确认');
     }
-    const mcpPlan = journal ? prepareMcpOperation(tool) : undefined;
+    const currentMcp = journal ? prepareMcpOperation(tool) : undefined;
+    const approvedMcp = context.mcpApproval;
+    if (approvedMcp && (approvedMcp.identity !== JSON.stringify([tool.name, tool.arguments])
+      || approvedMcp.recovery?.proof.ruleDigest !== currentMcp?.proof.ruleDigest
+      || approvedMcp.recovery?.proof.connectionDigest !== currentMcp?.proof.connectionDigest)) {
+      return { success: false, changed: false, commandNotStarted: true, error: 'MCP 调用或恢复配置已变化，尚未发送，请重新确认' };
+    }
+    const mcpPlan = approvedMcp ? approvedMcp.recovery : currentMcp;
     const shellJournal = journal && supportsPersistentHistory() ? journal : undefined;
     if (!shellJournal && shellOperationApprovalReason(tool, context.workspacePath)) throw new Error('Shell发布恢复需要原生持久会话，尚未执行命令');
     const approval = context.commandApproval;
@@ -729,7 +751,7 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
         return { success: true, result: searchMcpToolCatalog(recoveryAwareMcpCatalog(await listMcpTools()), tool.arguments.query, tool.arguments.limit) };
 
       case 'mcp_call_tool': {
-        const result = await callMcpTool(tool.arguments.server_id, tool.arguments.tool_name, tool.arguments.arguments || {}, context.signal);
+        const result = await callMcpTool(tool.arguments.server_id, tool.arguments.tool_name, tool.arguments.arguments || {}, context.signal, context.mcpApproval?.intent);
         return result && typeof result === 'object' && 'isError' in result && result.isError === true
           ? { success: false, result, error: 'MCP 工具明确返回执行失败（isError: true）' }
           : { success: true, result };

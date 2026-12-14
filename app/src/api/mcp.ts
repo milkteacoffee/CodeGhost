@@ -292,7 +292,30 @@ export function mcpConnectionMatches(server: McpServerConfig): boolean {
     .every(key => connected[key] === server[key]);
 }
 
-export async function callMcpTool(serverId: string, toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+export interface McpCallIntent {
+  ticket?: string;
+  remote?: RemoteMcpServer;
+}
+
+export async function discardMcpCall(intent: McpCallIntent): Promise<void> {
+  if (intent.ticket) await invoke('mcp_discard_call', { ticket: intent.ticket }).catch(() => undefined);
+}
+
+export async function prepareMcpCall(serverId: string, toolName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<McpCallIntent> {
+  signal?.throwIfAborted();
+  const remote = remoteServers.get(serverId);
+  if (remote) return { remote };
+  const ticket = await invoke<string>('mcp_prepare_call', { serverId, toolName, arguments: args });
+  if (typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket)) throw new Error('MCP 调用凭据无效，尚未发送');
+  if (signal?.aborted) {
+    await discardMcpCall({ ticket });
+    signal.throwIfAborted();
+  }
+  return { ticket };
+}
+
+export async function callMcpTool(serverId: string, toolName: string, args: Record<string, unknown>, signal?: AbortSignal,
+  prepared?: McpCallIntent): Promise<unknown> {
   signal?.throwIfAborted();
   const startedAt = Date.now();
   const audit = (outcome: McpAuditOutcome, detail: string) => recordMcpAuditEntry({
@@ -303,11 +326,15 @@ export async function callMcpTool(serverId: string, toolName: string, args: Reco
     outcome,
     detail,
   });
+  let owned: McpCallIntent | undefined;
   try {
+    const intent = prepared ?? (owned = await prepareMcpCall(serverId, toolName, args, signal));
+    signal?.throwIfAborted();
     const remote = remoteServers.get(serverId);
+    if (remote !== intent.remote) throw new Error('MCP 连接已变化，尚未发送，请重新确认');
     let result = remote
       ? await remoteRpc(remote, 'tools/call', { name: toolName, arguments: args }, signal)
-      : await invokeNativeOperation('mcp_call_tool', { serverId, toolName, arguments: args }, signal);
+      : await invokeNativeOperation('mcp_call_tool', { serverId, toolName, arguments: args, ticket: intent.ticket }, signal);
     if (result && typeof result==='object' && (result as any).resultType==='task') {
       if(!remote?.stateless||!remote.experimentalTasks||!remote.tasksSupported)throw Error('MCP服务返回了未协商的任务扩展；未将其作为完成结果');
       result=await settleMcpTask(result,(method,params,taskSignal)=>remoteRpc(remote,method,params,taskSignal),signal);
@@ -335,6 +362,8 @@ export async function callMcpTool(serverId: string, toolName: string, args: Reco
     // tools/call 可能已经在服务端产生副作用。连接恢复后不自动重放，避免重复写入或发布。
     audit('recovered', '连接已恢复，未自动重放工具');
     throw new McpCallOutcomeUnknownError('MCP 连接已自动恢复；为避免重复执行有副作用的工具，本次调用未重试，请确认状态后重新运行', { cause: error });
+  } finally {
+    if (owned) await discardMcpCall(owned);
   }
 }
 

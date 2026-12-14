@@ -1,7 +1,20 @@
 import { createHash } from 'node:crypto';
 
 export function createPersistentKvFixture(fallback: (command: string, args?: Record<string, unknown>) => Promise<unknown>, disk = new Map<string, string>()) {
+  const calls = new Map<string, string>();
   return async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
+    if (command === 'mcp_prepare_call') {
+      const ticket = crypto.randomUUID().replaceAll('-', '').repeat(2);
+      calls.set(ticket, JSON.stringify([args?.serverId, args?.toolName, args?.arguments]));
+      return ticket;
+    }
+    if (command === 'mcp_discard_call') { calls.delete(String(args?.ticket)); return; }
+    if (command === 'mcp_call_tool') {
+      const key = String(args?.ticket);
+      const expected = calls.get(key);
+      calls.delete(key);
+      if (expected !== JSON.stringify([args?.serverId, args?.toolName, args?.arguments])) throw new Error('MCP 凭据不匹配');
+    }
     if (command === 'prepare_command') return { ticket: crypto.randomUUID().replaceAll('-', '').repeat(2), directory: (args?.request as any)?.cwd || '.', environment: '测试宿主' };
     if (command === 'discard_command') return;
     if (command === 'history_request' && args?.operation === 'facts_active') return { items: [], total: 0 };
