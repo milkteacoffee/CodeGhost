@@ -136,9 +136,10 @@ export async function withModelCredential(url: string, init: RequestInit, send: 
     if (!value.startsWith(prefix)) continue;
     const marker = /^(?:sk-(?:sp|ws)-)?cg-model-ref:(.+)$/.exec(value.slice(prefix.length));
     if (!marker) continue;
-    if (typeof init.body !== 'string' || init.method !== 'POST') throw new Error('模型凭据用途不匹配');
+    const method = init.method ?? 'GET';
+    if (init.body != null && typeof init.body !== 'string') throw new Error('模型凭据用途不匹配');
     init.signal?.throwIfAborted();
-    const ticket = await invoke('prepare_model_credential', { providerId: marker[1], url, body: init.body });
+    const ticket = await invoke('prepare_model_credential', { providerId: marker[1], url, method, body: init.body ?? '' });
     if (typeof ticket !== 'string' || !/^cg-ticket-[a-f0-9]{64}$/.test(ticket)) throw new Error('无法获取模型请求凭据');
     try {
       init.signal?.throwIfAborted();

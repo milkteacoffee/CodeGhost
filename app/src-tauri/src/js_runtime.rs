@@ -408,7 +408,7 @@ fn dispatch(store: &PersistentKvStore, workspace: Option<&WorkspaceState>, lease
         }
         "prepare_model_credential" => {
             let id=argument(&args,"providerId")?;
-            Ok(json!(crate::model_broker::issue(store,id,argument(&args,"url")?,argument(&args,"body")?,resolve_key(id)?)?))
+            Ok(json!(crate::model_broker::issue(store,id,argument(&args,"url")?,argument(&args,"method")?,args["body"].as_str().ok_or("模型正文无效")?,resolve_key(id)?)?))
         }
         "discard_model_credential" => {
             crate::model_broker::discard_model_credential(argument(&args,"ticket")?.to_owned());

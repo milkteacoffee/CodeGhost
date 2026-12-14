@@ -171,6 +171,7 @@ fn destination(
     let (suffix, header) = match protocol {
         "openai" => ("/chat/completions", "authorization"),
         "responses" => ("/responses", "authorization"),
+        "anthropic" if !base.ends_with("/v1") => ("/v1/messages", "x-api-key"),
         "anthropic" => ("/messages", "x-api-key"),
         "gemini" => {
             let path = raw
@@ -197,11 +198,97 @@ fn destination(
     Ok(header)
 }
 
+const GOOGLE: &str = "https://generativelanguage.googleapis.com/v1beta";
+fn cache_route(raw: &str, method: &str) -> bool {
+    let Some(path) = raw.strip_prefix(GOOGLE) else {
+        return false;
+    };
+    let label = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 160
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    };
+    if method == "POST" {
+        return path == "/cachedContents"
+            || path
+                .strip_prefix("/models/gemini-")
+                .and_then(|s| s.strip_suffix(":countTokens"))
+                .is_some_and(|s| {
+                    !s.is_empty()
+                        && s.len() <= 140
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                });
+    }
+    if method == "GET"
+        && (path == "/cachedContents?pageSize=100"
+            || path == "/cachedContents"
+            || path
+                .strip_prefix("/cachedContents?pageSize=100&pageToken=")
+                .is_some_and(|s| {
+                    !s.is_empty()
+                        && s.len() <= 4096
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"%_.~-".contains(&b))
+                }))
+    {
+        return true;
+    }
+    let Some(object) = path.strip_prefix("/cachedContents/") else {
+        return false;
+    };
+    match method {
+        "GET" | "DELETE" => label(object),
+        "PATCH" => object.strip_suffix("?updateMask=ttl").is_some_and(label),
+        _ => false,
+    }
+}
+
+fn google_configured(store: &PersistentKvStore, id: &str) -> Result<bool, String> {
+    let read = |name: &str| -> Result<serde_json::Value, String> {
+        serde_json::from_str(&store.get(name)?.unwrap_or_else(|| "null".into()))
+            .map_err(|_| "模型配置无效".into())
+    };
+    let providers = read("codeghost.provider-config.v1")?;
+    let p = &providers["providers"][id];
+    if p["enabled"] == false {
+        return Ok(false);
+    }
+    if p["protocol"] == "gemini"
+        && p["baseUrl"]
+            .as_str()
+            .is_some_and(|v| v.trim_end_matches('/') == GOOGLE)
+    {
+        return Ok(true);
+    }
+    let endpoints = read("codeghost.generation-endpoints.v1")?;
+    Ok(endpoints
+        .as_array()
+        .or_else(|| endpoints["endpoints"].as_array())
+        .is_some_and(|items| {
+            items.iter().any(|v| {
+                v["enabled"] == true
+                    && v["shape"] == "gemini-content-image"
+                    && v["baseUrl"] == GOOGLE
+                    && v["providerId"].as_str().map_or_else(
+                        || {
+                            v["id"]
+                                .as_str()
+                                .is_some_and(|name| id == format!("gen::{name}"))
+                        },
+                        |saved| saved == id,
+                    )
+            })
+        }))
+}
+
 const PREFIX: &str = "cg-ticket-";
 struct Grant {
     expires: Instant,
     url: String,
     header: &'static str,
+    method: String,
     key: String,
     digest: String,
 }
@@ -211,13 +298,26 @@ pub(crate) fn issue(
     store: &PersistentKvStore,
     id: &str,
     url: &str,
+    method: &str,
     body: &str,
     key: Option<String>,
 ) -> Result<String, String> {
     let key = key
         .filter(|v| !v.is_empty() && v.len() <= 8192 && v.bytes().all(|b| b.is_ascii_graphic()))
         .ok_or("模型凭据不可用")?;
-    let header = destination(store, id, url, &key)?;
+    let header = if cache_route(url, method) {
+        if !google_configured(store, id)?
+            || (matches!(method, "GET" | "DELETE") && !body.is_empty())
+        {
+            return Err("Google 缓存用途未授权".into());
+        }
+        "x-goog-api-key"
+    } else {
+        if method != "POST" {
+            return Err("模型请求方法未授权".into());
+        }
+        destination(store, id, url, &key)?
+    };
     let now = Instant::now();
     let mut grants = GRANTS.lock().map_err(|_| "凭据代理不可用")?;
     grants.retain(|_, g| g.expires > now);
@@ -232,6 +332,7 @@ pub(crate) fn issue(
         Grant {
             expires: now + Duration::from_secs(30),
             url: url.to_owned(),
+            method: method.to_owned(),
             header,
             key,
             digest: crate::container_journal::digest(body.as_bytes()),
@@ -245,6 +346,7 @@ pub async fn prepare_model_credential(
     app: tauri::AppHandle,
     provider_id: String,
     url: String,
+    method: String,
     body: String,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -257,6 +359,7 @@ pub async fn prepare_model_credential(
             &store,
             &provider_id,
             &url,
+            &method,
             &body,
             crate::secrets::get_api_key(provider_id.clone())?,
         )
@@ -338,7 +441,7 @@ pub(crate) fn inject(
             .remove(ticket)
             .ok_or(denied)?;
         if grant.expires <= Instant::now()
-            || method != "POST"
+            || method != grant.method
             || url != grant.url
             || name != grant.header
             || grant.digest != crate::container_journal::digest(body.as_bytes())
@@ -374,11 +477,42 @@ pub(crate) fn inject(
 mod tests {
     use super::*;
     #[test]
+    fn gemini_cache_credentials_are_scoped_to_method_and_config() {
+        let root = tempfile::tempdir().unwrap();
+        let store = PersistentKvStore::from_app_data(root.path()).unwrap();
+        let url = format!("{GOOGLE}/cachedContents/test");
+        let mint = || issue(&store, "google", &url, "GET", "", Some("fixture".into()));
+        assert!(mint().is_err());
+        store
+            .set(
+                "codeghost.provider-config.v1",
+                &serde_json::json!({"providers":{"google":{"protocol":"gemini","baseUrl":GOOGLE}}})
+                    .to_string(),
+            )
+            .unwrap();
+        let header = || [("x-goog-api-key".to_string(), mint().unwrap())];
+        assert!(inject("DELETE", &url, "", &mut header()).is_err());
+        assert!(inject("GET", &url, "", &mut header()).unwrap().active());
+        assert!(!cache_route(&format!("{url}?updateMask=name"), "PATCH"));
+        assert!(cache_route(&format!("{url}?updateMask=ttl"), "PATCH"));
+        assert!(!cache_route(&format!("{url}/more"), "DELETE"));
+    }
+
+    #[test]
     fn broker_pins_origin_protocol_payload_and_one_use() {
         let root = tempfile::tempdir().unwrap();
         let store = PersistentKvStore::from_app_data(root.path()).unwrap();
         let url = "https://api.openai.com/v1/chat/completions";
-        let prepare = |url| issue(&store, "openai", url, "{}", Some("synthetic-secret".into()));
+        let prepare = |url| {
+            issue(
+                &store,
+                "openai",
+                url,
+                "POST",
+                "{}",
+                Some("synthetic-secret".into()),
+            )
+        };
         assert!(prepare("https://api.openai.com:444/v1/chat/completions").is_err());
         assert!(prepare("https://api.openai.com/v1/messages").is_err());
         let send = |ticket: &str, url: &str, body: &str| {

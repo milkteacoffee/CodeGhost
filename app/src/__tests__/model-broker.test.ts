@@ -10,7 +10,7 @@ test('模型每次发送重新绑定正文，取消和发送异常都撤销凭�
   Object.assign(globalThis,{window:{__TAURI_INTERNALS__:{invoke:async (command:string,args:Record<string,unknown>)=>{
     calls.push(command);
     if(command==='prepare_model_credential'){
-      assert.deepEqual(args,{providerId:'openai',url,body:'{}'});
+      assert.deepEqual(args,{providerId:'openai',url,method:'POST',body:'{}'});
       abort?.abort();
       return ticket;
     }

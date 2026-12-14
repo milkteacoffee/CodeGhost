@@ -1,5 +1,5 @@
 import { providerFetch } from './chat';
-import { getApiKey } from './keyring';
+import { getModelCredential } from './keyring';
 import { assertFreshGlobalUsageBudget } from './usageBudget';
 import { assertUnboundedUsageRequest } from './usageReservations';
 import { geminiCacheRoute,type GeminiCacheEndpoint } from './geminiCacheState';
@@ -14,7 +14,7 @@ export async function geminiCacheRequest(endpoint:GeminiCacheEndpoint,model:stri
   if(method==='POST'||method==='PATCH'){
     await assertFreshGlobalUsageBudget(signal);await assertUnboundedUsageRequest(signal,'显式缓存的服务存储费用');
   }
-  const key=await getApiKey(route.providerId);if(!key)throw new Error('当前缓存路由没有凭据，未发送请求');
+  const key=await getModelCredential(route.providerId);if(!key)throw new Error('当前缓存路由没有凭据，未发送请求');
   const deadline=AbortSignal.timeout(30000),requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
   const response=await providerFetch(route.base+path,{method,headers:{'x-goog-api-key':key,'Content-Type':'application/json'},
     ...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:requestSignal,redirect:'error',credentials:'omit'},

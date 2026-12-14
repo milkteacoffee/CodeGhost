@@ -1,5 +1,5 @@
 import { PROVIDERS, providerById } from '../data/providers';
-import { getApiKey, listConfiguredProviders } from './keyring';
+import { getModelCredential, listConfiguredProviders } from './keyring';
 import { endpointConfigurationError, getConfiguredModels, getEffectiveEndpoint, getProviderOverride, isProviderConnectionComplete, listCustomRelayIds } from './providerConfig';
 import { testProviderConnection } from './chat';
 import { presentConfigFailure } from './configFailurePresentation';
@@ -14,7 +14,7 @@ export async function cliProvider(operation: string, id?: string) {
   const configured = await listConfiguredProviders(operation === 'test' ? [id!] : ids);
   if (operation === 'list') {
     const providers = await Promise.all(configured.map(async providerId => {
-      const apiKey = await getApiKey(providerId);
+      const apiKey = await getModelCredential(providerId);
       return {
         id: providerId, models: getConfiguredModels(providerById(providerId)),
         enabled: getProviderOverride(providerId).enabled !== false,
@@ -27,7 +27,7 @@ export async function cliProvider(operation: string, id?: string) {
   if (!configured.includes(id!) || !isProviderConnectionComplete(id!, true)) {
     return { success: false, exitCode: 3, error: '供应商凭据、地址或模型配置不完整' };
   }
-  const apiKey = await getApiKey(id!);
+  const apiKey = await getModelCredential(id!);
   if (!hasModelAccess(id!, apiKey)) return { success: false, exitCode: 3, requests: 0, error: '供应商凭据、地址或模型配置不完整' };
   if (!getEffectiveEndpoint(id!, apiKey)) {
     const failure = presentConfigFailure(new Error(endpointConfigurationError(id!, apiKey)));
