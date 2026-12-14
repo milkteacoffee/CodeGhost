@@ -188,7 +188,7 @@ test('命令行和公开 Rust 对同一独立预期作出一致判断',{skip:!pr
     const out=file(match?'passed.csv':'failed.csv');
     const rust=spawnSync(process.env.CODEGHOST_CSV_TEST_EXE,[input,'--columns',args[0],'--expect',expected],
       {windowsHide:true,timeout:10000,encoding:'utf8'});
-    const local=spawnSync(process.execPath,[path.resolve('tools/csv-columns.mjs'),'check',pkg,input,expected,out],
+    const local=spawnSync(process.execPath,[path.join(import.meta.dirname,'csv-columns.mjs'),'check',pkg,input,expected,out],
       {windowsHide:true,timeout:10000,encoding:'utf8'});
     assert.equal(rust.status,match?0:1,rust.stderr);
     assert.equal(local.status,rust.status,local.stderr);
