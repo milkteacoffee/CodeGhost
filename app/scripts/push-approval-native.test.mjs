@@ -78,7 +78,7 @@ for(const scenario of ['approve','changed','reject','unattended','shell-approve'
     let stdout='',stderr='',answered=false,action;
     child.stdout.setEncoding('utf8');child.stdout.on('data',text=>{
       stdout+=text;
-      if(!answered&&stdout.includes('[y 允许 / n 拒绝 / a 本轮全部允许] >')){
+      if(!answered&&stdout.includes('[y 允许 / n 拒绝] >')){
         answered=true;
         action=(async()=>{
           if(shell){
@@ -115,7 +115,8 @@ for(const scenario of ['approve','changed','reject','unattended','shell-approve'
     if(interactive){assert.equal(code,0,stdout+stderr);assert.equal(answered,true);}
     else{assert(code>0&&code<=6,stdout+stderr);assert.equal(answered,false);assert.equal(JSON.parse(stdout).success,false);}
     assert.equal(called,true);assert.deepEqual(failures,[]);
-    assert.equal(stdout.split('[y 允许 / n 拒绝 / a 本轮全部允许] >').length-1,interactive?1:0);
+    assert.ok(!stdout.includes('a 本轮全部允许'));
+    assert.equal(stdout.split('[y 允许 / n 拒绝] >').length-1,interactive?1:0);
     const remoteCommit=await git(remote,['rev-parse','refs/heads/main']);
     const diagnostic=msysDenied?'Git for Windows MSYS startup denied (0xC0000022)':stdout+stderr;
     assert.equal(remoteCommit,scenario.endsWith('approve')?prepared:race?competing:baseline,diagnostic);

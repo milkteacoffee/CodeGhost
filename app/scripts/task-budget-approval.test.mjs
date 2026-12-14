@@ -77,6 +77,16 @@ test('预算终端输入a无许可，必须重新确认；普通工具a仍全部
   assert.equal(ordinary.prompts[0].choices, '[y 允许 / n 拒绝 / a 本轮全部允许] > ');
 });
 
+test('逐项审批只显示 y/n，全选无效且必须等到明确答复', async () => {
+  for (const [answer, expected] of [['y', 'approve'], ['n', 'reject']]) {
+    const { pending, prompts } = runInput({ ...tool, mandatory: true }, ['a', answer]);
+    assert.equal(await pending, expected);
+    assert.equal(prompts.length, 2);
+    assert.ok(prompts.every(prompt => prompt.choices === '[y 允许 / n 拒绝] > '));
+    assert.match(prompts[1].summary, /单独确认/);
+  }
+});
+
 test('空轮询及普通工具无效输入不授权，重新显示正确选项', async () => {
   const { pending, prompts } = runInput(tool, [null, undefined, 'wrong', 'n']);
   assert.equal(await pending, 'reject');

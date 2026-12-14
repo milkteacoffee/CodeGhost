@@ -215,13 +215,13 @@ try {
       }
       await state.save('codeghost.prefs.v1', { providerId: 'qwen', model: 'cli-approval' });
       try {
-        const answers = decision === 'a' ? 'a\n' : decision === 'n' ? 'invalid\nn\n' : 'y\ny\n';
+        const answers = decision === 'a' ? 'a\nn\n' : decision === 'n' ? 'invalid\nn\n' : 'y\ny\n';
         const result = await invoke(['chat', '--allow-write'], 0,
           { input: '删除两个审批夹具文件\n' + answers + '/exit\n' });
-        const approvals = result.stdout.match(/a 本轮全部允许/g) ?? [];
-        assert.equal(approvals.length, decision === 'a' ? 1 : 2);
+        assert.ok(!result.stdout.includes('a 本轮全部允许'));
+        assert.equal(result.stdout.split('[y 允许 / n 拒绝] > ').length - 1, 2);
         if (decision !== 'y') {
-          if (decision === 'n') assert.ok(result.stdout.includes('请输入 y/n/a'));
+          assert.ok(result.stdout.includes('请输入 y/n。此操作需要单独确认。'));
           assert.ok(result.stdout.includes('已停止本轮执行'));
           assert.ok(!result.stdout.includes('approval-two.txt'));
           assert.ok(!result.stdout.includes('工具 delete_file：成功'));
@@ -235,6 +235,18 @@ try {
       return [0];
     });
   }
+  await runCase('chat-ordinary-approve-all', ['chat'], async invoke => {
+    await state.save('codeghost.prefs.v1', { providerId: 'qwen', model: 'cli-write' });
+    try {
+      const result = await invoke(['chat', '--allow-write'], 0,
+        { input: '在测试项目中写入两个文件\n a\n/exit\n' });
+      assert.equal(result.stdout.split('[y 允许 / n 拒绝 / a 本轮全部允许] > ').length - 1, 1);
+      for (const name of ['approved-one.txt', 'approved-two.txt']) {
+        assert.equal(await readFile(join(workspace, name), 'utf8'), marker);
+      }
+    } finally { await state.save('codeghost.prefs.v1', { providerId: 'qwen', model: 'cli-success' }); }
+    return [0];
+  });
   for (const scenario of ['run', 'chat', 'break']) {
     await runCase('os-interrupt-' + scenario, [scenario === 'chat' ? 'chat' : 'run'], async () => {
       const result = await runCaptured(process.execPath, [join(repository, 'tools/verify-native-interrupt.mjs'),

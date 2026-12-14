@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFixtureSessions } from './native-fixture-history.mjs';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -39,10 +40,10 @@ function cleanEnvironment(fixture) {
 function responseDelta(scenario, count) {
   if (count >= (scenario.rounds ?? 1)) return { content: '合成预算交互结束；未运行项目验证。' };
   const names = scenario.ordinary ? ['first.txt', 'second.txt'] : ['fixture.txt'];
-  const tool = scenario.ordinary ? 'delete_file' : scenario.forbiddenWrite ? 'write_file' : 'read_file';
+  const tool = scenario.ordinary || scenario.forbiddenWrite ? 'write_file' : 'read_file';
   return { tool_calls: names.map((name, index) => ({ index, id: 'fixture-' + count + '-' + index, type: 'function',
     function: { name: tool, arguments: JSON.stringify({ path: scenario.forbiddenWrite ? 'forbidden.txt' : name,
-      ...(scenario.forbiddenWrite ? { content: '禁止写入' } : {}) }) } })) };
+      ...(scenario.forbiddenWrite ? { content: '禁止写入' } : scenario.ordinary ? { content: 'approved-' + name } : {}) }) } })) };
 }
 
 async function startServer(state, scenario) {
@@ -147,12 +148,12 @@ async function verifyResult(state, scenario) {
   }
   if (scenario.tightenDaily) assert.match(state.stdout, /日预算已达上限/);
   if (scenario.ordinary) for (const filename of ['first.txt', 'second.txt']) {
-    await assert.rejects(stat(join(state.workspace, filename)), { code: 'ENOENT' });
+    assert.equal(await readFile(join(state.workspace, filename), 'utf8'), 'approved-' + filename);
   }
   if (!scenario.compact) return;
   const raw = await readFile(kvPath(state, 'codeghost.sessions'), 'utf8');
   if (!state.requests) { assert.equal(raw, state.originalSession); return; }
-  assert.equal(JSON.parse(raw).work[0].messages.length, 5);
+  assert.equal((await readFixtureSessions(state.data)).work[0].messages.length, 5);
   const ledger = JSON.parse(await readFile(kvPath(state, 'codeghost.usage-ledger.v1'), 'utf8'));
   assert.equal(ledger.entries.reduce((total, entry) => total + entry.requests, 0), 1);
   assert.equal(ledger.entries[0].purpose, 'compaction');

@@ -106,6 +106,23 @@ function Get-FixtureMessages {
     if (-not (Test-Path -LiteralPath $sessionPath)) { return @() }
     $saved = Get-Content -LiteralPath $sessionPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if (@($saved.work).Count -ne 1) { throw '中断和恢复没有使用同一个会话' }
+    if ($saved.PSObject.Properties['historyFormat']) {
+        if ($saved.historyFormat -ne 1) { throw '未知会话历史格式' }
+        $pages = Join-Path $config.environment.LOCALAPPDATA ($Identifier + '\history-v1\pages')
+        foreach ($page in $saved.work[0].pages) {
+            if ($page.hash -cnotmatch '^[a-f0-9]{64}$') { throw '会话历史页标识无效' }
+            $file = Join-Path $pages ($page.hash + '.json')
+            $bytes = [IO.File]::ReadAllBytes($file)
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') }
+            finally { $sha.Dispose() }
+            if ($hash -ne $page.hash) { throw '会话历史页摘要不匹配' }
+            $items = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+            if (@($items).Count -ne @($page.messages).Count) { throw '会话历史页数量不匹配' }
+            foreach ($item in $items) { $item }
+        }
+        return
+    }
     return @($saved.work[0].messages)
 }
 

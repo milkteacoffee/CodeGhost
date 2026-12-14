@@ -1,9 +1,14 @@
 import type { ApprovalDecision, ApprovalRequest } from './agentTypes';
 import { TASK_BUDGET_APPROVAL_TOOL } from './taskBudgetApproval';
 
+function canApproveAll(request: ApprovalRequest) {
+  return !request.mandatory && request.tool.name !== TASK_BUDGET_APPROVAL_TOOL;
+}
+
 export function terminalApprovalPrompt(request: ApprovalRequest, invalid: boolean) {
-  const allowAll = request.tool.name !== TASK_BUDGET_APPROVAL_TOOL;
-  const correction = allowAll ? '请输入 y/n/a。' : '请输入 y/n；预算确认不支持全部允许。';
+  const allowAll = canApproveAll(request);
+  const correction = allowAll ? '请输入 y/n/a。' : request.tool.name === TASK_BUDGET_APPROVAL_TOOL
+    ? '请输入 y/n；预算确认不支持全部允许。' : '请输入 y/n。此操作需要单独确认。';
   return { type: 'approval' as const, summary: (invalid ? correction : '') + request.summary,
     tool: request.tool, choices: allowAll ? '[y 允许 / n 拒绝 / a 本轮全部允许] > ' : '[y 允许 / n 拒绝] > ' };
 }
@@ -23,7 +28,7 @@ export async function terminalApproval(
       const decision = line.trim().toLowerCase();
       if (decision === 'y') return 'approve';
       if (decision === 'n') return 'reject';
-      if (decision === 'a' && request.tool.name !== TASK_BUDGET_APPROVAL_TOOL) return 'approve-all';
+      if (decision === 'a' && canApproveAll(request)) return 'approve-all';
       options.prompt(request, true);
     }
     await new Promise<void>((resolve, reject) => {

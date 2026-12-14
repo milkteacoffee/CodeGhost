@@ -25,6 +25,47 @@ fn session_project_run_authority_restores_saved_root_from_child_and_rejects_fore
 }
 
 #[test]
+fn graceful_interrupt_revokes_existing_grant_and_blocks_new_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    std::fs::create_dir(&root).unwrap();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let signal = cancelled.clone();
+    let sink: EventSink = Arc::new(move |_| {
+        signal.store(true, Ordering::Release);
+        Ok(())
+    });
+    let source = r#"(async () => {
+        const request = { workspacePath: ROOT, runId: 'cancel-test', executionMode: 'autoedit',
+            accessScope: 'project', readOnly: false, computer: false };
+        const grant = await invoke('begin_run_access', {request});
+        __codeghostEmitEvent(JSON.stringify({type:'interrupt'}));
+        await invoke('revoke_run_access', {grant});
+        await invoke('revoke_run_access', {grant});
+        const errors = [];
+        for (const [command, args] of [
+            ['revoke_run_access', {grant:'invalid'}],
+            ['begin_run_access', {request}],
+            ['exec_command', {}],
+            ['write_file', {path:'blocked.txt',content:'blocked'}]
+        ]) {
+            try { await invoke(command, args); errors.push('accepted'); }
+            catch (error) { errors.push(error.message); }
+        }
+        return JSON.stringify(errors);
+    })()"#.replace("ROOT", &json!(root).to_string());
+    let result = tauri::async_runtime::block_on(evaluate_with_graceful_cli_key(
+        &source, &dir.path().join("data"), Some(&root), true, false, cancelled,
+        Duration::from_secs(10), Some(sink), None,
+    )).unwrap();
+    assert_eq!(result[0], "任务访问授权格式无效");
+    for index in 1..4 {
+        assert_eq!(result[index], "运行已停止，拒绝新命令");
+    }
+    assert!(!root.join("blocked.txt").exists());
+}
+
+#[test]
 fn graceful_cleanup_only_accepts_typed_discard_requests() {
     let discard = json!({"request":{"operation":"finish_isolation","id":"fixture","commit":false}}).to_string();
     assert!(is_isolation_discard("refactor_operation", &discard));

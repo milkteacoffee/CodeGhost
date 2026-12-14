@@ -704,7 +704,13 @@ async fn evaluate_cli_runtime(
                 let cancelled = operation_cancelled.clone();
                 let credential = credential.clone();
                 async move {
-                    let cleanup = graceful && (matches!(command.as_str(), "persistent_kv_get" | "persistent_kv_set" | "persistent_kv_compare_exchange" | "persistent_kv_compare_exchange_guarded" | "persistent_kv_list" | "workspace_lock_release" | "cancel_command" | "cancel_refactor" | "discard_command" | "discard_git_push") || is_isolation_discard(&command, &args));
+                    // Cancellation may revoke the current grant, never issue a new one.
+                    let cleanup = graceful && (matches!(command.as_str(),
+                        "persistent_kv_get" | "persistent_kv_set" | "persistent_kv_compare_exchange" |
+                        "persistent_kv_compare_exchange_guarded" | "persistent_kv_list" |
+                        "workspace_lock_release" | "revoke_run_access" | "cancel_command" |
+                        "cancel_refactor" | "discard_command" | "discard_git_push")
+                        || is_isolation_discard(&command, &args));
                     if stopped.load(Ordering::Acquire) || (cancelled.load(Ordering::Acquire) && !cleanup) || Instant::now() >= deadline {
                         return json!({"error": "运行已停止，拒绝新命令"}).to_string();
                     }

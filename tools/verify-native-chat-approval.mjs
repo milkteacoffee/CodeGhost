@@ -36,8 +36,8 @@ for (const answer of ['n', 'y', 'a']) {
     child.stdout.setEncoding('utf8'); child.stdout.on('data', text => {
       stdout += text;
       // 等显示审批后才发送答案，避免仅测试预先填充的输入。
-      if (!sent && stdout.includes('[y 允许 / n 拒绝 / a 本轮全部允许] >')) {
-        sent = true; child.stdin.end(answer + '\n/exit\n');
+      if (!sent && stdout.includes('[y 允许 / n 拒绝] >')) {
+        sent = true; child.stdin.end((answer === 'a' ? 'a\nn' : answer) + '\n/exit\n');
       }
     });
     child.stderr.setEncoding('utf8'); child.stderr.on('data', data => { stderr += data; });
@@ -49,12 +49,14 @@ for (const answer of ['n', 'y', 'a']) {
     await writeFile(join(fixture, 'attempt.json'), JSON.stringify({ answer, code, requests, stdout, stderr }, null, 2));
     console.log('审批尝试证据：' + fixture);
     assert.equal(code, 0, stdout + stderr); assert.equal(sent, true);
-    assert.equal(stdout.split('[y 允许 / n 拒绝 / a 本轮全部允许] >').length - 1, 1, stdout);
+    assert.ok(!stdout.includes('a 本轮全部允许'));
+    assert.equal(stdout.split('[y 允许 / n 拒绝] >').length - 1, answer === 'a' ? 2 : 1, stdout);
+    if (answer === 'a') assert.ok(stdout.includes('此操作需要单独确认'));
     for (const path of paths) {
-      if (answer === 'n') assert.equal(await readFile(join(fixture, path), 'utf8'), '唯一隔离测试文件');
+      if (answer !== 'y') assert.equal(await readFile(join(fixture, path), 'utf8'), '唯一隔离测试文件');
       else await assert.rejects(stat(join(fixture, path)), { code: 'ENOENT' });
     }
-    assert.equal(requests, answer === 'n' ? 1 : 2, stdout);
+    assert.equal(requests, answer === 'y' ? 2 : 1, stdout);
     await writeFile(join(fixture, 'report.json'), JSON.stringify({ passed: true, answer, requests, stdout, stderr }, null, 2));
     console.log(`PASS 实际 EXE 审批 ${answer}：${fixture}`);
   } finally { if (child && child.exitCode === null) child.kill(); server.closeAllConnections(); server.close(); }
