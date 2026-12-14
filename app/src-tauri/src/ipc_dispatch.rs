@@ -81,6 +81,8 @@ fn lane(command: &str) -> Option<Lane> {
         "persist_tool_output" |
         "export_support_diagnostics" |
         "start_process" |
+        "prepare_file_action" |
+        "discard_file_action" |
         "prepare_process_action" |
         "discard_process_action" |
         "process_write_stdin" |
@@ -199,6 +201,15 @@ pub(crate) fn dispatch<RuntimeType: Runtime>(invoke: Invoke<RuntimeType>, handle
         if ticket.as_ref().is_some_and(|ticket| ticket.cancelled.load(std::sync::atomic::Ordering::Acquire)) {
             failure.reject("Request cancelled: 排队原生操作未执行");
             return;
+        }
+        if crate::file_intent::protected(invoke.message.command()) {
+            let InvokeBody::Json(args)=invoke.message.payload() else {failure.reject("文件操作需要结构化参数");return;};
+            let Some(ws)=invoke.message.webview_ref().try_state::<crate::workspace::WorkspaceState>() else {
+                failure.reject("缺少文件授权上下文");return;
+            };
+            if let Err(error)=crate::file_intent::consume(&ws,invoke.message.command(),args){
+                failure.reject(error);return;
+            }
         }
         if catch_unwind(AssertUnwindSafe(|| handler(invoke))).is_err() {
             failure.reject("NATIVE_OPERATION_FAILED: 原生操作异常，未自动重试，请检查执行记录");

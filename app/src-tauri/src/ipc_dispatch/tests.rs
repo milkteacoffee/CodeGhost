@@ -87,11 +87,15 @@ fn native_real_file_and_git_ipc_preserve_contract_and_authorization() {
     let outside = tempfile::tempdir().unwrap();
     let app = mock_builder().manage(crate::workspace::WorkspaceState::new(directory.path().into()))
         .invoke_handler(|invoke| dispatch(invoke, tauri::generate_handler![
-            crate::fs_tools::write_file, crate::fs_tools::read_file, crate::fs_tools::list_dir,
+            crate::file_intent::prepare_file_action, crate::fs_tools::write_file, crate::fs_tools::read_file, crate::fs_tools::list_dir,
             crate::git_tools::git_status, crate::workspace::get_workspace_info,
         ])).build(mock_context(noop_assets())).unwrap();
     let window = WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
-    let (_, write) = request(&window, "write_file", json!({"path":"fixture.txt","content":"真实后台写入"}));
+    let mut args=json!({"path":"fixture.txt","content":"真实后台写入"});
+    assert!(result(request(&window,"write_file",args.clone()).1).is_err());
+    let (_,ticket)=request(&window,"prepare_file_action",json!({"operation":"write_file","parameters":args}));
+    args["fileTicket"]=result(ticket).unwrap();
+    let (_, write) = request(&window, "write_file", args);
     assert_eq!(result(write).unwrap()["success"], true);
     let (_, read) = request(&window, "read_file", json!({"path":"fixture.txt"}));
     assert_eq!(result(read).unwrap()["data"], "真实后台写入");

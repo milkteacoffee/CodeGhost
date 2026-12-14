@@ -335,6 +335,9 @@ fn capture_with_cache(workspace: &WorkspaceState, index: &IndexState, request: I
     let mut stable_index = index_status.clone();
     if let Some(status) = stable_index.as_mut().and_then(serde_json::Value::as_object_mut) {
         status.remove("last_updated_ms"); status.remove("changed_files");
+        // 只读查询会更新统计，不改变索引内容或版本。
+        status.remove("symbol_query_cache_hits");
+        status.remove("symbol_query_cache_misses");
     }
     let fingerprint = format!("{:x}", Sha256::digest(serde_json::to_vec(&(identity.token, &root_identity, stable_index)).map_err(cache_state::json_error)?));
     Ok(IdentityObservation { version: 1, workspace: workspace_identity, fingerprint: Some(fingerprint),

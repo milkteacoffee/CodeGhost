@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 export function createPersistentKvFixture(fallback: (command: string, args?: Record<string, unknown>) => Promise<unknown>, disk = new Map<string, string>()) {
   const calls = new Map<string, string>();
   return async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
+    if (command === 'prepare_file_action') return crypto.randomUUID().replaceAll('-', '').repeat(2);
+    if (command === 'discard_file_action') return;
     if (command === 'prepare_process_action') return crypto.randomUUID().replaceAll('-', '').repeat(2);
     if (command === 'discard_process_action') return;
     if (command === 'mcp_prepare_call') {

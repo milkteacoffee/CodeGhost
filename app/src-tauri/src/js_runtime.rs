@@ -93,13 +93,26 @@ fn dispatch(store: &PersistentKvStore, workspace: Option<&WorkspaceState>, lease
     if raw.len() > 16 * 1024 * 1024 {
         return Err("命令参数超过安全上限".into());
     }
-    let args: Value = serde_json::from_str(raw).map_err(|_| "命令参数不是有效 JSON")?;
+    let mut args: Value = serde_json::from_str(raw).map_err(|_| "命令参数不是有效 JSON")?;
     if !args.is_object() {
         return Err("命令参数必须是对象".into());
     }
     crate::container_journal::guard_runtime_storage(command, &args)?;
     crate::external_usage_store::protects(command, &args)?;
     let resolve_key = |id: &str| credentials::resolve(id, credential.filter(|(provider, _)| provider == id).map(|(_, key)| key.as_str()));
+    if command=="prepare_file_action" || command=="discard_file_action" || crate::file_intent::protected(command) {
+        let ws=workspace.ok_or("未授权任务工作区")?;
+        if command=="discard_file_action" {
+            crate::file_intent::discard(ws,argument(&args,"ticket")?)?;
+            return Ok(Value::Null);
+        }
+        if !allow_write{return Err("当前原生运行只读，未授权写入".into());}
+        if command=="prepare_file_action" {
+            return Ok(json!(crate::file_intent::issue(ws,argument(&args,"operation")?,&args["parameters"])?));
+        }
+        crate::file_intent::consume(ws,command,&args)?;
+        args.as_object_mut().unwrap().remove("fileTicket");
+    }
     if command == "begin_run_access" {
         let request: crate::run_access::RunAccessRequest = serde_json::from_value(args["request"].clone()).map_err(|_| "任务访问请求无效")?;
         if !allow_write && (!request.read_only || request.computer || request.access_scope != "project") { return Err("只读宿主不能签发写入或整机访问授权".into()); }

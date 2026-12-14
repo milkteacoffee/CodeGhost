@@ -109,7 +109,7 @@ let result;
 try {
   await writeFile(join(data, 'codeghost__prefs__v1.json'), JSON.stringify({ providerId: 'qwen', model: 'qwen-plus' }));
   await writeFile(join(data, 'codeghost__provider-config__v1.json'), JSON.stringify({ providers: { qwen: {
-    baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', protocol: 'openai', models: ['qwen-plus'],
+    baseUrl: 'http://127.0.0.1:' + server.address().port + '/v1', localAuth: true, protocol: 'openai', models: ['qwen-plus'],
   } } }));
   await writeFile(join(options.report, 'identity.json'), JSON.stringify({ ...options,
     selectedBinary, actualSha256: hash, startedAt: new Date().toISOString() }, null, 2));

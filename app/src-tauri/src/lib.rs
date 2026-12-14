@@ -146,6 +146,7 @@ mod attachment_consent;
 mod review_security_tests;
 mod web_fetch;
 mod model_broker;
+mod file_intent;
 mod tool_output;
 mod checkpoint;
 mod artifact_open;
@@ -1178,6 +1179,8 @@ pub fn run() {
             checkpoint::restore_checkpoint,
             checkpoint::drop_checkpoint,
             processes::start_process,
+            file_intent::prepare_file_action,
+            file_intent::discard_file_action,
             process_intent::prepare_process_action,
             process_intent::discard_process_action,
             external_agents::external_agent,

@@ -24,7 +24,10 @@ impl Fixture {
 
     fn root(&self) -> std::path::PathBuf { self.directory.path().join("workspace") }
 
-    fn call(&self, command: &str, args: Value, writable: bool) -> Result<Value, String> {
+    fn call(&self, command: &str, mut args: Value, writable: bool) -> Result<Value, String> {
+        if writable && crate::file_intent::protected(command) {
+            args["fileTicket"]=json!(crate::file_intent::issue(&self.workspace,command,&args)?);
+        }
         dispatch(&self.store, Some(&self.workspace), &self.leases, writable, None, &self.resources,
             command, &args.to_string())
     }
@@ -131,8 +134,11 @@ fn plan_safety_real_quickjs_bridge_checks_cancellation_and_permission() {
         const workspacePath = {root};
         const snapshot = await invoke('capture_task_snapshot',{{workspacePath,paths:['source.txt']}});
         await invoke('verify_task_snapshot',{{workspacePath,snapshot}});
-        const updated = await invoke('guarded_task_edit',{{workspacePath,snapshot,allowedPaths:['source.txt'],
-            tool:'write_file',arguments:{{path:'source.txt',content:'quickjs'}}}});
+        const parameters={{workspacePath,snapshot,allowedPaths:['source.txt'],
+            tool:'write_file',arguments:{{path:'source.txt',content:'quickjs'}}}};
+        const operation='guarded_task_edit';
+        const fileTicket=await invoke('prepare_file_action',{{operation,parameters}});
+        const updated=await invoke(operation,{{...parameters,fileTicket}});
         await invoke('verify_task_snapshot',{{workspacePath,snapshot:updated}});
         return JSON.stringify(updated);
     }})()"#, root = json!(fixture.root()));

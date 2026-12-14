@@ -21,6 +21,7 @@ pub struct WorkspaceState {
     invalid_grant: bool,
     computer_registry: Arc<crate::computer::ComputerRegistry>,
     pub(crate) push_intents: Arc<crate::git_tools::push_intent::Registry>,
+    pub(crate) file_intents: Arc<crate::file_intent::Registry>,
     pub(crate) command_intents: Arc<crate::command_intent::Registry>,
 }
 
@@ -37,6 +38,7 @@ impl WorkspaceState {
             access_registry: Arc::new(Default::default()), run_grant: None, invalid_grant: false,
             computer_registry: Arc::new(Default::default()),
             push_intents: Arc::new(Default::default()),
+            file_intents: Arc::new(Default::default()),
             command_intents: Arc::new(Default::default()),
         }
     }

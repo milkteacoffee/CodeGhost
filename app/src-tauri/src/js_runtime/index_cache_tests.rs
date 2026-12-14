@@ -61,7 +61,9 @@ fn native_index_requests_share_runtime_and_observe_real_writes() {
         const first=await query({operation:'find_references',symbol:'alpha'});
         const symbols=await query({operation:'search_symbols',query:'alpha'});
         const second=await query({operation:'find_references',symbol:'alpha'});
-        await invoke('write_file',{path:'source.ts',content:'export function bravo() {}\nbravo();\n'});
+        const parameters={path:'source.ts',content:'export function bravo() {}\nbravo();\n'};
+        const fileTicket=await invoke('prepare_file_action',{operation:'write_file',parameters});
+        await invoke('write_file',{...parameters,fileTicket});
         const stale=await query({operation:'find_references',symbol:'alpha'});
         const updated=await query({operation:'find_references',symbol:'bravo'});
         return JSON.stringify({first,symbols,second,stale,updated});

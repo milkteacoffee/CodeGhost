@@ -2447,7 +2447,7 @@ fn native_delete_preserves_workspace_and_readonly_boundaries() {
     std::fs::write(root.join("inside.txt"),"inside").unwrap();
     std::fs::write(fixture.path().join("outside.txt"),"outside").unwrap();
     let run=|path:&str,allow| {
-        let source=format!("(async()=>{{try{{return JSON.stringify(await invoke('delete_file',{{path:{},allowWrite:true}}));}}catch(error){{return JSON.stringify({{success:false,error:String(error)}});}}}})()",json!(path));
+        let source=format!("(async()=>{{try{{const parameters={{path:{},allowWrite:true}};const fileTicket=await invoke('prepare_file_action',{{operation:'delete_file',parameters}});return JSON.stringify(await invoke('delete_file',{{...parameters,fileTicket}}));}}catch(error){{return JSON.stringify({{success:false,error:String(error)}});}}}})()",json!(path));
         tauri::async_runtime::block_on(evaluate_authorized(&source,&data,Some(&root),allow,Arc::new(AtomicBool::new(false)),Duration::from_secs(3))).unwrap()
     };
     assert_eq!(run("inside.txt",false)["success"],false);
@@ -2500,7 +2500,7 @@ fn native_edit_and_mkdir_preserve_shared_guards() {
     let data=fixture.path().join("data");
     std::fs::write(root.join("edit.txt"),"中文 中文").unwrap();
     let run=|command:&str,args:Value,allow| {
-        let source=format!("(async()=>{{try{{return JSON.stringify(await invoke({},{}));}}catch(error){{return JSON.stringify({{success:false,error:String(error)}});}}}})()",json!(command),args);
+        let source=format!("(async()=>{{try{{const operation={},parameters={};const fileTicket=await invoke('prepare_file_action',{{operation,parameters}});return JSON.stringify(await invoke(operation,{{...parameters,fileTicket}}));}}catch(error){{return JSON.stringify({{success:false,error:String(error)}});}}}})()",json!(command),args);
         tauri::async_runtime::block_on(evaluate_authorized(&source,&data,Some(&root),allow,Arc::new(AtomicBool::new(false)),Duration::from_secs(3))).unwrap()
     };
     let edit=json!({"path":"edit.txt","oldText":"中文","newText":"更新","allowWrite":true});
@@ -2531,7 +2531,7 @@ fn native_binary_write_preserves_policy_and_bytes() {
     let root=fixture.path().join("workspace");std::fs::create_dir(&root).unwrap();
     let data=fixture.path().join("data");
     let run=|args:Value,allow| {
-        let source=format!("(async()=>{{try{{return JSON.stringify(await invoke('write_binary_file',{}));}}catch(error){{return JSON.stringify({{success:false,error:String(error)}});}}}})()",args);
+        let source=format!("(async()=>{{try{{const parameters={};const fileTicket=await invoke('prepare_file_action',{{operation:'write_binary_file',parameters}});return JSON.stringify(await invoke('write_binary_file',{{...parameters,fileTicket}}));}}catch(error){{return JSON.stringify({{success:false,error:String(error)}});}}}})()",args);
         tauri::async_runtime::block_on(evaluate_authorized(&source,&data,Some(&root),allow,Arc::new(AtomicBool::new(false)),Duration::from_secs(3))).unwrap()
     };
     let args=json!({"path":"nested/asset.bin","contentBase64":"AP8AgA==","createOnly":true,"allowWrite":true});

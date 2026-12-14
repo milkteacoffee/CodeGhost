@@ -114,7 +114,7 @@ export async function seedCliFixture(environment, identifier, baseUrl) {
   await mkdir(data, { recursive: true });
   const save = (key, value) => writeFile(join(data, key.replaceAll('.', '__') + '.json'), JSON.stringify(value));
   await save('codeghost.prefs.v1', { providerId: 'qwen', model: 'cli-success', modelSelectionExplicit: true });
-  await save('codeghost.provider-config.v1', { providers: { qwen: { baseUrl, protocol: 'openai', models: MODELS } },
+  await save('codeghost.provider-config.v1', { providers: { qwen: { baseUrl, localAuth: true, protocol: 'openai', models: MODELS } },
     routing: { strategy: 'standard', failoverEnabled: false, providerOrder: ['qwen'], modelOrder: {} } });
   return { data, save };
 }
