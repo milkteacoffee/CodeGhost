@@ -65,10 +65,18 @@ await context.route('**/*',route=>{if(new URL(route.request().url()).origin===or
 await context.addInitScript({content:'('+interactionBackendFixture.toString()+')();('+supplement.toString()+')();'});
 const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',error=>report.errors.push(error.message));
 let phase='startup';const progress=setInterval(()=>{void writeFile(path.join(out,'phase.json'),JSON.stringify({phase,at:new Date().toISOString()}));},5000);
-const six = process.argv.includes('--workbench-six');
+const visual = process.argv.includes('--visual');
+const six = visual || process.argv.includes('--workbench-six');
 if (!six) await page.coverage.startJSCoverage({resetOnNavigation:false});
 try{
   await page.goto(origin);const input=page.locator('#chatInput.cg-composer-editor');await input.waitFor();
+  if (visual) {
+    const { checkConversationLayout } = await import('./conversation-layout-checks.mjs');
+    await checkConversationLayout(page, out);
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.external, []);
+    report.status='passed';
+  } else {
   if (process.argv.includes('--workbench-six')) await page.getByText('本轮变更与审查',{exact:true}).click();
   await page.getByRole('button',{name:'src/main.ts',exact:true}).waitFor();
   if (process.argv.includes('--workbench-six')) {
@@ -141,6 +149,7 @@ try{
   await page.getByPlaceholder('此会话已归档，请先恢复后继续',{exact:true}).waitFor();
   report.checks.push('只读本机文件与图片在对话内预览，目录导航/错误恢复保留项目绑定');
   assert.deepEqual(report.errors,[]);assert.deepEqual(report.external,[]);report.status='passed';
+  }
   }
 }catch(error){report.status='failed';report.failure=String(error);report.diagnostics=await page.evaluate(()=>({calls:window.__interactionBackend.layerCalls.filter(item=>['review_checkpoint','workspace_lock_acquire','workspace_lock_release'].includes(item.command)),changes:[...document.querySelectorAll('.task-changes')].map(node=>node.innerText),dialog:document.querySelector('.cg-file-dialog')?.innerText}));await page.screenshot({path:path.join(out,'failure.png')});process.exitCode=1;}
 finally{phase='coverage-and-cleanup';if (!six) await writeFile(path.join(out,'coverage.json'),JSON.stringify(await page.coverage.stopJSCoverage()));await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));clearInterval(progress);await writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));}

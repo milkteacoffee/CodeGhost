@@ -159,6 +159,7 @@ function activityRenderer() {
     './development-activity.css': {},
     '@tauri-apps/api/core': {},
     '../api/processes': { liveProcessState: () => undefined },
+    '../api/copyText': { copyText: async () => assert.fail('渲染不应写入剪贴板') },
     '../api/taskCompletion': {},
     '../api/previewServer': {},
     '../api/browserPreference': {},
@@ -226,11 +227,13 @@ processButton(view).props.onClick();
 view = ui.render({ activity: normalActivity, thinking: '摘要', thinkingLive: true });
 assert.equal(uiText(view).split(normalActivity.detail).length - 1, 0, '收起过程不显示底部活跃节点或重复状态');
 const longThought = activityRenderer().render({ activity: { ...normalActivity, phase: 'thinking' }, thinking: '长'.repeat(600), thinkingLive: true });
-assert.equal(uiNode(longThought, node => node.type === 'model-markdown').props.text, '长'.repeat(600), '收起时安全渲染最近摘要尾部，仍不挂载完整正文');
+const preview = uiNode(longThought, node => String(node.props.className).split(' ').includes('reasoning-preview'));
+assert.equal(preview.props.children, '长'.repeat(600), '收起时以纯文本显示摘要');
+assert.ok(!uiNodes(longThought).some(node => node.type === 'model-markdown' || node.type === 'reasoning-markdown'), '收起时不挂载完整正文');
 const withoutThinking = activityRenderer().render({ activity: normalActivity });
 assert.equal(uiText(withoutThinking).split(normalActivity.detail).length - 1, 1, '展开且无摘要时当前动作只出现一次');
-const thinkingWithStatus = activityRenderer().render({ activity: normalActivity, thinking: '摘要', thinkingLive: true });
-assert.equal(uiText(thinkingWithStatus).split('正在思考…').length - 1, 1, '流式思考的底部活跃节点只出现一次');
+const thinkingWithStatus = activityRenderer().render({ activity: { ...normalActivity, phase: 'thinking' }, thinking: '摘要', thinkingLive: true });
+assert.equal(uiText(thinkingWithStatus).split('生成中…').length - 1, 1, '流式思考的生成状态只出现一次');
 assert.equal(uiText(thinkingWithStatus).split(normalActivity.detail).length - 1, 0, '思考活跃节点不再并列旧状态');
 assert.ok(!uiText(withoutThinking).includes('模型未提供'), '不展示缺少摘要的噪声');
 processButton(view).props.onClick();

@@ -195,6 +195,10 @@ async function scenario(viewport) {
       }
     }
     if (scenarioName !== 'navigation') { return; }
+    await client.send('Runtime.evaluate', { expression: `new Promise(resolve => {
+      document.querySelector('[aria-label="展开任务导航"]').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+    })`, awaitPromise: true });
     const point = await client.send('Runtime.evaluate', { expression: `(() => {
       const element = document.querySelector('.chat-task-list [aria-current="location"]');
       const bounds = element.getBoundingClientRect();

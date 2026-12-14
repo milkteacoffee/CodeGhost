@@ -23,10 +23,10 @@ export function SessionTitle({ title, available, subtitle, onRename }: SessionTi
     setEditing(false);
   };
   if (!editing) {
-    return <Tooltip label="点击重命名会话" description={available ? title : '发送任务后可以修改会话名称。'} placement="bottom">
+    return <Tooltip label="点击重命名会话" description={available ? [title, subtitle].filter(Boolean).join(' · ') : '发送任务后可以修改会话名称。'} placement="bottom">
       <button className="chat-title chat-title-button" type="button" disabled={!available}
         aria-label="重命名当前会话" title={title} onClick={() => { setDraft(title); setInvalid(false); setEditing(true); }}>
-        <span><span>{title}</span>{subtitle && <small className="chat-title-time">{subtitle}</small>}</span><I name="i-edit" size={12} />
+        <span><span>{title}</span></span><I name="i-edit" size={12} />
       </button>
     </Tooltip>;
   }

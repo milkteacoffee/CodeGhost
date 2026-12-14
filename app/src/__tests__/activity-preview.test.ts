@@ -78,6 +78,7 @@ function renderer(initial: Props) {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
     '@tauri-apps/api/core': { invoke },
     '../api/processes': processes,
+    '../api/copyText': { copyText: async () => assert.fail('渲染不应写入剪贴板') },
     '../api/taskCompletion': completion,
     '../api/previewServer': previewServer,
     '../api/browserPreference': { getLoginBrowser: () => 'system' },

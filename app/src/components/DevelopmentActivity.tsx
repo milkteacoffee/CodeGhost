@@ -218,7 +218,10 @@ export const DevelopmentActivity = memo(function DevelopmentActivity({ activity,
   const subAgents = activity.entries.filter(entry => entry.kind === 'subagent');
   const currentTime = Math.max(now, activity.updatedAt);
   const elapsed = activityDuration(activity.startedAt, activity.finishedAt ?? (activity.ended ? activity.updatedAt : currentTime));
-  const liveStatus = !tailOwned && !activity.ended ? runProgressLabel(activity) : undefined;
+  const streamingThought = !activity.ended && activity.phase === 'thinking' && thinkingLive;
+  const summaryShowsProgress = streamingThought && displayThinking
+    && !operationEntries.some(entry => entry.status === 'running');
+  const liveStatus = !tailOwned && !activity.ended && !summaryShowsProgress ? runProgressLabel(activity) : undefined;
 
   // 纯正文回复已有生成提示，无工具和思考时无需再占一块执行记录。
   if (!operationEntries.length && !displayThinking && !hasExecutionFailure && !interrupted && !children && ['responding', 'done'].includes(activity.phase)) return null;
@@ -245,7 +248,7 @@ export const DevelopmentActivity = memo(function DevelopmentActivity({ activity,
             : <ActivityStrip key={group.key} entry={group.entry} workspace={activity.workspacePath} currentTime={currentTime} disclosureKey={disclosureKey} />)}
       </ol>}
       {children}
-      {displayThinking && <ReasoningDetails text={displayThinking} lifecycle={activity.ended ? 'ended' : activity.phase} live={!activity.ended && activity.phase === 'thinking' && thinkingLive} updating={thinkingLive && activity.phase === 'thinking'} disclosureKey={disclosureKey && `${disclosureKey}:thinking`} />}
+      {displayThinking && <ReasoningDetails text={displayThinking} lifecycle={activity.ended ? 'ended' : activity.phase} live={streamingThought} disclosureKey={disclosureKey && `${disclosureKey}:thinking`} />}
   </DevelopmentProcessFrame>
   </>;
 });

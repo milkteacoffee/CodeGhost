@@ -20,6 +20,9 @@ const HISTORY_NAVIGATION_TIMEOUT_MS = 15_000;
 export function ChatTaskNavigation({ session, scrollRef, contentRef, followLatestRef, onReveal, onPause, onLatest }: Props) {
   const tasks = useMemo(() => chatTaskOutline(session), [session.messages, session.status]);
   const [expanded, setExpanded] = useState(false);
+  const slot = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const filter = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(Math.max(0, Math.ceil(tasks.length / CHAT_TASK_PAGE_SIZE) - 1));
   const [active, setActive] = useState(tasks.at(-1)?.index ?? -1);
@@ -33,13 +36,31 @@ export function ChatTaskNavigation({ session, scrollRef, contentRef, followLates
   const alive = useRef(true);
   const listRef = useRef<HTMLOListElement>(null);
   const selectedAnchor = useRef<{ index: number; scrollTop: number; message?: Session['messages'][number] } | undefined>(undefined);
-  const visible = visibleChatTasks(tasks, query, page);
+  const visible = useMemo(() => visibleChatTasks(tasks, query, page), [tasks, query, page]);
   const current = tasks.find(task => task.index === active);
 
+  const close = () => {
+    generation.current++;
+    pending.current = false;
+    setTarget(undefined); setBusy(false); setExpanded(false); setQuery(''); setResults(undefined); setError('');
+  };
+  useEffect(() => {
+    if (!expanded) return;
+    filter.current?.focus({ preventScroll: true });
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !slot.current?.contains(event.target)) close();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [expanded]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; generation.current++; }; }, []);
   useEffect(() => {
-    if (current && !query && !results) setPage(Math.floor((current.ordinal - 1) / CHAT_TASK_PAGE_SIZE));
-  }, [active]);
+    if (expanded && current && !query && !results) setPage(Math.floor((current.ordinal - 1) / CHAT_TASK_PAGE_SIZE));
+  }, [active, expanded]);
   useLayoutEffect(() => {
     const selected = listRef.current?.querySelector<HTMLElement>('[aria-current="location"]');
     const viewport = listRef.current?.parentElement;
@@ -50,6 +71,7 @@ export function ChatTaskNavigation({ session, scrollRef, contentRef, followLates
     else if (bounds.bottom > visibleBounds.bottom) viewport.scrollTop += bounds.bottom - visibleBounds.bottom;
   }, [active, visible.page, query, results, expanded]);
   useEffect(() => {
+    if (!expanded) return;
     const viewport = scrollRef.current;
     const content = contentRef.current;
     if (!viewport || !content) return;
@@ -80,7 +102,7 @@ export function ChatTaskNavigation({ session, scrollRef, contentRef, followLates
     schedule();
     return () => { viewport.removeEventListener('scroll', schedule); viewport.removeEventListener(CHAT_SCROLL_LATEST_EVENT, latest);
       observer.disconnect(); cancelAnimationFrame(frame); };
-  }, [session.messages, scrollRef, contentRef, followLatestRef]);
+  }, [expanded, session.messages, scrollRef, contentRef, followLatestRef, tasks]);
 
   useLayoutEffect(() => {
     if (target === undefined) return;
@@ -93,6 +115,7 @@ export function ChatTaskNavigation({ session, scrollRef, contentRef, followLates
     selectedAnchor.current = { index, scrollTop: scrollRef.current?.scrollTop ?? 0, message: session.messages[index] };
     setActive(index);
     setTarget(undefined);
+    close();
   }, [target, session.messages, contentRef, onPause]);
 
   const navigate = async (index: number, sourceId?: string) => {
@@ -134,21 +157,27 @@ export function ChatTaskNavigation({ session, scrollRef, contentRef, followLates
   };
 
   if (!tasks.length) return null;
-  return <div className="chat-task-nav-slot"><nav className={`chat-task-nav${expanded ? ' is-expanded' : ''}`} aria-label="对话任务历史">
-    <div className="chat-task-nav-head"><button type="button" className="chat-task-nav-toggle"
-      aria-label={expanded ? '收起任务导航' : '展开任务导航'} title={expanded ? '关闭历史查找' : '查找历史对话'}
-      aria-expanded={expanded} onClick={() => {
-        if (expanded) { setQuery(''); setResults(undefined); setPage(Math.floor(((current?.ordinal || 1) - 1) / CHAT_TASK_PAGE_SIZE)); }
-        setExpanded(value => !value);
-      }}>
-      <I name={expanded ? 'i-x' : 'i-search'} size={15} /><span className="chat-task-nav-copy">查找对话</span></button>
-      <small className="chat-task-nav-copy">{tasks.length}</small></div>
+  return <div ref={slot} className="chat-task-nav-slot" onKeyDown={event => {
+    if (expanded && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+      event.preventDefault(); event.stopPropagation(); close(); toggle.current?.focus();
+    }
+  }}>
+    <Tooltip label="查找对话" placement="bottom" suppressed={expanded}><button ref={toggle} type="button" className="icon-btn"
+      aria-expanded={expanded} aria-label={expanded ? '收起任务导航' : '展开任务导航'}
+      onClick={() => { if (expanded) close(); else setExpanded(true); }}>
+      <I name="i-search" size={15} />
+    </button></Tooltip>
+    {expanded && <nav className="chat-task-nav is-expanded" aria-label="对话任务历史">
+    <div className="chat-task-nav-head"><strong>查找对话</strong>
+      <button type="button" aria-label="关闭对话查找" className="icon-btn" onClick={() => { close(); toggle.current?.focus(); }}>
+        <I name="i-x" size={14} />
+      </button></div>
     <div className="chat-task-reading" title={`阅读位置：第 ${current?.ordinal || 1} / ${tasks.length} 项，不表示任务完成率`}>
       <progress max={tasks.length} value={current?.ordinal || 1} aria-label="任务历史阅读位置" />
       <span className="chat-task-nav-copy">{current?.ordinal || 1} / {tasks.length}</span>
     </div>
     <form className="chat-task-filter" onSubmit={event => { event.preventDefault(); void search(); }}>
-      <input aria-label="筛选历史任务标题" value={query} maxLength={160} placeholder="查找历史…"
+      <input ref={filter} aria-label="筛选历史任务标题" value={query} maxLength={160} placeholder="查找历史…"
         onChange={event => { generation.current++; pending.current = false; setBusy(false); setQuery(event.target.value); setPage(0); setResults(undefined); setError(''); }} />
       <button type="submit" aria-label="搜索完整历史原文" title="在当前会话全部已保存原文中搜索" disabled={busy || !query.trim()}><I name="i-search" size={13} /></button>
     </form>
@@ -184,7 +213,7 @@ export function ChatTaskNavigation({ session, scrollRef, contentRef, followLates
       aria-label="上一个历史任务" onClick={() => move(-1)}>↑</button><button type="button" disabled={busy || active === tasks.at(-1)?.index}
       aria-label="下一个历史任务" onClick={() => move(1)}>↓</button>
       <button type="button" className="chat-task-latest" aria-label="返回最新对话" title="返回最新对话并继续跟随输出"
-        onClick={() => { selectedAnchor.current = undefined; setActive(tasks.at(-1)!.index); onLatest(); }}>
+        onClick={() => { selectedAnchor.current = undefined; setActive(tasks.at(-1)!.index); onLatest(); close(); toggle.current?.focus(); }}>
         <I name="i-chev-d" size={14} /><span className="chat-task-nav-copy">最新</span></button></div>
-  </nav></div>;
+  </nav>}</div>;
 }

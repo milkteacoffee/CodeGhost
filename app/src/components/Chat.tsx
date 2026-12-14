@@ -2868,7 +2868,11 @@ export function Chat() {
         </span>
         <div className="flex-sp" />
         <span className="chat-meta">{s.id ? s.meta : '连接模型后开始'}</span>
-        <SessionShareMenu key={state.mode + ':' + s.id} session={s} loadSession={materializeHistory} onNotice={toast} />
+        <ChatTaskNavigation key={`navigation:${state.mode}:${s.id}:${s.workspacePath || ''}`} session={s} scrollRef={scrollRef}
+          contentRef={messageListRef} followLatestRef={followLatestRef} onReveal={revealHistoryMessage}
+          onPause={() => { followLatestRef.current = false; latestControl.current?.pauseFollowing(); }}
+          onLatest={() => latestControl.current?.scrollToLatest()} />
+        <SessionShareMenu key={'share:' + state.mode + ':' + s.id} session={s} loadSession={materializeHistory} onNotice={toast} />
         <ContinuationCheckpointHistory key={'continuation:' + state.mode + ':' + s.id + ':' + workspacePath}
           sessionId={s.id} workspace={s.projectRootPath || s.workspacePath || workspacePath}
           disabled={isArchived || sessionSending || sendPreparing} onSelect={id => {
@@ -2907,10 +2911,6 @@ export function Chat() {
       </div>
       <div className="hairline" /></>}
       {!firstConversation && <div className="chat-body">
-      <ChatTaskNavigation key={`${state.mode}:${s.id}:${s.workspacePath || ''}`} session={s} scrollRef={scrollRef}
-        contentRef={messageListRef} followLatestRef={followLatestRef} onReveal={revealHistoryMessage}
-        onPause={() => { followLatestRef.current = false; latestControl.current?.pauseFollowing(); }}
-        onLatest={() => latestControl.current?.scrollToLatest()} />
       <div className="chat-scroll" ref={scrollRef} tabIndex={0} aria-label="对话消息">
         <MessageList ref={messageListRef}>
         {createdProject && workspacePathKey(createdProject.path) === workspacePathKey(workspacePath) && <div className="checkpoint-bar" role="status">
