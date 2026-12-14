@@ -4,7 +4,7 @@ import './interaction-polish.css';
 // ══════════════════════════════════════════════════
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { Activity } from 'lucide-react';
+import { Activity, Bell, ListChecks, SlidersHorizontal } from 'lucide-react';
 import { ExecutionPreferencesSettings } from './ExecutionPreferencesSettings';
 import { useAppState, useAppDispatch, useToast } from '../store/store';
 import { Switch } from './ui/Switch';
@@ -560,24 +560,30 @@ export function ModalSettings() {
             onChange={patch => dispatch({ type: 'SET_APPEARANCE', payload: patch })} />}
           {(settingsTab === 'security' || settingsTab === 'capabilities') && <ExecutionPreferencesSettings section={settingsTab} />}
           {settingsTab === 'general' && <>
-          <SettingsDisclosure label="语音输入" icon="i-gear" defaultOpen>
+          <section className="general-preferences" aria-label="常用设置">
+            <h2>偏好设置</h2>
+            <div className="general-rows">
+              <div className="set-row">
+                <ListChecks size={16} aria-hidden="true" />
+                <div className="grow"><SettingTip label="修改后自动验证" description="结束前发现项目测试、Lint、类型检查或构建命令，并要求 Agent 给出真实结果"><div className="lbl">修改后自动验证</div></SettingTip></div>
+                <Tooltip label="修改后自动验证" description="验证命令仍遵守当前执行模式的终端审批规则。" placement="left">
+                  <Switch checked={agentSettings.autoVerifyAfterEdits} aria-label="修改后自动验证" onCheckedChange={() => updateAgentSettings({ autoVerifyAfterEdits: !agentSettings.autoVerifyAfterEdits })} />
+                </Tooltip>
+              </div>
+              <div className="set-row">
+                <SlidersHorizontal size={16} aria-hidden="true" />
+                <div className="grow"><SettingTip label="显示专业配置" description="显示模型路由、工具和其他高级选项，保留已保存的配置和权限。"><div className="lbl">显示专业配置</div></SettingTip></div>
+                <Switch checked={showAdvancedTabs} aria-label="显示专业配置" onCheckedChange={toggleAdvancedTabs} />
+              </div>
+            </div>
+          </section>
+          <section className="general-preferences" aria-label="输入与环境">
+          <h2>输入与环境</h2>
+          <div className="general-rows">
+          <SettingsDisclosure label="语音输入" icon="i-mic">
             <VoiceInputSettings onConfigure={() => setSettingsTab('models')} />
           </SettingsDisclosure>
-          <SettingsDisclosure label="专业配置" icon="i-gear">
-            <div className="set-row"><div className="grow"><div className="lbl">显示专业配置</div>
-              <p className="sub">显示模型路由、工具化与其他高级配置，不改变已保存的工具或权限。</p></div>
-              <Switch checked={showAdvancedTabs} aria-label="显示专业配置" onCheckedChange={toggleAdvancedTabs} />
-            </div>
-          </SettingsDisclosure>
-            <SettingsDisclosure label="日常偏好" icon="i-gear">
-              <div className="set-row">
-                <div className="grow"><SettingTip label="修改后自动验证" description="结束前发现项目测试、Lint、类型检查或构建命令，并要求 Agent 给出真实结果"><div className="lbl">修改后自动验证</div></SettingTip></div>
-                <Tooltip label="修改后自动验证" description="验证命令仍遵守当前执行模式的终端审批规则；关闭后仅依赖 Agent 自行决定是否运行检查。" placement="left"><Switch checked={agentSettings.autoVerifyAfterEdits} aria-label="修改后自动验证" onCheckedChange={() => updateAgentSettings({ autoVerifyAfterEdits: !agentSettings.autoVerifyAfterEdits })} /></Tooltip>
-              </div>
-
-
-            </SettingsDisclosure>
-          <SettingsDisclosure label="提醒与本机偏好" icon="i-info">
+          <SettingsDisclosure label="提醒与本机偏好" icon={<Bell size={16} aria-hidden="true" />}>
             <ReasoningLanguageSettings />
             <div className="set-row">
               <div className="grow">
@@ -642,6 +648,7 @@ export function ModalSettings() {
             </div>
             </div>
           </SettingsDisclosure>
+          </div></section>
           {showAdvancedTabs && <SettingsDisclosure label="执行资源" icon="i-mem">
 
             <div className="settings-disclosure-body">

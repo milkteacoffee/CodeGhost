@@ -124,6 +124,7 @@ export function Shell() {
   }, [dispatch]);
   const left = usePanelWidth('left');
   const right = usePanelWidth('right');
+  const projectDraftRef = useRef<(path: string) => void>(null);
   const summaryTargetRef = useRef<SummaryTarget>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState(() => ({ width: window.innerWidth }));
@@ -196,12 +197,12 @@ export function Shell() {
       <StableExecutionLogNotice onOpenSettings={openLogSettings} />
       <ModelTraceNotice onOpenSettings={openLogSettings} />
       <WorkbenchLayout ref={bodyRef}>
-        {sidebarAvailable && <div className="sidebar-column" id="sidebar-panel" hidden={!sidebarVisible}><StableSidebar /></div>}
+        {sidebarAvailable && <div className="sidebar-column" id="sidebar-panel" hidden={!sidebarVisible}><StableSidebar projectDraftRef={projectDraftRef} /></div>}
         {sidebarVisible && <PanelResizer side="left" width={panels.left} limits={leftLimits} onWidth={left.setWidth} onCommit={left.commitWidth} />}
         {automationActive && <ErrorBoundary><Suspense fallback={<main className="min-w-0 flex-1 bg-canvas p-8 text-muted" role="status">正在打开自动化工作台…</main>}><AutomationDashboard /></Suspense></ErrorBoundary>}
         {/* 保持聊天挂载，避免页面切换丢失草稿、打断执行或重建工具审查状态。 */}
         <div id="conversation-workspace" hidden={automationActive} inert={automationActive} className={automationActive ? 'hidden' : 'flex min-h-0 min-w-0 flex-1'}>
-        <div className="cg-conversation-primary"><StableChat summaryTargetRef={summaryTargetRef} /></div>
+        <div className="cg-conversation-primary"><StableChat projectDraftRef={projectDraftRef} summaryTargetRef={summaryTargetRef} /></div>
         {reviewVisible && <>
           <PanelResizer side="right" width={panels.right} limits={rightLimits} onWidth={right.setWidth} onCommit={right.commitWidth} />
         </>}

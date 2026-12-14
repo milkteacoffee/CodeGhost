@@ -8,16 +8,29 @@ const icons: Record<string, LucideIcon> = {
   '了解这个项目': FileSearch, '检查最近改动': GitPullRequest, '梳理启动步骤': Play,
 };
 
+const hints: Record<string, string> = {
+  '做一个待办清单': '刷新网页也能保留进度',
+  '表格变图表': '用本地 CSV 生成柱状图',
+  '文件整理预览': '先看分类建议，保留原文件',
+  '了解这个项目': '快速找到入口和关键模块',
+  '检查最近改动': '找出问题并核对测试',
+  '梳理启动步骤': '检查本机环境和启动命令',
+};
+
 export function QuickStartSuggestions({ items, disabled, onSelect }: {
   items: typeof QUICK_STARTS;
   disabled: boolean;
   onSelect: (item: typeof QUICK_STARTS[number]) => void;
 }) {
   return <div className="quick-start-suggestions flex flex-wrap justify-center gap-2" role="group" aria-label="需求示例，选择后填入草稿">
+    <span className="quick-start-caption" aria-hidden="true">试试这些任务</span>
     {items.map(item => {
       const Icon = icons[item.label] ?? FileSearch;
       return <Tooltip key={item.label} label={item.label} description={'仅填入草稿，不自动执行。' + item.desc} placement="top">
-      <button type="button" className="rounded-lg px-3 py-2 text-xs transition-colors duration-200" disabled={disabled} onClick={() => onSelect(item)}><Icon size={15} aria-hidden="true" />{item.label}</button>
+      <button type="button" className="rounded-lg px-3 py-2 text-xs transition-colors duration-200" disabled={disabled} onClick={() => onSelect(item)}>
+        <Icon size={16} aria-hidden="true" /><span>{item.label}</span>
+        {hints[item.label] && <span className="quick-start-hint" aria-hidden="true">{hints[item.label]}</span>}
+      </button>
     </Tooltip>;
     })}
   </div>;

@@ -1,6 +1,6 @@
 /* Shared desktop surfaces. Keep the user's accent, font sizes and density. */
 #app[data-theme] {
-  --desktop-rail: color-mix(in srgb, var(--ink) 3%, var(--canvas));
+  --desktop-rail: color-mix(in srgb, var(--ink) 2.5%, var(--canvas));
   --desktop-stroke: color-mix(in srgb, var(--ink) 10%, transparent);
   --desktop-hover: color-mix(in srgb, var(--ink) 6%, transparent);
   --desktop-selected: color-mix(in srgb, var(--ink) 10%, transparent);
@@ -49,9 +49,12 @@
   padding: 5px 2px;
   background: transparent;
   color: var(--ink-3);
-  font-size: var(--text-caption);
+  font-size: var(--text-control);
   font-weight: 500;
 }
+#app .sidebar .session-create { width: 26px; height: 26px; opacity: 0; }
+#app .sidebar .conversation-session-group:is(:hover,:focus-within) .session-create { opacity: 1; }
+@media (hover: none) { #app .sidebar .session-create { opacity: 1; } }
 #app .sidebar .session-folder-toggle svg { flex: none; }
 #app .sidebar .session-folder-toggle[aria-expanded="true"] .session-disclosure { transform: rotate(90deg); }
 #app .sidebar .session-folder-toggle:not([aria-disabled="true"]):hover { color: var(--ink); background: var(--desktop-hover); }
@@ -62,9 +65,8 @@
 #app .sidebar .session-managed-row > .session-item.active { background: var(--desktop-selected); }
 #app .sidebar .cg-workspace-navigation button:hover { background: var(--desktop-hover); }
 #app .chat .composer--landing .new-conversation-heading { gap: 10px; padding-bottom: 22px; }
-#app .chat .composer--landing .new-conversation-heading strong { font-size: 25px; letter-spacing: 0; }
-#app .chat .composer--landing .new-conversation-mark { width: 40px; height: 40px; }
-#app .chat .composer--landing .new-conversation-mark > * { width: 100%; height: 100%; }
+
+#app .chat .composer--landing .new-conversation-mark > img { width: 100% !important; height: 100% !important; }
 #app .chat .composer--landing .quick-start-suggestions button {
   border: 1px solid var(--desktop-stroke);
   background: transparent;
@@ -112,8 +114,10 @@
   min-height: 44px;
   background: var(--desktop-rail);
   border-bottom: 1px solid var(--desktop-stroke);
+  padding: 5px 8px;
+  gap: 2px;
 }
-#app .right-panel .right-panel-tabs button[aria-selected="true"] { border-color: var(--ink-2); }
+#app .right-panel .right-panel-tabs button[role="tab"]:focus-visible { outline-offset: -2px; }
 #app .right-panel .workspace-file-tree { background: var(--desktop-rail); }
 #app .right-panel .workspace-filter { margin: 6px; border: 1px solid var(--desktop-stroke); border-radius: 6px; }
 #app .automation-dashboard > div { max-width: 980px; }
@@ -181,3 +185,21 @@
 #app .composer-add-tools .composer-enhance::after { content: "增强提示词"; }
 #app .session-menu { width: min(264px, calc(100vw - 24px)); }
 #app .session-menu .session-menu-item { min-height: 32px; border-radius: 5px; }
+#app[data-theme] .composer .send-btn:not(.stop-task-btn) {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--canvas);
+}
+#app[data-theme] .composer .send-btn:not(.stop-task-btn):enabled:hover { background: var(--ink-2); }
+#app[data-theme] .composer .workspace-session:not(.needs-workspace) {
+  border-radius: 8px;
+  color: color-mix(in srgb, var(--accent) 60%, var(--ink));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+#app .chat .assistant-turn .message-actions { gap: 4px; margin-block: 9px 0; }
+#app .chat .assistant-turn .message-actions button { width: 30px; height: 30px; border-radius: 8px; }
+#app .chat .assistant-turn .message-actions button:hover { background: var(--desktop-hover); }
+#app .right-panel .right-panel-tabs button[role="tab"] { padding: 0 5px; border: none; border-radius: 8px; height: 32px; }
+#app .right-panel .right-panel-tabs button[role="tab"][aria-selected="true"] { background: var(--desktop-selected); box-shadow: none; }

@@ -268,7 +268,7 @@ async function compactSession(options: {
   }
 }
 
-export function Chat({ summaryTargetRef }: { summaryTargetRef?: SummaryTargetRef }) {
+export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?: SummaryTargetRef; projectDraftRef?: React.RefObject<((path: string) => void) | null> }) {
   const state = useAppState(['mode', 'sessionId', 'sessions', 'draftKind', 'draftEntryKind', 'draftRevision', 'draftWorkspacePath', 'chips',
     'providerId', 'model', 'modelSelectionExplicit', 'thinking', 'power', 'exec', 'ctxUsed', 'ctxMax',
     'defaultWorkspacePath', 'recentWorkspacePaths', 'workspaceRevision', 'draftSeed']);
@@ -943,6 +943,13 @@ export function Chat({ summaryTargetRef }: { summaryTargetRef?: SummaryTargetRef
       setWorkspaceSelecting(false);
     }
   };
+
+  // 从侧栏选择项目时复用目录验证，保留未发送的草稿和附件。
+  useImperativeHandle(projectDraftRef, () => path => {
+    if (!hasSession) void selectRecentWorkspace(path).then(selected => {
+      if (selected) textareaRef.current?.focus();
+    });
+  });
 
   const chooseReferenceWorkspace = async () => {
     if (isArchived || workspaceSelectionPending.current || preparingSend.current || checkpointOperation.current
@@ -3009,7 +3016,7 @@ export function Chat({ summaryTargetRef }: { summaryTargetRef?: SummaryTargetRef
       <ComposerFrame archived={isArchived} landing={firstConversation}>
         {handoffOpen && <HandoffDialog session={s} workspacePath={workspacePath} onClose={() => setHandoffOpen(false)} />}
         {firstConversation && <div className="landing-intro">
-          <div className="new-conversation-heading"><span className="new-conversation-mark" aria-hidden="true"><I name="i-logo" size={52} /></span><div><strong>CodeGhost</strong><span>{PRODUCT_SLOGAN}</span></div></div>
+          <div className="new-conversation-heading"><span className="new-conversation-mark" aria-hidden="true"><I name="i-logo" size={52} /></span><h1>{state.draftKind === 'project' ? (workspacePath ? '想在这个项目里做什么？' : '从哪个项目开始？') : PRODUCT_SLOGAN}</h1></div>
           {!hasSession && <div className="new-conversation-modes" role="group" aria-label="选择对话类型">
             <button type="button" aria-pressed={state.draftKind === 'default'} disabled={workspaceChangeDisabled}
               onClick={() => switchDraftKind('default')}><I name="i-chat" size={16} />普通对话</button>

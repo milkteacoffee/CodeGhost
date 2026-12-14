@@ -1,7 +1,7 @@
 /* 新会话的输入区与对话页共用底部基线，剩余高度留给模式选择。 */
 #app[data-theme] .chat.chat--first-conversation { padding-block: 0; }
 #app[data-theme] .chat--first-conversation .composer.composer--landing {
-  max-width: 960px;
+  max-width: 1440px;
   min-height: 100%;
   margin: 0 auto;
   padding-block: 22px 20px;
@@ -14,17 +14,26 @@
   justify-items: center;
   align-content: center;
   padding-block: 20px 32px;
+  min-width: 0;
+  max-width: 100%;
 }
-#app .chat .composer--landing .new-conversation-mark { width: 62px; height: 62px; }
+#app .chat .composer--landing .new-conversation-mark { width: clamp(72px, 11vh, 116px); aspect-ratio: 1; height: auto; }
 #app .chat .composer--landing .new-conversation-heading { gap: 16px; }
-#app .chat .composer--landing .new-conversation-heading strong { font-size: 28px; }
+#app .chat .composer--landing .new-conversation-heading h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.15vw, 34px);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
 #app .landing-intro .new-conversation-modes {
   margin: 0;
   display: flex;
   gap: 4px;
   border-radius: 28px;
   padding: 4px;
-  background: var(--desktop-hover);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .new-conversation-modes button {
   display: inline-flex;
@@ -32,8 +41,8 @@
   justify-content: center;
   gap: 8px;
   border-radius: inherit;
-  height: 40px;
-  width: clamp(110px, 12vw, 156px);
+  height: clamp(40px, 5.25vh, 52px);
+  width: clamp(104px, 13vw, 196px);
   color: var(--ink-3);
   font-size: 14px;
 }
@@ -49,20 +58,32 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 9px;
   padding: 0;
   margin: 0 0 16px;
 }
 #app .chat .composer--landing .quick-start-suggestions button {
   padding: 8px 12px;
-  min-height: 34px;
-  font-size: 13px;
-  border-radius: 10px;
+  font-size: var(--text-control);
+  border-radius: 11px;
   color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 38px;
 }
-#app[data-theme] .chat .composer.composer--landing > .composer-box { border-radius: 20px; }
+.quick-start-caption, .quick-start-hint { display: none; }
+.composer--landing .quick-start-caption { display: block; color: var(--ink-3); font-size: var(--text-caption); padding: 0 3px 3px; }
+.composer--landing .quick-start-hint { display: inline; color: var(--ink-2); }
+.composer--landing .quick-start-suggestions button > span:first-of-type { font-weight: 500; color: var(--ink); }
+#app[data-theme] .chat .composer.composer--landing > .composer-box { border-radius: 22px; }
+@container composer (max-width: 460px) {
+  .composer--landing .quick-start-hint { display: none; }
+}
 #app .chat.chat--first-conversation #chatInput { min-height: 66px; }
 @media (max-height: 700px) {
+  .composer--landing :is(.quick-start-caption,.quick-start-hint) { display: none; }
   #app .chat .composer--landing .quick-start-suggestions { flex-flow: row wrap; justify-content: flex-start; }
   #app .chat .composer--landing .new-conversation-mark { width: 44px; height: 44px; }
   .landing-intro { padding-block: 8px 20px; }
@@ -109,10 +130,10 @@
 }
 @media (min-width: 1050px) and (min-height: 700px) {
   #app[data-theme] .settings-workspace.modal-settings.cg-settings-system {
-    width: min(1080px, 100vw - 80px);
-    height: min(816px, 100vh - 108px);
+    width: clamp(880px, 68vw, 1200px);
+    height: min(900px, 78vh);
     margin: auto;
-    border-radius: 20px;
+    border-radius: 22px;
     border: 1px solid var(--desktop-stroke);
     box-shadow: 0 18px 70px #0003;
     overflow: hidden;
@@ -122,8 +143,8 @@
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  color: color-mix(in srgb, var(--settings-nav-accent) 60%, var(--ink));
-  background: color-mix(in srgb, var(--settings-nav-accent) 18%, transparent);
+  color: white;
+  background: color-mix(in srgb, var(--settings-nav-accent) 80%, #12234f);
 }
 #app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-page-heading.cg-settings-heading {
   display: grid;
@@ -137,4 +158,67 @@
 #app .settings-workspace .settings-page-heading .settings-back { justify-content: center; width: 34px; padding: 0; }
 @media (forced-colors: active) {
   .new-conversation-modes button[aria-pressed="true"], .settings-workspace.modal-settings { outline: 1px solid Highlight; }
+}
+#app .settings-workspace .settings-tabs :is([data-section="developer"],[data-section="security"],[data-section="general"]) { --settings-nav-accent: #778292; }
+#app .settings-workspace .settings-tabs :is([data-section="persona"],[data-section="companion"],[data-section="diagnostics"]) { --settings-nav-accent: #9660ef; }
+#app .settings-workspace .settings-tabs :is([data-section="models"],[data-section="sync"],[data-section="appearance"]) { --settings-nav-accent: #1caf76; }
+#app .settings-workspace .settings-tabs :is([data-section="projects"],[data-section="skills"],[data-section="capabilities"]) { --settings-nav-accent: #417afd; }
+#app .settings-workspace .general-preferences h2 {
+  margin: 0 0 8px 8px;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+#app[data-theme] .settings-workspace .general-rows {
+  padding-inline: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--desktop-stroke);
+  border-radius: 12px;
+}
+#app[data-theme] .settings-workspace .general-rows > .set-row { display: flex; align-items: center; padding: 12px 0; gap: 10px; }
+#app[data-theme] .settings-workspace .general-rows > .set-row + .set-row { border-top: 1px solid var(--desktop-stroke); }
+#app .settings-workspace .general-rows > .set-row > svg,
+#app .settings-workspace .general-rows .settings-disclosure-trigger > svg:first-child:not(:last-child) {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--settings-nav-accent);
+  color: #fff;
+}
+#app .settings-workspace .general-rows > .set-row:first-child > svg { background: #148861; }
+#app .settings-workspace .general-rows > .set-row:last-child > svg { background: #8054d0; }
+#app[data-theme="dark"] .settings-workspace.modal-settings {
+  --settings-sidebar-bg: color-mix(in srgb, var(--ink) 3%, var(--surface-1));
+  background: var(--surface-1);
+}
+#app[data-theme="dark"] .settings-workspace.modal-settings .settings-content :is(.general-rows,.settings-disclosure) {
+  background: color-mix(in srgb, var(--ink) 4%, var(--surface-1));
+  border-color: transparent;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .general-rows > .settings-disclosure {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .general-rows > .settings-disclosure + .settings-disclosure {
+  border-top: 1px solid var(--desktop-stroke);
+}
+#app[data-theme] .settings-workspace.modal-settings .general-rows .settings-disclosure-trigger {
+  min-height: 50px;
+  padding-inline: 0;
+  gap: 10px;
+}
+#app[data-theme] .settings-workspace.modal-settings .general-rows .settings-disclosure-trigger > svg:first-child {
+  width: 24px !important;
+  height: 24px !important;
+  background: #4579de;
+  color: white;
+}
+#app[data-theme] .settings-workspace.modal-settings .general-rows .settings-disclosure:nth-child(2) .settings-disclosure-trigger > svg:first-child { background: #9361d2; }
+@media (min-width: 1550px) and (min-height: 960px) {
+  #app .chat .composer--landing .quick-start-suggestions button { min-height: 44px; padding-inline: 15px; font-size: var(--text-body); }
+  #app .chat.chat--first-conversation #chatInput { min-height: 80px; }
 }

@@ -1,7 +1,7 @@
 // ══════════════════════════════════════════════════
 // 左栏：会话、真实任务和已归档历史
 // ══════════════════════════════════════════════════
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useState } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useAppDispatch, useAppState, useToast, sessionActivityTime } from '../store/store';
 import { I } from './Icons';
@@ -43,7 +43,7 @@ function sortNewest(sessions: Session[]): Session[] {
     || sessionActivityTime(right) - sessionActivityTime(left));
 }
 
-export function Sidebar() {
+export function Sidebar({ projectDraftRef }: { projectDraftRef?: RefObject<((path: string) => void) | null> }) {
   const shortcuts = useShortcutSettings();
   const state = useAppState(['sessions', 'sessionId', 'sideTab', 'workspaceRevision', 'draftKind']);
   const dispatch = useAppDispatch();
@@ -92,6 +92,14 @@ export function Sidebar() {
   const checkSession = useCallback((id: string, checked: boolean) => {
     setSelectedIds(ids => checked ? [...ids, id] : ids.filter(selectedId => selectedId !== id));
   }, []);
+  const startProject = (path: string) => {
+    if (!state.sessionId && projectDraftRef?.current) {
+      dispatch({ type: 'SET', payload: { sideTab: 'sessions' } });
+      projectDraftRef.current(path);
+      return;
+    }
+    dispatch({ type: 'START_NEW_SESSION', payload: { kind: 'project', workspacePath: path } });
+  };
   const sessionRow = (session: Session) => <StableConversationSessionRow key={session.id} session={session}
     active={state.sideTab !== 'tasks' && state.sessionId === session.id} managing={managing} selected={effectiveIds.includes(session.id)}
     onSelect={switchSession} onCheck={checkSession} onManage={manageSessions} onRename={renameSession}
@@ -188,12 +196,13 @@ export function Sidebar() {
       </div>}
       <div className="side-scroll">
           {conversationGroups.projects.map(group => <SessionNavigationGroup searching={Boolean(normalizedQuery)} key={group.key} title={group.name}
-            path={group.path} count={group.sessions.length}>{group.sessions.map(sessionRow)}</SessionNavigationGroup>)}
-          <SessionNavigationGroup searching={Boolean(normalizedQuery)} title="普通对话" count={conversationGroups.ordinary.length}>
+            path={group.path} count={group.sessions.length}
+            onCreate={managing || !group.path ? undefined : () => startProject(group.path)}>{group.sessions.map(sessionRow)}</SessionNavigationGroup>)}
+          {conversationGroups.ordinary.length > 0 && <SessionNavigationGroup searching={Boolean(normalizedQuery)} title="普通对话" count={conversationGroups.ordinary.length}>
           {conversationGroups.ordinary.map(sessionRow)}
-          {!conversationGroups.ordinary.length && <div className="empty-side compact">{normalizedQuery ? '没有匹配的普通对话' : '暂无普通对话'}</div>}
-          </SessionNavigationGroup>
-        <ConversationSessionGroup kind="archived" count={visibleArchivedSessions.length} query={normalizedQuery} expanded={archivedExpanded}
+          </SessionNavigationGroup>}
+          {!visibleActiveSessions.length && !visibleArchivedSessions.length && <div className="empty-side compact">{normalizedQuery ? '没有匹配的会话' : '还没有对话'}</div>}
+        {(archivedSessions.length > 0 || archivedExpanded) && <ConversationSessionGroup kind="archived" count={visibleArchivedSessions.length} query={normalizedQuery} expanded={archivedExpanded}
           onExpandedChange={expanded => {
             setArchivedExpanded(expanded);
             if (!expanded) setSelectedIds(ids => ids.filter(id => !archivedSessions.some(session => session.id === id)));
@@ -202,7 +211,7 @@ export function Sidebar() {
             {!visibleArchivedSessions.length && <div className="empty-side compact">{normalizedQuery ? '没有匹配的已归档会话' : '暂无已归档会话'}</div>}
             {visibleArchivedSessions.map(sessionRow)}
           </>}
-        </ConversationSessionGroup>
+        </ConversationSessionGroup>}
       </div>
 
     </aside>

@@ -1,9 +1,9 @@
 import { useId, useState, type ReactNode } from 'react';
-import { ChevronRight, Folder, MessageSquare } from 'lucide-react';
+import { ChevronRight, Folder, MessageSquare, Plus } from 'lucide-react';
 import { Tooltip } from './Tooltip';
 
-export function SessionNavigationGroup({ title, count, path, searching, children }: {
-  title: string; count: number; path?: string; searching?: boolean; children: ReactNode;
+export function SessionNavigationGroup({ title, count, path, searching, onCreate, children }: {
+  title: string; count: number; path?: string; searching?: boolean; onCreate?: () => void; children: ReactNode;
 }) {
   const heading = useId();
   const [collapsed, setCollapsed] = useState(false);
@@ -21,7 +21,11 @@ export function SessionNavigationGroup({ title, count, path, searching, children
           </button>
         </Tooltip>
       </h2>
-      {count > 1 && <span className="shrink-0 tabular-nums" aria-label={`${count} 个会话`}>{count}</span>}
+      {onCreate ? <Tooltip label="在此项目中新建对话" description={path} placement="right">
+        <button type="button" className="session-create icon-btn" aria-label={'在 ' + title + ' 中新建对话'} onClick={onCreate}>
+          <Plus size={15} aria-hidden="true" />
+        </button>
+      </Tooltip> : count > 1 && <span className="shrink-0 tabular-nums" aria-label={`${count} 个会话`}>{count}</span>}
     </div>
     <div id={heading + '-list'} hidden={!expanded}>{children}</div>
   </section>;

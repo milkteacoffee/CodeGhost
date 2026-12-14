@@ -167,8 +167,8 @@
 
 /* Conversation geometry is shared by the scroll viewport and the composer. */
 #app[data-theme] .cg-layout {
-  --conversation-width: 852px;
-  --conversation-inset: clamp(20px, 3vw, 42px);
+  --conversation-width: clamp(852px, 66vw, 1120px);
+  --conversation-inset: clamp(18px, 1.7vw, 32px);
 }
 #app[data-theme] .topbar {
   height: 38px;
@@ -240,16 +240,16 @@
   padding: 10px var(--conversation-inset) 18px;
 }
 #app[data-theme] .chat .composer > .cg-composer-surface {
-  padding: 10px 14px 11px;
+  padding: 12px 16px 11px;
   gap: 6px;
-  border-radius: 14px;
-  border: 1px solid var(--hairline-2);
+  border-radius: 19px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
   background: var(--surface-1);
-  box-shadow: 0 2px 8px #00000009;
+  box-shadow: 0 3px 12px #00000008;
 }
 #app[data-theme] .chat .composer > .cg-composer-surface:focus-within {
   border-color: var(--workbench-focus);
-  box-shadow: 0 3px 14px #0000000d;
+  box-shadow: 0 3px 18px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 #app .chat .composer:not(.composer--landing) #chatInput {
   min-height: 28px;
@@ -258,10 +258,10 @@
 }
 #app .composer .composer-resize { opacity: 0; }
 #app .composer .composer-resize:is(:hover,:focus-visible,:active) { opacity: 1; }
-#app[data-theme] .sidebar .cg-workspace-navigation { padding: 12px 10px 4px; gap: 2px; }
+#app[data-theme] .sidebar .cg-workspace-navigation { padding: 10px 10px 4px; gap: 3px; }
 #app .sidebar .cg-workspace-navigation button {
   display: flex; justify-content: flex-start; padding-inline: 12px;
-  height: 34px; min-height: 34px; border-radius: 7px; gap: 10px;
+  height: 36px; min-height: 36px; border-radius: 9px; gap: 11px; font-size: var(--text-control);
 }
 #app .sidebar .cg-workspace-navigation .sidebar-new-conversation {
   font-weight: 550; color: var(--ink);
@@ -277,11 +277,12 @@
   height: auto;
 }
 #app[data-theme] .sidebar .session-managed-row > .session-item.cg-session-button {
-  padding: 4px 10px 4px 32px !important;
+  padding: 4px 10px 4px 14px !important;
   border-radius: 7px;
   gap: 7px;
 }
-#app .sidebar .session-managed-row .session-list-icon { display: none; }
+#app .sidebar .session-managed-row .session-list-icon { display: block; flex: none; color: var(--ink-3); }
+#app .sidebar .session-managed-row .active .session-list-icon { color: var(--accent); }
 #app .sidebar .session-managed-row .s-title { line-height: 1.5; font-weight: 400; color: var(--ink-2); }
 #app[data-theme] .sidebar .session-managed-row > .session-item.cg-session-button.active {
   background: color-mix(in srgb, var(--ink) 8%, transparent);

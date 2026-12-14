@@ -25,7 +25,7 @@ export async function checkConversationLayout(page, out) {
     const {snapshot,set} = window.__workbenchPC;
     const sessions = snapshot().sessions;
     const first = {...sessions.work[0],title:'检查桌面端开发环境',workspaceKind:'project',
-      messages:[{t:'user',text:'请检查项目的开发环境，告诉我如何启动。'},{t:'agent',text}]};
+      messages:[{id:'request-1',t:'user',text:'请检查项目的开发环境，告诉我如何启动。'},{id:'response-1',t:'agent',text}]};
     const work = [first,...['优化长文档预览','整理文件结构','生成测试用例','分析启动日志'].map((title,i)=>({
       ...first,id:'preview-'+i,title,workspaceKind:i<2?'project':'ordinary',workspacePath:i<2?first.workspacePath:''
     }))];
@@ -130,6 +130,30 @@ async function checkDesktopViews(page, out) {
   };
   await page.setViewportSize({width:1280,height:820});
   await set({themeMode:'light',sidebarCollapsed:false,reviewCollapsed:true});
+  const compare = async name=>{
+    for(const [width,height] of [[1812,1221],[1208,814]]) {
+      await page.setViewportSize({width,height});
+      await shot(name+'-'+width);
+      const geometry=await page.evaluate(()=>{
+        const result = {};
+        for(const key of ['.sidebar','.new-conversation-heading','.quick-start-suggestions','.cg-composer-surface','.chat-message-list','.settings-workspace','.right-panel','.session-folder-toggle','.s-title','.chat-head','.ctrl-bar']) {
+          const node=document.querySelector(key);
+          if(!node || !node.clientWidth) continue;
+          const {x,y,width,height}=node.getBoundingClientRect();
+          result[key]=[x,y,width,height,parseFloat(getComputedStyle(node).fontSize)].map(Math.round);
+        }
+        return result;
+      });
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      if(name==='home') {
+        const [left,top,w,h] = geometry['.cg-composer-surface'];
+        assert.ok(w > (width-geometry['.sidebar'][2])*.82 && left+w<width);
+        assert.ok(top+h<=height && height-top-h < 35);
+      }
+      await writeFile(path.join(out,name+'-'+width+'.json'),JSON.stringify(geometry));
+    }
+    await page.setViewportSize({width:1280,height:820});
+  };
   await shot('chat');
   const original = await page.evaluate(() => window.__workbenchPC.snapshot().sessions);
   const sample = structuredClone(original);
@@ -145,6 +169,7 @@ async function checkDesktopViews(page, out) {
   const summary=page.locator('.conversation-summary');
   await summary.getByText('vite.config.ts').waitFor();
   await shot('summary');
+  await compare('summary');
   await summary.getByText('开发环境说明.md').click();
   await page.locator('[data-chat-message-index="0"]:focus').waitFor();
   await summary.getByText('npm run build').click();
@@ -233,6 +258,12 @@ async function checkDesktopViews(page, out) {
   await search.press('Escape');
   assert.equal(await folder.getAttribute('aria-expanded'),'false');
   await folder.click();
+  const createInProject = page.locator('[data-project-path] .session-create').first();
+  const currentPath = await page.locator('[data-project-path]').first().getAttribute('data-project-path');
+  await createInProject.focus();
+  await createInProject.press('Enter');
+  await page.waitForFunction(path=>window.__workbenchPC.snapshot().draftWorkspacePath===path,currentPath);
+  await page.locator('.new-conversation-modes [aria-pressed=true]').filter({hasText:'项目对话'}).waitFor();
   await button('新建对话').click();
   await page.locator('.new-conversation-heading').waitFor();
   await set({toast:''});
@@ -249,9 +280,17 @@ async function checkDesktopViews(page, out) {
   await shot('start');
   await set({themeMode:'dark'});
   await shot('start-dark');
+  await compare('home');
   const draft=page.locator('#chatInput');
   const position=await draft.boundingBox();
   await draft.fill('请保留当前草稿');
+  const rev = await page.evaluate(()=>window.__workbenchPC.snapshot().draftRevision);
+  await createInProject.click();
+  await page.waitForFunction(()=>window.__workbenchPC.snapshot().draftKind==='project');
+  await page.locator('#chatInput:focus').waitFor();
+  assert.equal(await page.evaluate(()=>window.__workbenchPC.snapshot().draftRevision),rev);
+  assert.equal(await draft.inputValue(),'请保留当前草稿');
+  await button('普通对话').click();
   await button('项目对话').click();
   assert.equal(await button('项目对话').getAttribute('aria-pressed'),'true');
   await page.locator('.workspace-session').getByText('选择已有项目').waitFor();
@@ -306,11 +345,14 @@ async function checkDesktopViews(page, out) {
   await page.locator('.settings-workspace').waitFor();
   await page.locator('.settings-content').getByText('正在加载设置…').waitFor({state:'hidden'});
   await page.locator('.settings-content .settings-disclosure-trigger').first().waitFor();
+  await page.getByRole('switch',{name:'修改后自动验证'}).waitFor();
+  await page.getByRole('switch',{name:'显示专业配置'}).waitFor();
   await shot('settings');
   const box = await page.locator('.settings-workspace').boundingBox();
   assert.ok(box.x > 30 && Math.abs(2*box.x+box.width-1280) < 2);
   await set({themeMode:'dark'});
   await shot('settings-wide-dark');
+  await compare('preferences');
   await page.setViewportSize({width:960,height:650});
   await set({themeMode:'dark'});
   await shot('settings-dark');

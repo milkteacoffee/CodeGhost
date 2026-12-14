@@ -3,7 +3,7 @@ import type { Session } from '../data/types';
 import { formatSessionTime } from '../store/store';
 import { Tooltip } from './Tooltip';
 import { I } from './Icons';
-import { Folder, MessageSquare } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { ActionButton } from './ActionTooltip';
 
 interface SessionRowProps {
@@ -38,8 +38,7 @@ export function ConversationSessionRow({ session, active, managing, selected, on
     {managing && <input className="session-checkbox" type="checkbox" aria-label={`选择会话：${session.title}`} disabled={session.status === 'run'} checked={selected} onChange={event => onCheck(session.id, event.target.checked)} />}
     <Tooltip label={session.title} description={`最近消息：${formatSessionTime(session)} · ${session.meta}`} placement="right">
       <button type="button" className={`session-item cg-session-button items-center! border-0 py-2! ${active ? 'active' : ''}`} onClick={() => onSelect(session.id)} aria-pressed={active}>
-        {session.workspaceKind === 'project' ? <Folder size={14} className="session-list-icon session-project-icon" aria-hidden="true" />
-          : <MessageSquare size={14} className="session-list-icon" aria-hidden="true" />}
+        <MessageSquare size={14} className="session-list-icon" aria-hidden="true" />
         {(session.status === 'run' || session.attention || (active && session.badge[0] === 'warning')) &&
           <i className="s-dot mt-0!" aria-hidden="true" style={{ background: session.badge[0] === 'warning' ? 'var(--warning)' : STATUS_DOT[session.status] }} />}
         {active && session.badge[0] === 'warning' && <span className="sr-only">{session.badge[1]}</span>}

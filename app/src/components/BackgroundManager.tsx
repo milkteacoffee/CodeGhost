@@ -113,7 +113,7 @@ export function BackgroundManager() {
 
   return <>
     <Tooltip label="后台运行管理" description={`查看任务和服务，当前 ${count} 项运行中。`} placement="bottom"><button type="button" className="icon-btn background-trigger" aria-label="后台运行管理" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(true); setError(''); }}>
-      <I name="i-process" size={14} /><span>后台</span><b className={count ? 'active' : ''}>{count}</b>
+      <I name="i-process" size={14} /><span>后台</span>{count > 0 && <b className="active">{count}</b>}
     </button></Tooltip>
     {open && createPortal(<div className="background-overlay" onClick={event => { if (event.target === event.currentTarget) { close(); } }}>
       <div ref={dialog} className="background-manager" role="dialog" aria-modal="true" aria-labelledby="background-manager-title" tabIndex={-1}>
