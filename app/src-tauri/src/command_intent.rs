@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::{collections::{BTreeMap, HashMap}, path::PathBuf, sync::{Mutex, atomic::AtomicBool}, time::{Duration, Instant}};
 use tauri::Manager;
 
+#[path = "command_entry.rs"]
+mod entry;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -28,6 +31,7 @@ struct Snapshot {
     cwd: PathBuf,
     root_identity: same_file::Handle,
     cwd_identity: Option<same_file::Handle>,
+    entry: Option<entry::Script>,
     mode: Option<ExecutionMode>,
     backend: ShellBackend,
     sandboxed: bool,
@@ -64,17 +68,24 @@ fn snapshot(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool
         req.track_workspace_changes, &req.operation_id)).map_err(|_| "无法固定命令参数")?;
     let root_identity = same_file::Handle::from_path(&root).map_err(|_| "无法核对项目目录身份")?;
     let cwd_identity = (cwd != root).then(||same_file::Handle::from_path(&cwd)).transpose().map_err(|_| "无法核对命令工作目录身份")?;
-    Ok(Snapshot { root, cwd, root_identity, cwd_identity, mode: req.execution_mode, backend, sandboxed: sandbox && workspace.commands_require_sandbox(),
+    let entry = match backend {
+        ShellBackend::Local {} => entry::capture(&workspace.access_root_for(&root), &cwd, req, false)?,
+        ShellBackend::Container { .. } => entry::capture(&root, &cwd, req, true)?,
+    };
+    Ok(Snapshot { root, cwd, root_identity, cwd_identity, entry, mode: req.execution_mode, backend, sandboxed: sandbox && workspace.commands_require_sandbox(),
         digest: journal::digest(&bytes) })
 }
 
 pub fn prepare(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool, req: Request) -> Result<Prepared,String> {
     let state = snapshot(store, &workspace.for_execution(req.execution_mode), sandbox, &req)?;
-    let environment = match &state.backend {
+    let mut environment = match &state.backend {
         ShellBackend::Local {} if state.sandboxed => "本机 · 项目沙箱".to_owned(),
         ShellBackend::Local {} => "本机 · 无沙箱隔离".to_owned(),
         ShellBackend::Container { engine, image, .. } => format!("{engine:?} · 无网络 · {image}"),
     };
+    if let Some(script) = &state.entry {
+        environment.push_str(&format!(" · 入口 SHA-256 {}", &script.digest[..12]));
+    }
     let directory = crate::process_command::command_working_directory(&state.cwd).to_string_lossy().into_owned();
     let mut entries = workspace.command_intents.0.lock().map_err(|_|"命令准备状态不可用")?;
     entries.retain(|_, (deadline,_)| *deadline > Instant::now());
@@ -95,7 +106,7 @@ fn take(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool, re
         .remove(&crate::run_access::parse_key(ticket)?).ok_or("命令凭据已使用、已取消或宿主已重启")?;
     if deadline <= Instant::now() { return Err("命令确认已过期".into()); }
     if state != snapshot(store, workspace, sandbox, req)? {
-        return Err("命令、目录、任务授权或执行环境已变化，请重新确认".into());
+        return Err("命令、入口文件、目录、任务授权或执行环境已变化，请重新确认".into());
     }
     Ok(state)
 }

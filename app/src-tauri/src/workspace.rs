@@ -279,8 +279,7 @@ impl WorkspaceState {
         Ok(candidate)
     }
 
-    #[cfg(test)]
-    fn resolve_lexical(root: &Path, input: &str) -> Result<PathBuf, String> {
+    pub(crate) fn resolve_lexical(root: &Path, input: &str) -> Result<PathBuf, String> {
         Self::resolve_lexical_with_access(root, input, false)
     }
 

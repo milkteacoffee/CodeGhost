@@ -22,6 +22,83 @@ fn send(store: &PersistentKvStore, ws: &WorkspaceState, ticket: &str, req: Reque
 }
 
 #[test]
+fn script_change_or_replacement_invalidates_the_ticket_even_in_a_subdirectory() {
+    let (dir, store, ws) = setup();
+    let cwd = dir.path().join("scripts");
+    std::fs::create_dir(&cwd).unwrap();
+    let entry = cwd.join("task.cjs");
+    let req = || Request {
+        cmd: "node".into(),
+        args: vec!["task.cjs".into()],
+        cwd: Some("scripts".into()),
+        ..request()
+    };
+    for case in 0..3 {
+        let source = "require('fs').writeFileSync('marker','a')";
+        std::fs::write(&entry, source).unwrap();
+        let approved = prepare(&store, &ws, false, req()).unwrap();
+        assert!(!serde_json::to_string(&approved).unwrap().contains("writeFileSync"));
+        match case {
+            0 => std::fs::write(&entry, source.replace("'a'", "'b'")).unwrap(),
+            1 => {
+                std::fs::rename(&entry, cwd.join("previous.cjs")).unwrap();
+                std::fs::write(&entry, source).unwrap();
+            }
+            _ => std::fs::remove_file(&entry).unwrap(),
+        }
+        assert!(!send(&store, &ws, &approved.ticket, req(), false));
+        assert!(!cwd.join("marker").exists());
+        assert!(!send(&store, &ws, &approved.ticket, req(), false));
+    }
+    std::fs::write(&entry, "require('fs').writeFileSync('marker','ok')").unwrap();
+    let fresh = prepare(&store, &ws, false, req()).unwrap();
+    assert!(send(&store, &ws, &fresh.ticket, req(), false));
+    assert_eq!(std::fs::read_to_string(cwd.join("marker")).unwrap(), "ok");
+}
+
+#[test]
+fn interpreter_entries_and_package_scripts_are_rechecked_before_execution() {
+    let (dir, store, ws) = setup();
+    for (cmd, args, file) in [
+        ("node", vec!["--test", "test.mjs"], "test.mjs"),
+        ("python3", vec!["-u", "job.py"], "job.py"),
+        ("pwsh", vec!["-NoProfile", "-File", "job.ps1"], "job.ps1"),
+        ("bash", vec!["job.sh"], "job.sh"),
+        ("npm", vec!["run", "build"], "package.json"),
+    ] {
+        let path = dir.path().join(file);
+        std::fs::write(&path, "original").unwrap();
+        let req = || Request { cmd: cmd.into(), args: args.iter().map(|s| s.to_string()).collect(), ..request() };
+        let approved = prepare(&store, &ws, false, req()).unwrap();
+        std::fs::write(&path, "modified").unwrap();
+        assert!(take(&store, &ws, false, &req(), &approved.ticket).is_err(), "{cmd}");
+    }
+}
+
+#[test]
+fn changed_entry_resolution_consumes_the_ticket() {
+    let (dir, store, ws) = setup();
+    let sub = dir.path().join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    let req = || Request { cmd: "node".into(), args: vec!["./entry.cjs".into()], cwd: Some("sub".into()), ..request() };
+    let ticket = prepare(&store, &ws, false, req()).unwrap().ticket;
+    std::fs::write(sub.join("entry.cjs"), "original").unwrap();
+    assert!(take(&store, &ws, false, &req(), &ticket).is_err());
+    let npm = || Request { cmd: "npm".into(), args: vec!["test".into()], ..req() };
+    std::fs::write(dir.path().join("package.json"), "{}").unwrap();
+    let ticket = prepare(&store, &ws, false, npm()).unwrap().ticket;
+    std::fs::write(sub.join("package.json"), "{}").unwrap();
+    assert!(take(&store, &ws, false, &npm(), &ticket).is_err());
+    assert!(prepare(&store, &ws, false, Request { args: vec!["../../outside.cjs".into()], ..req() }).is_err());
+    let root = ws.root().unwrap();
+    let container_req = |path: &str| Request { args: vec![path.into()], ..req() };
+    assert!(entry::capture(&root, &root, &container_req("/workspace/sub/entry.cjs"), true).unwrap().is_some());
+    assert!(entry::capture(&root, &root, &container_req("/opt/bin/script.cjs"), true).unwrap().is_none());
+    let inline = Request { args: vec!["-e".into(), "require('./entry.cjs')".into()], ..req() };
+    assert!(entry::capture(&root, &root, &inline, false).unwrap().is_none());
+}
+
+#[test]
 fn concurrent_consumption_starts_exactly_one_real_process() {
     let (dir,store,ws) = setup();
     let prepared = prepare(&store,&ws,false,request()).unwrap();
