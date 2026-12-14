@@ -141,13 +141,24 @@ fn owner_entry(entry: &[u8], sid: &[u32]) -> bool {
 }
 
 fn edit_owner_access(file: &File, sid: &[u32], grant: bool) -> Result<(), String> {
+    edit_access(file, sid, grant, WRITE_OWNER)
+}
+
+fn edit_access(file: &File, sid: &[u32], grant: bool, mask: u32) -> Result<(), String> {
     let (_descriptor, acl) = security_acl(file, DACL_SECURITY_INFORMATION)?;
     let mut entries = acl_entries(acl)?;
-    if grant && entries.iter().any(|entry| owner_entry(entry, sid)) {
+    let matches = |entry: &Vec<u8>| {
+        if mask == WRITE_OWNER { return owner_entry(entry, sid); }
+        let offset = std::mem::offset_of!(ACCESS_ALLOWED_ACE, SidStart);
+        entry[0] == ACCESS_ALLOWED_TYPE && entry.len() >= offset + size_of_val(sid)
+            && unsafe { EqualSid(entry.as_ptr().add(offset) as _, sid.as_ptr() as _) != 0 }
+    };
+    if grant && entries.iter().any(matches) {
         return Err("原访问规则已限制标签权限，拒绝覆盖现有规则".into());
     }
     if !grant {
-        let Some(index) = entries.iter().position(|entry| owner_entry(entry, sid)) else {
+        let Some(index) = entries.iter().position(matches) else {
+            if mask != WRITE_OWNER { return Ok(()); }
             return Err("项目临时标签权限规则已变化，无法确认撤销".into());
         };
         entries.remove(index);
@@ -162,17 +173,17 @@ fn edit_owner_access(file: &File, sid: &[u32], grant: bool) -> Result<(), String
     }
     let insertion = entries.iter().position(|entry| entry[1] & INHERITED_ACE != 0).unwrap_or(entries.len());
     for (index, entry) in entries.iter().enumerate() {
-        if grant && index == insertion { add_owner_access(replacement, revision, sid)?; }
+        if grant && index == insertion { add_access(replacement, revision, sid, mask)?; }
         if unsafe { AddAce(replacement, revision, u32::MAX, entry.as_ptr() as _, entry.len() as u32) } == 0 {
             return Err(native_error("无法保留项目原有访问规则"));
         }
     }
-    if grant && insertion == entries.len() { add_owner_access(replacement, revision, sid)?; }
+    if grant && insertion == entries.len() { add_access(replacement, revision, sid, mask)?; }
     set_acl(file, DACL_SECURITY_INFORMATION, replacement)
 }
 
-fn add_owner_access(acl: *mut ACL, revision: u32, sid: &[u32]) -> Result<(), String> {
-    if unsafe { AddAccessAllowedAceEx(acl, revision, 0, WRITE_OWNER, sid.as_ptr() as _) } == 0 {
+fn add_access(acl: *mut ACL, revision: u32, sid: &[u32], mask: u32) -> Result<(), String> {
+    if unsafe { AddAccessAllowedAceEx(acl, revision, 0, mask, sid.as_ptr() as _) } == 0 {
         return Err(native_error("无法添加临时项目标签权限"));
     }
     Ok(())
@@ -213,6 +224,16 @@ fn information(file: &File, root: &Path) -> Result<BY_HANDLE_FILE_INFORMATION, S
 }
 
 impl LabelEntry {
+    pub fn package_access(&self, sid: &[u32], grant: bool) -> Result<(), String> {
+        let file = open_entry(&self.target)?;
+        let info = information(&file, &self.root)?;
+        if (info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow) != self.identity
+            || info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0 && info.nNumberOfLinks != 1 {
+            return Err("项目对象身份变化，已拒绝授予隔离权限".into());
+        }
+        edit_access(&file, sid, grant, if self.relative.as_os_str().is_empty() { 0x1201bf } else { 0x1301bf })
+    }
+
     pub fn grant(path: &Path, root: &Path) -> Result<Self, String> {
         let initial = open_entry(path)?;
         let metadata = information(&initial, root)?;
@@ -275,6 +296,12 @@ impl LabelEntry {
             Ok(_) => (),
         }
         self.restore_at(&self.target, &self.root)
+    }
+
+    pub fn revoke_at(path: &Path, root: &Path, sid: &[u32]) -> Result<(), String> {
+        let file = open_entry(path)?;
+        information(&file, root)?;
+        edit_access(&file, sid, false, 0x1301bf)
     }
 
     pub fn restore_at(&self, path: &Path, root: &Path) -> Result<(), String> {

@@ -58,7 +58,7 @@ export async function probeCommandSandboxStatus(): Promise<CommandSandboxStatus>
       available: false,
       enabled: false,
       reason: error instanceof Error ? error.message : '无法读取沙箱状态',
-      capability_note: '沙箱限制命令写入工作区之外的位置，并阻止权限提升；不隔离网络访问，不阻止读取用户可读文件。',
+      capability_note: 'Windows 项目沙箱使用 AppContainer，禁止直接联网。系统对应用包开放的资源仍可读取。',
       failure_policy: 'refuse',
     };
   }

@@ -9,6 +9,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(10);
 static ACTIVE_WORKSPACE: OnceLock<Mutex<Option<WorkspaceGroup>>> = OnceLock::new();
 
 struct WorkspaceGroup {
+    package: super::appcontainer::Profile,
     root: PathBuf,
     labels: Vec<LabelEntry>,
     untouched: HashSet<(u32, u32, u32)>,
@@ -23,6 +24,7 @@ struct WorkspaceGroup {
 }
 
 pub(super) struct WorkspaceLease {
+    pub package: super::appcontainer::Package,
     pub root: PathBuf,
     pub writable: bool,
     pub skipped: usize,
@@ -95,10 +97,10 @@ impl WorkspaceLease {
                 }
                 if group.root == root && group.active < MAX_COMMANDS {
                     group.active += 1;
-                    return Ok(Self { root, writable: group.writable, skipped: group.skipped, released: false });
+                    return Ok(Self { package: group.package.sid, root, writable: group.writable, skipped: group.skipped, released: false });
                 }
             } else if let Some(lock) = cross_process_lock()? {
-                let mut group = WorkspaceGroup { root: root.clone(), labels: Vec::new(), untouched: HashSet::new(), active: 1,
+                let mut group = WorkspaceGroup { package: super::appcontainer::package()?, root: root.clone(), labels: Vec::new(), untouched: HashSet::new(), active: 1,
                     skipped: 0, writable: false, cleanup_failed: false, quarantined: Vec::new(), recovery_safe: false,
                     grant_complete: false, _cross_process: lock };
                 let granted = group.grant(request, deadline.min(Instant::now() + PREPARATION_LIMIT));
@@ -113,7 +115,7 @@ impl WorkspaceLease {
                     return Err(match restored { Ok(()) => error, Err(cleanup) => format!("{error}；{cleanup}") });
                 }
                 group.grant_complete = true;
-                let lease = Self { root, writable: group.writable, skipped: group.skipped, released: false };
+                let lease = Self { package: group.package.sid, root, writable: group.writable, skipped: group.skipped, released: false };
                 *state = Some(group);
                 return Ok(lease);
             }
@@ -183,7 +185,11 @@ impl Drop for WorkspaceLease {
 impl WorkspaceGroup {
     fn grant(&mut self, request: &SandboxedCommand, deadline: Instant) -> Result<(), String> {
         match LabelEntry::grant(&self.root, &self.root) {
-            Ok(label) => { self.labels.push(label); self.writable = true; }
+            Ok(label) => {
+                self.labels.push(label);
+                self.writable = true;
+                self.labels[0].package_access(&self.package.sid, true)?;
+            }
             Err(error) if error.contains("SANDBOX_WORKSPACE_RESTORE_FAILED") => return Err(error),
             Err(error) if error.contains("错误码 5") || error.contains("os error 5")
                 || error.starts_with("SANDBOX_PROTECTED_LABEL_SKIPPED") => return Ok(()),
@@ -196,7 +202,10 @@ impl WorkspaceGroup {
             if index >= MAX_ENTRIES { return Err("项目授权对象超过上限，命令未启动".into()); }
             let Ok(entry) = entry else { self.skipped += 1; continue; };
             match LabelEntry::grant(entry.path(), &self.root) {
-                Ok(label) => self.labels.push(label),
+                Ok(label) => {
+                    self.labels.push(label);
+                    self.labels.last().unwrap().package_access(&self.package.sid, true)?;
+                },
                 Err(error) if error.contains("SANDBOX_WORKSPACE_RESTORE_FAILED") => return Err(error),
                 Err(error) if error.starts_with("SANDBOX_LINK_SKIPPED") || error.contains("错误码 5")
                     || error.starts_with("SANDBOX_PROTECTED_LABEL_SKIPPED")
@@ -232,17 +241,25 @@ impl WorkspaceGroup {
             let current_identity = LabelEntry::identity_at(entry.path(), &self.root).ok();
             if current_identity.is_some_and(|identity| self.untouched.contains(&identity)) { continue; }
             if let Some(original) = current_identity.and_then(|identity| identities.get(&identity)) {
+                if let Err(error) = LabelEntry::revoke_at(entry.path(), &self.root, &self.package.sid) { failures.push(error); }
                 if let Err(error) = original.restore_at(entry.path(), &self.root) { failures.push(error); }
                 continue;
             }
             let parent = relative.ancestors().skip(1).find_map(|ancestor| known.get(ancestor).copied());
             if let Some(parent) = parent {
+                if let Err(error) = LabelEntry::revoke_at(entry.path(), &self.root, &self.package.sid) {
+                    if !error.starts_with("SANDBOX_LINK_SKIPPED") { failures.push(error); }
+                }
                 if let Err(error) = LabelEntry::restore_new(entry.path(), &self.root, parent) {
                     if !error.starts_with("SANDBOX_LINK_SKIPPED") { failures.push(error); }
                 }
             }
         }
         for label in self.labels.iter().rev() {
+            let path = self.root.join(&label.relative);
+            if label.matches(&path, &self.root) {
+                if let Err(error) = label.package_access(&self.package.sid, false) { failures.push(error); }
+            }
             if let Err(error) = label.restore() { failures.push(error); }
         }
         if !failures.is_empty() {
@@ -266,6 +283,8 @@ impl TemporaryWorkspace {
         let label = LabelEntry::grant(&root, &root)?;
         Ok(Self { directory, label })
     }
+
+    pub fn grant(&self, sid: &[u32]) -> Result<(), String> { self.label.package_access(sid, true) }
 
     pub fn environment(&self, supplied: &[(String, String)]) -> Vec<(String, String)> {
         let mut result = supplied.to_vec();

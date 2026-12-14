@@ -41,12 +41,12 @@ assert.match(
 
 assert.match(
   executionEnvironmentNote(status({ enabled: true })),
-  /不隔离网络/,
-  '受限沙箱的文案必须同时说清不隔离网络，不能只说优点',
+  /禁止直接联网/,
+  '受限沙箱的文案必须说明直接联网限制',
 );
 
 console.log('✓ 命令沙箱执行环境文案');
 
 assert.match(executionEnvironmentNote(status({ enabled: true })), /项目与专属临时目录可写/);
 assert.match(executionEnvironmentNote(status({ enabled: true })), /子进程继承限制/);
-assert.match(executionEnvironmentNote(status({ enabled: true })), /不隔离网络与读取/);
+assert.match(executionEnvironmentNote(status({ enabled: true })), /AppContainer 禁止直接联网/);

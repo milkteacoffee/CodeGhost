@@ -190,7 +190,7 @@ pub fn start_process(
             pty, rows, cols, workspace_path: workspace_path.clone() })?;
     let workspace = workspace.for_execution(execution_mode);
     if workspace.is_read_only() { return Err("计划只读模式禁止启动进程".into()); }
-    if sandbox.enabled() && workspace.commands_require_sandbox() {
+    if (sandbox.enabled() || execution_mode.is_some()) && workspace.commands_require_sandbox() {
         return Err("托管交互进程尚未支持项目沙箱，请使用 exec_command 执行有界命令，或显式选择本机完整访问".into());
     }
     if cmd.trim().is_empty() || cmd.contains(['\r', '\n']) {

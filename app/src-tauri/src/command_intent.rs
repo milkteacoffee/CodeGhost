@@ -63,6 +63,10 @@ fn snapshot(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool
     if matches!(backend, ShellBackend::Local {}) && journal::runs(store)?.iter().any(journal::Run::pending) {
         return Err("仍有结果未知的容器，请先在Shell设置核对".into());
     }
+    if matches!(backend, ShellBackend::Local {}) && req.execution_mode.is_some()
+        && workspace.commands_require_sandbox() && !sandbox {
+        return Err("当前项目任务要求系统隔离，沙箱不可用，已拒绝执行".into());
+    }
     let env = req.env.as_ref().map(|values| values.iter().collect::<BTreeMap<_,_>>());
     let bytes = serde_json::to_vec(&(&req.cmd, &req.args, &req.cwd, req.timeout_secs, env, &req.workspace_path,
         req.track_workspace_changes, &req.operation_id)).map_err(|_| "无法固定命令参数")?;
@@ -79,7 +83,7 @@ fn snapshot(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool
 pub fn prepare(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool, req: Request) -> Result<Prepared,String> {
     let state = snapshot(store, &workspace.for_execution(req.execution_mode), sandbox, &req)?;
     let mut environment = match &state.backend {
-        ShellBackend::Local {} if state.sandboxed => "本机 · 项目沙箱 · 网络未隔离".to_owned(),
+        ShellBackend::Local {} if state.sandboxed => "本机 · AppContainer · 禁止直接联网".to_owned(),
         ShellBackend::Local {} => "本机 · 无沙箱隔离".to_owned(),
         ShellBackend::Container { engine, image, .. } => format!("{engine:?} · 无网络 · {image}"),
     };

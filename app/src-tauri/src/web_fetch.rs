@@ -38,7 +38,33 @@ fn validate_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-struct PublicDns;
+pub(crate) struct PublicDns;
+
+struct WebPolicy(Vec<String>);
+impl WebPolicy {
+    fn parse(raw: &str) -> Result<Self, String> {
+        let mut origins = Vec::new();
+        if raw.len() > 8192 { return Err("网页白名单过长".into()); }
+        if raw.trim().is_empty() { return Ok(Self(origins)); }
+        for entry in raw.split(',').map(str::trim) {
+            let url = validate_url(entry)?;
+            let origin = url.origin().ascii_serialization();
+            if entry != origin || entry.contains('*') || entry.ends_with('.') || origins.len() >= 64 {
+                return Err("网页白名单只允许精确 HTTPS 来源，不能含通配符、路径或查询参数".into());
+            }
+            origins.push(origin);
+        }
+        Ok(Self(origins))
+    }
+
+    fn check(&self, target: &Url) -> Result<(), String> {
+        let origin = target.origin().ascii_serialization();
+        if !self.0.contains(&origin) {
+            return Err("网页来源未获授权，请检查宿主 CODEGHOST_WEB_ORIGINS 白名单".into());
+        }
+        Ok(())
+    }
+}
 impl Resolve for PublicDns {
     fn resolve(&self, name: Name) -> Resolving {
         let host = name.as_str().to_string();
@@ -65,11 +91,14 @@ pub(crate) async fn fetch(raw: &str) -> Result<WebResponse, String> {
 }
 
 async fn fetch_with_timeout(raw: &str, budget: Duration) -> Result<WebResponse, String> {
+    let raw_policy = std::env::var("CODEGHOST_WEB_ORIGINS").unwrap_or_default();
+    let policy = WebPolicy::parse(&raw_policy)?;
     let mut url = validate_url(raw)?;
     let client = reqwest::Client::builder().no_proxy().cookie_store(false).redirect(Policy::none())
         .dns_resolver(Arc::new(PublicDns)).build().map_err(request_error)?;
     let started = Instant::now();
     for hop in 0..=5 {
+        policy.check(&url)?;
         let timeout = budget.checked_sub(started.elapsed()).filter(|v| !v.is_zero()).ok_or("网页请求超时")?;
         let mut response = client.get(url.clone()).timeout(timeout)
             .header("Accept", "text/html, text/plain, application/json;q=0.9").send().await.map_err(request_error)?;
@@ -112,7 +141,7 @@ pub async fn web_fetch(state: tauri::State<'_, crate::command_cancellation::Comm
 mod tests {
     use super::*;
     #[test]
-    #[ignore = "requires public HTTPS access"]
+    #[ignore = "requires public HTTPS and CODEGHOST_WEB_ORIGINS=https://example.com,https://httpbin.org,https://codeghost-does-not-exist.invalid"]
     fn public_https_and_redirect_limits() {
         tauri::async_runtime::block_on(async {
             let page = fetch("https://example.com").await.unwrap();
@@ -127,6 +156,20 @@ mod tests {
             let timeout = fetch_with_timeout("https://httpbin.org/delay/5", Duration::from_millis(10)).await.err().unwrap();
             assert!(timeout.contains("超时"), "{timeout}");
         });
+    }
+    #[test]
+    fn web_origins_are_closed_and_rechecked_on_each_redirect() {
+        let origin = validate_url("https://docs.example.org/one").unwrap();
+        assert!(WebPolicy::parse("").unwrap().check(&origin).is_err());
+        let policy = WebPolicy::parse("https://docs.example.org,https://other.example.org:8443").unwrap();
+        policy.check(&origin.join("/two").unwrap()).unwrap();
+        policy.check(&origin.join("//other.example.org:8443/docs").unwrap()).unwrap();
+        for target in ["//docs.example.org.invalid", "//other.example.org", "//docs.example.org:8443"] {
+            assert!(policy.check(&origin.join(target).unwrap()).is_err());
+        }
+        for rule in ["https://*.example.org","https://127.0.0.1","http://docs.example.org","https://docs.example.org/x"] {
+            assert!(WebPolicy::parse(rule).is_err());
+        }
     }
     #[test]
     fn reject_local_special_and_obfuscated_addresses() {

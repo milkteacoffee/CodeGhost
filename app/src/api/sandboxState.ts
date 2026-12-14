@@ -55,7 +55,7 @@ export function useSandboxStatus(): CommandSandboxStatus | null {
 export function executionEnvironmentNote(status: CommandSandboxStatus | null, mode?: ExecMode): string {
   if (mode === 'fullauto') return '执行范围沿用设置中的安全与权限；不自动提权，显式规则与预算仍有效。';
   if (status?.enabled && status.available) {
-    return '执行环境：本机 · 受限沙箱（项目与专属临时目录可写、子进程继承限制、禁止提权、不隔离网络与读取）';
+    return '执行环境：本机 · 受限沙箱（项目与专属临时目录可写、子进程继承限制、禁止提权、AppContainer 禁止直接联网）';
   }
   return '执行环境：本机 · 无沙箱隔离';
 }

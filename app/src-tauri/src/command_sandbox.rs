@@ -9,8 +9,8 @@
 //! 并通过 `CreateProcessAsUserW` 创建进程——这是唯一能在创建时指定令牌的标准路径。
 //!
 //! **能力边界（必须如实告知用户，不能宣称"完全隔离"）**：
-//!   1. 不是 AppContainer，没有独立的内核对象命名空间，**不限制网络访问**。
-//!   2. 低完整性进程默认**仍能读**用户可读文件。这是「防写坏」，不是「防读取」。
+//!   1. AppContainer 采用租约专属身份，不授予网络能力，启动前回读令牌。
+//!   2. Windows 向所有应用包开放的系统资源仍可读取。
 //!   3. 工作区使用可恢复标签租约，同项目命令可并发，其他项目排队以避免交叉写入。
 //!      仅在已具备 WRITE_DAC 时短暂获取标签句柄，立即撤销临时 DACL 项；不提权。
 //!      普通退出/取消恢复标签，宿主强制崩溃后的标签恢复仍需单独核验。
@@ -22,6 +22,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 #[path = "command_sandbox_diagnostics.rs"]
 mod diagnostics;
+
+#[cfg(windows)]
+#[path = "command_appcontainer.rs"]
+mod appcontainer;
 
 #[cfg(windows)]
 #[path = "command_sandbox_workspace.rs"]
@@ -37,7 +41,7 @@ mod workers_tests;
 
 /// 沙箱能力说明。用于界面与错误信息，避免用户误判隔离强度。
 pub const SANDBOX_CAPABILITY_NOTE: &str =
-    "命令与子进程允许写入获准项目和独立临时目录，同一项目最多并发8条命令；不同项目排队以限制写入工作区之外的位置。保留受限令牌、禁止提权；不隔离网络访问，不阻止读取用户可读文件，不是完整容器。缺少目录授权时仍受限执行并明确说明。";
+    "命令与子进程允许写入获准项目和独立临时目录，同一项目最多并发8条命令；不同项目排队以限制写入工作区之外的位置。使用 AppContainer、受限令牌和进程组限制，禁止提权，不授予直接联网能力。Windows 对应用包开放的资源仍可读取。";
 
 /// 沙箱启动失败时的处置策略。
 ///
@@ -483,7 +487,12 @@ mod platform {
     }
 
     /// 用受限令牌启动一个命令并收集输出。调用方负责工作区 ACL 的授予与撤销。
+    #[cfg(test)]
     fn spawn_with_token(token: &OwnedHandle, request: &SandboxedCommand) -> Result<SandboxedOutput, String> {
+        spawn_isolated(token, request, None)
+    }
+
+    fn spawn_isolated(token: &OwnedHandle, request: &SandboxedCommand, package: Option<&super::appcontainer::Package>) -> Result<SandboxedOutput, String> {
         let (stdout_read, stdout_write) = inherit_pipe()?;
         let (stderr_read, stderr_write) = inherit_pipe()?;
         // 沙箱命令不接受输入：给一个立即 EOF 的 stdin，避免子进程继承父进程的控制台输入。
@@ -497,12 +506,13 @@ mod platform {
 
         // 只继承本命令的三个标准流，避免并发命令的管道/文件句柄相互泄漏。
         let handles = [stdin_read.0, stdout_write.0, stderr_write.0];
+        let attributes_count = if package.is_some() { 2 } else { 1 };
         let mut bytes = 0usize;
-        unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut bytes); }
+        unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), attributes_count, 0, &mut bytes); }
         if bytes == 0 { return Err(os_error("无法查询进程属性大小")); }
         let mut storage = vec![0usize; bytes.div_ceil(std::mem::size_of::<usize>())];
         let attributes = storage.as_mut_ptr() as _;
-        if unsafe { InitializeProcThreadAttributeList(attributes, 1, 0, &mut bytes) } == 0 {
+        if unsafe { InitializeProcThreadAttributeList(attributes, attributes_count, 0, &mut bytes) } == 0 {
             return Err(os_error("无法初始化进程属性"));
         }
         struct AttributeGuard(windows_sys::Win32::System::Threading::LPPROC_THREAD_ATTRIBUTE_LIST);
@@ -513,6 +523,15 @@ mod platform {
         if unsafe { UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
             handles.as_ptr() as _, std::mem::size_of_val(&handles), std::ptr::null_mut(), std::ptr::null()) } == 0 {
             return Err(os_error("无法限制沙箱继承句柄"));
+        }
+        let mut security = windows_sys::Win32::Security::SECURITY_CAPABILITIES::default();
+        if let Some(sid) = package {
+            security.AppContainerSid = sid.as_ptr() as _;
+            let key = windows_sys::Win32::System::Threading::PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES;
+            if unsafe { UpdateProcThreadAttribute(attributes, 0, key as usize, &security as *const _ as _,
+                size_of_val(&security), std::ptr::null_mut(), std::ptr::null()) } == 0 {
+                return Err(os_error("无法固定 AppContainer 网络边界"));
+            }
         }
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
@@ -553,6 +572,12 @@ mod platform {
         if created == 0 { return Err(os_error("无法以受限令牌启动命令")); }
         let process = OwnedHandle(info.hProcess);
         let thread = OwnedHandle(info.hThread);
+        if let Some(sid) = package {
+            if let Err(error) = super::appcontainer::verify(process.0, sid) {
+                unsafe { TerminateProcess(process.0, 1); WaitForSingleObject(process.0, 5000); }
+                return Err(error);
+            }
+        }
         if let Some(resources) = request.resources {
             if let Err(error) = resources.attach_pid(info.dwProcessId) {
                 unsafe { TerminateProcess(process.0, 1); WaitForSingleObject(process.0, 5000); }
@@ -657,6 +682,7 @@ mod platform {
         let token = create_restricted_token()?;
         let mut lease = super::workspace_leases::WorkspaceLease::acquire(request, deadline)?;
         let temporary = super::workspace_leases::TemporaryWorkspace::new()?;
+        temporary.grant(&lease.package)?;
         let environment = temporary.environment(request.env);
         if request.cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             return Err("命令已取消，尚未启动受限进程".into());
@@ -664,7 +690,7 @@ mod platform {
         let remaining = deadline.saturating_duration_since(Instant::now()).as_millis() as u32;
         if remaining == 0 { return Err("SANDBOX_PREPARATION_TIMEOUT: 命令准备超时，未启动进程".into()); }
         let effective = SandboxedCommand { env: &environment, timeout_ms: remaining, ..*request };
-        let outcome = spawn_with_token(&token, &effective);
+        let outcome = spawn_isolated(&token, &effective, Some(&lease.package));
         if outcome.as_ref().is_err_and(|error| error.starts_with("SANDBOX_PROCESS_CLEANUP_FAILED")) {
             lease.quarantine(temporary)?;
             return outcome;
@@ -842,6 +868,32 @@ mod platform {
             assert_eq!(output.stdout, "stdin-eof-ok");
             assert_eq!(output.stderr, "stderr-ok");
             assert!(!output.timed_out);
+        }
+
+        #[test]
+        fn appcontainer_denies_sibling_reads_and_child_loopback() {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let project = root.path().join("project");
+            std::fs::create_dir(&project).unwrap();
+            std::fs::write(root.path().join("private.txt"), "fixture").unwrap();
+            let node = std::env::var("CODEGHOST_TEST_NODE").unwrap_or_else(|_| "node.exe".into());
+            let executable = project.join("node.exe");
+            std::fs::copy(&node, &executable).unwrap();
+            let node = executable.to_string_lossy();
+            let child = format!(r#"const fs=require('fs');
+                try {{ fs.readFileSync('../private.txt'); process.exit(22) }} catch(e) {{ if(!['EACCES','EPERM'].includes(e.code)) throw e }}
+                fs.writeFileSync('proof.txt','ok');
+                const s=require('net').connect({},'127.0.0.1');
+                s.on('connect',()=>process.exit(23));s.on('error',()=>console.log('denied'));"#,listener.local_addr().unwrap().port());
+            let args=vec!["-e".to_string(),format!("require('child_process').execFileSync(process.execPath,['-e',{}],{{stdio:'inherit'}})",serde_json::to_string(&child).unwrap())];
+            let output = spawn_sandboxed(&SandboxedCommand { program: &node, args: &args, cwd: &project,
+                workspace: None, resources: None, timeout_ms: 10000, max_output_chars: 4096, cancelled: None, env: &[] }).unwrap();
+            assert_eq!(output.exit_code, Some(0), "{output:?}");
+            assert!(output.stdout.contains("denied"), "{output:?}");
+            assert!(project.join("proof.txt").is_file());
+            assert_eq!(listener.accept().unwrap_err().kind(),std::io::ErrorKind::WouldBlock);
         }
 
         #[test]
@@ -1231,7 +1283,7 @@ mod tests {
     fn capability_note_states_limitations() {
         // 能力说明必须同时说清"限制什么"和"不限制什么"，避免过度承诺。
         assert!(SANDBOX_CAPABILITY_NOTE.contains("写入工作区之外"));
-        assert!(SANDBOX_CAPABILITY_NOTE.contains("不隔离网络访问"));
-        assert!(SANDBOX_CAPABILITY_NOTE.contains("不阻止读取"));
+        assert!(SANDBOX_CAPABILITY_NOTE.contains("不授予直接联网能力"));
+        assert!(SANDBOX_CAPABILITY_NOTE.contains("应用包开放的资源"));
     }
 }
