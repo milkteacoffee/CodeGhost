@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFixtureSessions } from './native-fixture-history.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'node:http';
@@ -125,7 +126,7 @@ try {
   if (serverFailure) { throw serverFailure; }
   assert.equal(connections.size, 0, '中断后仍有TCP连接存活');
   const report = await readJson(join(options.report, 'console-result.json'));
-  const sessions = await readJson(join(data, 'codeghost__sessions.json'));
+  const sessions = await readFixtureSessions(data);
   const verified = validateInterruptEvidence({ scenario: options.scenario, report, requests, sessions });
   verifyInterruptHash(createHash('sha256').update(await readFile(selectedBinary)).digest('hex'), hash);
   result = { success: true, ...options, actualSha256: hash, ...verified,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFixtureSessions } from './native-fixture-history.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -102,7 +103,7 @@ try {
     const result = await invoke(prompt('cli-failure'), 4);
     assert.equal(json(result).exitCode, 4);
     assert.ok(!result.stdout.includes('fixture-upstream-sensitive') && !result.stderr.includes('fixture-upstream-sensitive'));
-    const saved = await readFile(join(state.data, 'codeghost__sessions.json'), 'utf8');
+    const saved = JSON.stringify(await readFixtureSessions(state.data));
     assert.ok(!saved.includes('fixture-upstream-sensitive'));
     return [4];
   });
@@ -198,13 +199,13 @@ try {
   await runCase('chat-shared-history', ['chat'], async invoke => {
     const result = await invoke(['chat'], 0, { input: '/help\n合成终端会话\n/exit\n' });
     assert.ok(result.stdout.includes('/compact') && result.stdout.includes('NATIVE_SUCCESS_OK'));
-    const saved = JSON.parse(await readFile(join(state.data, 'codeghost__sessions.json'), 'utf8'));
-    const session = saved.work.find(item => JSON.stringify(item).includes('合成终端会话'));
+    const saved = await readFixtureSessions(state.data);
+    const session = saved.work.find(item => item.messages.some(m => m.t === 'user' && m.text === '合成终端会话'));
     assert.ok(session?.id, 'CLI未保存共享会话');
     await invoke(['chat', '--session', session.id], 0, { input: '合成恢复会话\n/exit\n' });
-    const resumed = JSON.parse(await readFile(join(state.data, 'codeghost__sessions.json'), 'utf8'));
+    const resumed = await readFixtureSessions(state.data);
     const same = resumed.work.find(item => item.id === session.id);
-    assert.ok(JSON.stringify(same).includes('合成恢复会话'));
+    assert.deepEqual(same.messages.filter(m => m.t === 'user').map(m => m.text), ['合成终端会话', '合成恢复会话']);
     return [0];
   });
   for (const decision of ['n', 'y', 'a']) {
@@ -214,13 +215,16 @@ try {
       }
       await state.save('codeghost.prefs.v1', { providerId: 'qwen', model: 'cli-approval' });
       try {
-        const answers = decision === 'a' ? 'a\n' : decision === 'n' ? 'invalid\nn\nn\n' : 'y\ny\n';
+        const answers = decision === 'a' ? 'a\n' : decision === 'n' ? 'invalid\nn\n' : 'y\ny\n';
         const result = await invoke(['chat', '--allow-write'], 0,
           { input: '删除两个审批夹具文件\n' + answers + '/exit\n' });
         const approvals = result.stdout.match(/a 本轮全部允许/g) ?? [];
-        assert.equal(approvals.length, decision === 'a' ? 1 : decision === 'n' ? 3 : 2);
-        if (decision === 'n') {
-          assert.ok(result.stdout.includes('请输入 y/n/a'));
+        assert.equal(approvals.length, decision === 'a' ? 1 : 2);
+        if (decision !== 'y') {
+          if (decision === 'n') assert.ok(result.stdout.includes('请输入 y/n/a'));
+          assert.ok(result.stdout.includes('已停止本轮执行'));
+          assert.ok(!result.stdout.includes('approval-two.txt'));
+          assert.ok(!result.stdout.includes('工具 delete_file：成功'));
           assert.equal(await readFile(join(workspace, 'approval-one.txt'), 'utf8'), marker);
           assert.equal(await readFile(join(workspace, 'approval-two.txt'), 'utf8'), marker);
         } else {
@@ -251,7 +255,7 @@ try {
       const result = await invoke(['chat'], 0, { input: '请只读解释连接失败，不修改文件\n/exit\n' });
       assert.ok(result.stdout.includes('正文已省略'));
       assert.ok(!result.stdout.includes('fixture-upstream-sensitive') && !result.stderr.includes('fixture-upstream-sensitive'));
-      const saved = await readFile(join(state.data, 'codeghost__sessions.json'), 'utf8');
+      const saved = JSON.stringify(await readFixtureSessions(state.data));
       assert.ok(!saved.includes('fixture-upstream-sensitive'));
     } finally { await state.save('codeghost.prefs.v1', { providerId: 'qwen', model: 'cli-success' }); }
     return [0];
