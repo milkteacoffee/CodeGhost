@@ -1,5 +1,5 @@
 // From app: node --import tsx --test ../tools/csv-interoperability.test.mjs
-// Requires the reviewed public repository beside this checkout and offline Cargo.
+// Uses only this checkout, its examples and offline Cargo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -11,7 +11,7 @@ import { applyColumnRecipe, exportColumnRecipe } from '../app/src/api/columnReci
 
 test('公开样例经桌面草稿往返后，Rust 与本地迁移包按独立预期逐字节核对', t => {
   const root = path.resolve(import.meta.dirname,'..');
-  const cwd = path.resolve(root,'../CodeGhost-public');
+  const cwd = root;
   const sample = name => path.join(cwd,'examples',name+'.csv');
   const options = {cwd,windowsHide:true,timeout:60000};
   const git = (...args) => execFileSync('git',args,options).toString().trim();

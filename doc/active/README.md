@@ -8,7 +8,7 @@
 
 | 编号 | 计划 | 怎么确认改进有效 |
 | --- | --- | --- |
-| D01 | 提供独立可跑的重复修改示例，沿用[任务对照工具](../../tools/agent-quality-comparison.mjs) | 普通改动、空操作、检查后再次改文件和故意错误的预期能被区分 |
+| D01 | 已提供[离线重复修改样例](../../tools/agent-quality-repeat.mjs)，沿用[任务对照工具](../../tools/agent-quality-comparison.mjs) | 普通改动、空操作、检查后再次改文件和故意错误的预期能被区分 |
 | D02 | 在[订阅接入](../../app/src/api/subscriptionGateways.ts)中区分模型目录、生成、工具支持和账单状态 | 目录可读不会被显示为扣费已验证。撤权和别名变化后清除旧结论 |
 | D03 | 完善[外部操作](../../app/src/api/externalOperations.ts)中断后的接手流程 | 发送后丢失回执时先只读核对，未确认结果不会自动重放 |
 | D04 | 细化[验证范围](../../app/src/api/verificationScope.ts)与项目规则关联 | 切换模型后仍能查到上次检查。依赖、文件或规则变动后说明为何需要重验 |
@@ -23,5 +23,16 @@
 - D13、D14 仅在质量对照和具体集成需求成立后考虑自动调度与新增扩展接口。
 
 ## 如何帮助验证
+
+使用 Node.js 22.18 或更新版本和 Git，在仓库根目录运行以下命令。基础样例无需模型、账号、前端依赖或其他仓库。
+
+```sh
+node tools/agent-quality-repeat.mjs
+node --test tools/agent-quality-repeat.test.mjs
+```
+
+结果写入新的 `.dgb-local/agent-quality/repeat-*/report.json`，原四任务的详细尝试保存在同目录的 `fixed/execution.json`。核对源码提交、clean 状态、工具摘要、各组尝试数、实际接受数和拒绝数。固定脚本应通过四项，空操作应全部失败。另有中文表单、CSV 和费用记录共 16 项，预期拒绝也算一次尝试，mismatches 应为零。合成检查仅说明脚本能发现这些错误，不能推断付费模型效果或用户节省的时间。
+
+另有桌面草稿、Rust 与迁移包之间的互通专项。需要干净检出、可离线构建的 Cargo 以及 app 依赖。在 app 目录执行 `node --import tsx --test ../tools/csv-interoperability.test.mjs`。
 
 在可丢弃的示例工程中，先让 Agent 为表单补一条校验，再修改规则并保留第一轮已通过的行为。记录中途是否需要重复解释、是否出现过期的“已通过”，以及需要手工纠正的步骤。提交反馈时附编号、版本、最小合成输入、预期和实际结果。不要附账号、密钥、真实项目、原始对话或完整日志。涉及安全问题请遵循[安全说明](../../SECURITY.md)。
