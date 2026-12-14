@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSnapshot, useAppState, useAppDispatch, useToast } from '../store/store';
 import { PROVIDERS, providerById } from '../data/providers';
 import { getApiKey, getBailianPlanBaseUrl, getBailianPlanKind, isBailianPlanApiKey, setApiKey } from '../api/keyring';
+import { gatewayAddress, openSubscriptionGateway, type SubscriptionGateway } from '../api/subscriptionGateways';
 import { createCustomRelay, getConfiguredModels, getModelHealth, getModelRoutingConfig, getProviderOverride, listCustomRelayIds, removeCustomRelay, saveModelRoutingConfig, saveProviderOverride, getFailureCount, resetProviderFailure, buildModelEndpoint, normalizeModelBaseUrl, getEffectiveProtocol, createRelayGroup, listRelayGroupIds, type ModelProtocol, type ModelPricing, type ModelRouteTarget, type ModelRoutingConfig } from '../api/providerConfig';
 import { I } from './Icons';
 import { SettingTip, TipText, Tooltip } from './Tooltip';
@@ -75,6 +76,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   const [generationDrafts, setGenerationDrafts] = useState<Record<string, ModelGenerationDraft>>({});
   const [keyInput, setKeyInput] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
+  const [nativeOutput, setNativeOutput] = useState(true);
   const [insecureHttpOrigin, setInsecureHttpOrigin] = useState('');
   const [protocol, setProtocol] = useState<ModelProtocol>('openai');
   const [protocolUrls, setProtocolUrls] = useState<Partial<Record<ModelProtocol, string>>>({});
@@ -114,7 +116,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   const savedDraftRef = useRef<{ providerId: string; value: string } | null>(null);
   const scheduledDraftRef = useRef('');
   const resetDraftRef = useRef(false);
-  const draftIdentity = JSON.stringify({ keyInput, baseUrl, insecureHttpOrigin, protocol, protocolUrls, groupName, displayName, headerRows,
+  const draftIdentity = JSON.stringify({ nativeOutput, keyInput, baseUrl, insecureHttpOrigin, protocol, protocolUrls, groupName, displayName, headerRows,
     selectedModel, selectedModels, pricingDrafts, generationDrafts, balance, lowBalanceLimit, modelCapabilities, customModel });
   const [showRouting, setShowRouting] = useState(false);
   const [routing, setRouting] = useState<ModelRoutingConfig>(() => getModelRoutingConfig());
@@ -205,6 +207,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     setSelectedCredentialError('');
     setDisplayName(override.displayName || (state.mmProvider === 'oneapi' ? 'OneAPI / NewAPI' : selected.name));
     setBaseUrl(override.baseUrl || (selected.type === 'relay' ? selected.base || '' : ''));
+    setNativeOutput(override.nativeOutput !== false);
     setInsecureHttpOrigin(override.insecureHttpOrigin || '');
     setDiscoveredModels([]);
     setManualModels([]);
@@ -274,11 +277,20 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   const loadingCredential = loadedCredentialProvider !== cur.id;
   const planBase = cur.id === 'qwen' ? getBailianPlanBaseUrl(keyInput) : '';
   const workspaceKey = cur.id === 'qwen' && keyInput.trim().toLowerCase().startsWith('sk-ws-');
-  const baseInput = modelBaseUrlInput(baseUrl, insecureHttpOrigin);
-  const httpOrigin = modelHttpConsentOrigin(baseUrl);
+  const gatewayKind = getProviderOverride(cur.id).subscriptionGateway;
+  const baseInput = modelBaseUrlInput(baseUrl, gatewayKind ? '' : insecureHttpOrigin);
+  if (gatewayKind && baseUrl.trim()) {
+    try {
+      const address = gatewayAddress(baseInput.value);
+      baseInput.value = address.base;
+    } catch (error) {
+      baseInput.error = error instanceof Error ? error.message : '请检查订阅网关地址';
+    }
+  }
+  const httpOrigin = gatewayKind ? '' : modelHttpConsentOrigin(baseUrl);
   const normalizedBase = baseInput.value.replace(/\/+$/, '');
   const genericBailianBase = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
-  const requestEndpoint = workspaceKey && normalizedBase === genericBailianBase ? ''
+  const requestEndpoint = baseInput.error || (workspaceKey && normalizedBase === genericBailianBase) ? ''
     : baseUrl.trim() ? buildModelEndpoint(baseInput.value, protocol, insecureHttpOrigin)
     : workspaceKey ? ''
     : planBase ? (protocol === 'openai' ? buildModelEndpoint(planBase, protocol) : '')
@@ -311,7 +323,9 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     });
     return () => cancelAnimationFrame(frame);
   }, [busy, cur.id, initialFocus.providerId, thinkingModel, editingModel]);
-  const catalogDraft = { providerId: cur.id, apiKey: keyInput, baseUrl, protocol, insecureHttpOrigin,
+  const catalogDraft = { providerId: cur.id, apiKey: keyInput, protocol,
+    baseUrl: gatewayKind ? (baseInput.error ? '' : baseInput.value) : baseUrl,
+    insecureHttpOrigin: gatewayKind ? '' : insecureHttpOrigin,
     headers: Object.fromEntries(headerRows.filter(row => row.key.trim() || row.value.trim())
       .map(row => [row.key.trim(), row.value.trim()])) };
   const catalogPreparation = prepareModelCatalog(catalogDraft);
@@ -336,16 +350,16 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     setStandaloneId('');
   };
 
-  const addRelay = async () => {
+  const addRelay = async (gateway?: SubscriptionGateway) => {
     if ((localTab ? localBusy : busy) || !await autoSave.flush()) return;
     setSaving(true);
     try {
-      const id = createCustomRelay();
+      const id = gateway ? openSubscriptionGateway(gateway) : createCustomRelay();
       await flushPersistentKv();
       setCustomRelayIds(listCustomRelayIds());
       dispatch({ type: 'SET', payload: { mmProvider: id } });
-      setStandaloneId(''); setLocalTab(false); setAddingProvider(false);
-      toast('已添加供应商，请填写连接信息');
+      setStandaloneId(''); setLocalTab(false); setCliTab(false); setAddingProvider(false);
+      if (!gateway) toast('已添加供应商，请填写连接信息');
     } catch (error) { toast(error instanceof Error ? error.message : '添加失败'); }
     finally { setSaving(false); }
   };
@@ -584,6 +598,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
       const invalidHeader = headerRows.find((row) => (row.key.trim() && !row.value.trim()) || (!row.key.trim() && row.value.trim()));
       if (invalidHeader) throw new Error('请求头的键和值必须成对填写');
       const existing = getProviderOverride(state.mmProvider);
+      const gateway = existing.subscriptionGateway ? gatewayAddress(baseInput.value) : undefined;
       const savedGroupName = selected.type === 'relay' ? validateKeyGroupName(selected.id, groupName) : undefined;
       const mergedPricing: Record<string, ModelPricing> = {};
       for (const [name, draft] of Object.entries(pricingDrafts)) {
@@ -603,10 +618,12 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
         : displayName.trim() || selected.name;
       saveProviderOverride(state.mmProvider, {
         displayName: selected.type === 'relay' ? savedDisplayName : undefined,
-        baseUrl: normalizeModelBaseUrl(baseInput.value, protocol) || undefined,
+        nativeOutput,
+        ...(gateway ? { localAuth: gateway.local } : {}),
+        baseUrl: normalizeModelBaseUrl(gateway?.base ?? baseInput.value, protocol) || undefined,
         protocol,
-        insecureHttpOrigin: insecureHttpOrigin || undefined,
-        protocolBaseUrls: { ...protocolUrls, [protocol]: normalizeModelBaseUrl(baseInput.value, protocol) },
+        insecureHttpOrigin: gateway ? undefined : insecureHttpOrigin || undefined,
+        protocolBaseUrls: { ...protocolUrls, [protocol]: normalizeModelBaseUrl(gateway?.base ?? baseInput.value, protocol) },
         groupName: savedGroupName,
         headers,
         flagshipModel: model,
@@ -701,6 +718,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
           {!cliTab && <AutoSaveIndicator status={autoSave.status} error={autoSave.error} />}
         </div>
         {cliTab ? <ExternalAgentSettings key={state.workspacePath || state.draftWorkspacePath} workspacePath={state.workspacePath || state.draftWorkspacePath}
+          configuredGateways={customRelayIds.map(id => getProviderOverride(id).subscriptionGateway)} gatewayBusy={saving || testing} onGateway={kind => void addRelay(kind)}
           onBeforeLeave={guard => autoSave.register('cli', guard)} /> : <div className="mm-workspace">
           <nav ref={providerListRef} className="mm-provider-list" aria-label="模型供应商列表">
             {uniqueModelProviders(source === 'local' ? LOCAL_MODEL_SERVICES.map(service => providerById(service.id)) : sourceProviders).map(provider => {
@@ -730,7 +748,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
           onBeforeLeave={guard => autoSave.register('standalone', guard)} /> : <div className="modal-models">
           <div className="mm-detail">
             <header className="mm-detail-heading"><ProviderMark provider={cur} name={getProviderName(cur.id)} />
-              <div><h3>{getProviderConnectionName(cur.id)}</h3><small>{cur.type === 'official' ? '官方渠道' : '第三方供应商'}</small></div>
+              <div><h3>{getProviderConnectionName(cur.id)}</h3><small>{gatewayKind ? '订阅网关 · 主对话' : cur.type === 'official' ? '官方渠道' : '第三方供应商'}</small></div>
               {cur.id.startsWith('oneapi-') && <ActionButton aria-label={rootId === cur.id ? '删除供应商' : '删除密钥分组'}
                 disabled={busy} onClick={() => void deleteRelay()}><Trash2 size={16} /></ActionButton>}
             </header>
@@ -742,6 +760,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
             <FieldSet className="mm-connection-fields" disabled={busy}>
             <FieldSet className="mm-setup-section mm-connection-section" aria-labelledby="mm-connect-heading">
             <FieldLegend className="mm-step-heading" id="mm-connect-heading">连接信息</FieldLegend>
+            {gatewayKind && <p className="hint">订阅权益和用量由网关上游决定。仅使用获授权的网关地址和密钥，勿填写账号密码或 Cookie。</p>}
             <FieldGroup>
 
             <Field className="mm-form-field relay-required">
@@ -760,13 +779,17 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
               </div>
             </Field>
 
+            {protocol !== 'anthropic' && <label className="mm-native-output" title="没有明确上限且协议允许时，由供应商决定输出长度。关闭后使用平台估算值。">
+              <input type="checkbox" checked={nativeOutput} onChange={event => setNativeOutput(event.target.checked)} />
+              回复长度跟随模型
+            </label>}
             {httpOrigin && <label className="mm-http-consent"><input type="checkbox" checked={insecureHttpOrigin === httpOrigin}
               disabled={Boolean(getProviderOverride(cur.id).parentProviderId)}
               onChange={event => setInsecureHttpOrigin(event.target.checked ? httpOrigin : '')} />
               允许 HTTP 明文连接（密钥未加密）</label>}
             <Field className="mm-form-field">
-              <Tooltip label="API Key" description={`到 ${cur.name} 控制台创建密钥后粘贴到这里。密钥保存在本机安全存储，不会上传。`} placement="right">
-                <FieldLabel htmlFor="model-api-key">API Key（必填）</FieldLabel>
+              <Tooltip label="API Key" description={gatewayKind ? '使用网关签发的 API Key，密钥将随请求发送给所填网关。' : `使用 ${cur.name} 控制台创建的密钥，保存在本机安全存储。`} placement="right">
+                <FieldLabel htmlFor="model-api-key">{gatewayKind ? '网关 API Key（必填）' : 'API Key（必填）'}</FieldLabel>
               </Tooltip>
               <InputGroup className="mm-key-input">
                 <InputGroupInput
@@ -778,7 +801,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
                   autoComplete="off"
                   spellCheck={false}
                   value={keyInput}
-                  placeholder={cur.type === 'official' ? 'sk-...' : '填入中转站 Key'}
+                  placeholder={gatewayKind ? '填入网关 API Key' : cur.type === 'official' ? 'sk-...' : '填入中转站 Key'}
                   onChange={(e) => setKeyInput(e.target.value)}
                 />
                 <InputGroupAddon><Tooltip label={showKey ? '隐藏密钥' : '显示密钥'} description="仅切换当前输入框显示，关闭窗口或切换分组后恢复隐藏。" placement="top"><button type="button" className="icon-btn" aria-label={showKey ? '隐藏密钥' : '显示密钥'} aria-pressed={showKey} onClick={() => setShowKey(value => !value)}><I name="i-eye" size={16} /></button></Tooltip></InputGroupAddon>

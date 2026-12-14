@@ -63,7 +63,7 @@ import { anthropicReasoningHeaders, getReasoningCapability, reasoningOptions } f
 import { AnthropicThinkingReplay, matchingReplay, reasoningReplayCount, type ReasoningReplay } from './reasoningReplay';
 import { ResponsesThinkingReplay } from './responsesReplay';
 import { openAIToolReplayIds, type ToolHistoryReplay } from './toolHistoryReplay';
-import { modelRequestLogFields, resolveModelRequestBudget } from './modelRequestBudget';
+import { modelRequestLogFields, outboundOutputLimit, resolveModelRequestBudget } from './modelRequestBudget';
 import { projectLocaleMessages, type LocaleEnhancementConfig } from './localeEnhancement';
 import { getLocaleEnhancementConfig } from './localeEnhancementStore';
 import { contextUsageTotal, notifyContextUsage, withReportedContextUsage, type ContextUsage, type ContextCategory } from './contextUsage';
@@ -631,7 +631,7 @@ async function executeChatDetailed(
       let geminiPlan:GeminiTextPlan|undefined;
       if(protocol==='gemini')try{
         geminiPlan=await prepareGeminiTextPlan({providerId:candidate.providerId,model:candidateModel,apiModel:toApiModelName(candidate.providerId,candidateModel),
-          baseEndpoint:getEffectiveEndpoint(candidate.providerId,candidateKey),messages:candidateMessages,tools,maxOutputTokens:modelBudget.maxOutputTokens,
+          baseEndpoint:getEffectiveEndpoint(candidate.providerId,candidateKey),messages:candidateMessages,tools,maxOutputTokens:outboundOutputLimit(candidate.providerId,modelBudget),
           thinkingBudget:getReasoningCapability({providerId:candidate.providerId,model:candidateModel}).thinkingBudgetTokens,cacheEnabled:!requestOptions.probe,signal});
       }catch(error){throw markExecutionFailure(error instanceof Error?error:new Error('GEMINI_CONFIGURATION_INVALID'),'configuration');}
       const contextUsage = withGeminiCachedContext(measureRequestContext(candidateMessages, tools,
@@ -710,7 +710,7 @@ async function executeChatDetailed(
           providerId: candidate.providerId, model: candidateModel, probe: !!requestOptions.probe,
           outcome: 'cancelled', durationMs: performance.now() - started, usage: partialRequestUsage.get(traceContext)?.() });
         signal.addEventListener('abort', reportCancelled, { once: true });
-        const actualBudget = reservation?.maxOutputTokens ?? modelBudget.maxOutputTokens;
+        const actualBudget = outboundOutputLimit(candidate.providerId, modelBudget, reservation?.maxOutputTokens);
         const replayTarget = { providerId: candidate.providerId, model: candidateModel, protocol };
         const replayItems = candidateMessages.reduce((count, message) =>
           count + reasoningReplayCount(message.reasoningReplay, replayTarget), 0);
@@ -778,7 +778,7 @@ async function executeChatDetailed(
         } catch (error) {
           if (error instanceof Error && !signal.aborted) responseQuality ??= modelTransportAnomaly(error);
           if (!signal.aborted && !requestOptions.probe && isContextWindowRejection(error)) {
-            const rejected = withRejectedContextUsage(contextUsage, actualBudget, requestOptions.maxContextTokens);
+            const rejected = withRejectedContextUsage(contextUsage, actualBudget ?? modelBudget.maxOutputTokens, requestOptions.maxContextTokens);
             if (!emitted) rememberRejectedContextError(error, rejected);
             rememberContextCalibration(requestOptions.logSessionId, rejected);
             notifyContextUsage(requestOptions.onContextUsage, rejected);

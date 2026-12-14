@@ -24,6 +24,22 @@ Windows 项目沙箱为租约创建独立 AppContainer，启动前核对身份�
 
 桌面和 CLI 的文件写入、二进制写入、文本替换、删除、创建目录、删除空目录和计划内编辑使用两分钟单次票据。宿主重新核对项目、目标、现存文件或最近父目录身份、操作参数和运行授权。票据用于防止请求替换和重放，用户审批仍由任务权限规则决定。
 
+## 使用已有订阅
+
+打开「设置 → 模型 → 原生订阅 / CLI」，按订阅提供的接入方式选择入口。
+
+| 入口 | 使用条件 | 可用范围 |
+| --- | --- | --- |
+| [Cockpit Tools](https://github.com/jlcodes99/cockpit-tools) | 已启用 API 服务，且网关密钥已获对应模型授权 | 主对话，默认使用 Responses |
+| TRAE、ZCode、其他订阅网关 | 已获兼容接口地址和 API Key，默认使用 Chat Completions | 主对话，按实际服务切换协议 |
+| [ZCode CLI](https://github.com/zai-org/ZCode/tree/main/apps/zcode-cli/docs/usage)、[GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) | 在官方 CLI 完成安装和登录，当前套餐支持 CLI | 独立项目任务，ZCode 使用当前模型和 Build 模式 |
+
+网关连接填写服务显示的 Base URL 和网关 API Key，选择或手动添加模型。保存后在主对话选择该连接和模型。远程网关要求 HTTPS，本机回环地址支持 HTTP。网关会收到请求内容和密钥，务必核对地址。不要填写账号密码、Cookie 或客户端登录令牌。账号管理列表中的产品未必开放 API，购买客户端订阅也不保证包含第三方调用额度。
+
+独立任务由官方 CLI 管理登录、工具权限和额度。CodeGhost 的逐项审批和用量预算不覆盖外部进程。Windows 若无法自动找到 ZCode，可指定官方发行包中 `bin/zcode.mjs` 的绝对路径，需要 Node.js。
+
+「回复长度跟随模型」默认开启。协议允许时，主对话省略自动估算的输出上限。明确的请求和模型上限、模型目录声明的上限、费用预约和 Anthropic 必填参数继续生效。关闭开关可恢复平台估算值。长回复可能增加用量和费用。
+
 ## 源码地图
 
 | 路径 | 内容 |

@@ -42,7 +42,7 @@ export function externalAgentUsage(kind:ExternalAgentKind,run:ExternalAgentRun):
     const row = nativeUsage(run.usage);
     return row && row.kind === kind && row.runId === run.runId ? nativeUsageObservation(row, run.usagePersisted === true) : undefined;
   }
-  if(run.probe||typeof run.snapshot.stdout!=='string')return;
+  if(run.probe||kind==='zcode'||kind==='copilot'||typeof run.snapshot.stdout!=='string')return;
   const text=run.snapshot.stdout.slice(-16000),seen=new Set<string>();
   const rows:NonNullable<ReturnType<typeof sample>>[]=[];
   let malformed=false;

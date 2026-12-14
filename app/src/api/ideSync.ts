@@ -10,7 +10,7 @@ export function ideConfigurationSyncRevision(providers: string | null, prefs: st
   const preference=JSON.parse(prefs??'{}');
   const publicProviders=Object.entries(configured.providers??{}).map(([id,raw])=>{
     const item=raw as Record<string,unknown>;
-    return [id,item.displayName,item.groupName,item.parentProviderId,item.enabled,item.baseUrl,item.protocol,item.protocolBaseUrls,item.models,item.modelCapabilities,item.catalogCapabilities,item.localAuth];
+    return [id,item.displayName,item.groupName,item.parentProviderId,item.enabled,item.baseUrl,item.protocol,item.protocolBaseUrls,item.models,item.modelCapabilities,item.catalogCapabilities,item.localAuth,item.nativeOutput,item.subscriptionGateway];
   });
   return idePublicRevision([publicProviders,preference.providerId,preference.model,preference.themeMode,preference.accentColor,preference.textSize,preference.appearance,preference.promptEnhancement]);
 }

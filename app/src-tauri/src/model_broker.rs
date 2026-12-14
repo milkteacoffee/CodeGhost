@@ -137,6 +137,22 @@ fn destination(
     if config["enabled"] == false {
         return Err(denied.into());
     }
+    // Key groups use their parent's live address and protocol, even after a gateway moves.
+    let config = if let Some(parent_id) = config["parentProviderId"].as_str() {
+        let parent = &root["providers"][parent_id];
+        if !id.starts_with("oneapi-")
+            || !parent.is_object()
+            || parent_id == id
+            || parent["parentProviderId"].is_string()
+            || !(matches!(parent_id, "oneapi" | "openrouter" | "siliconflow" | "modelscope" | "huggingface")
+                || parent_id.starts_with("oneapi-"))
+        {
+            return Err(denied.into());
+        }
+        parent
+    } else {
+        config
+    };
     let base = config["baseUrl"]
         .as_str()
         .map(|s| s.trim().trim_end_matches('/'))
@@ -496,6 +512,33 @@ mod tests {
         assert!(!cache_route(&format!("{url}?updateMask=name"), "PATCH"));
         assert!(cache_route(&format!("{url}?updateMask=ttl"), "PATCH"));
         assert!(!cache_route(&format!("{url}/more"), "DELETE"));
+    }
+
+    #[test]
+    fn subscription_gateway_binds_loopback_auth_and_group_to_current_endpoint() {
+        let root = tempfile::tempdir().unwrap();
+        let store = PersistentKvStore::from_app_data(root.path()).unwrap();
+        let configure = |local: bool, port: u16| {
+            store.set("codeghost.provider-config.v1", &serde_json::json!({"providers":{
+                "oneapi-fixture":{"protocol":"responses","subscriptionGateway":"cockpit",
+                    "baseUrl":format!("http://127.0.0.1:{port}/v1"),"localAuth":local},
+                "oneapi-group":{"parentProviderId":"oneapi-fixture","baseUrl":"http://127.0.0.1:9010/v1",
+                    "protocol":"responses","localAuth":true}
+            }}).to_string()).unwrap();
+        };
+        let check = |id: &str, url: &str| destination(&store, id, url, "fixture");
+        let url = "http://127.0.0.1:9010/v1/responses";
+        configure(false, 9010);
+        assert!(check("oneapi-fixture", url).is_err());
+        assert!(check("oneapi-group", url).is_err());
+        configure(true, 9010);
+        assert_eq!(check("oneapi-fixture", url).unwrap(), "authorization");
+        assert_eq!(check("oneapi-group", url).unwrap(), "authorization");
+        assert!(check("oneapi-fixture", "http://127.0.0.1:9010/v1/chat/completions").is_err());
+        assert!(check("oneapi-fixture", "http://127.0.0.1:9011/v1/responses").is_err());
+        configure(true, 9011);
+        assert!(check("oneapi-group", url).is_err());
+        assert!(check("oneapi-group", "http://127.0.0.1:9011/v1/responses").is_ok());
     }
 
     #[test]

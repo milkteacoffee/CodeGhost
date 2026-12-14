@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getLoginBrowser } from '../api/browserPreference';
-import { ExternalLink, RefreshCw, Square, Play, Terminal } from 'lucide-react';
+import { subscriptionGateways, type SubscriptionGateway } from '../api/subscriptionGateways';
+import { Cable, ChevronRight, ExternalLink, RefreshCw, Square, Play, Terminal } from 'lucide-react';
 import { EXTERNAL_AGENTS, externalAgentRequest, externalAgentOutput, rememberedExternalRun, rememberExternalRun,
   type ExternalAgentConfig, type ExternalAgentKind, type ExternalAgentTransport, type ExternalAgentRun } from '../api/externalAgents';
 import { containsPastedCredential } from '../api/pasteConfig/chatGuard';
@@ -15,7 +16,9 @@ import './external-agent-settings.css';
 import { ExternalRunCacheObservation } from './ExternalCacheObservations';
 
 /** 官方账号留在官方 CLI，设置页仅保存路径与模型并托管明确提交的任务。 */
-export function ExternalAgentSettings({ workspacePath, transport = externalAgentRequest, onBeforeLeave, openDocs }: {
+export function ExternalAgentSettings({ workspacePath, transport = externalAgentRequest, onBeforeLeave, openDocs, onGateway, gatewayBusy, configuredGateways }: {
+  configuredGateways?: (SubscriptionGateway | undefined)[];
+  onGateway?: (kind: SubscriptionGateway) => void; gatewayBusy?: boolean;
   workspacePath: string; transport?: ExternalAgentTransport; onBeforeLeave?: SaveLeaveGuard; openDocs?: (url: string) => void;
 }) {
   const [kind, setKind] = useState<ExternalAgentKind>('codex');
@@ -99,7 +102,15 @@ export function ExternalAgentSettings({ workspacePath, transport = externalAgent
     } finally { acting.current = false; if (token === alive.current) setBusy(false); }
   }
   return <div className="mm-workspace external-agent-settings">
-    <nav className="mm-provider-list" aria-label="官方 CLI 列表">{EXTERNAL_AGENTS.map(item =>
+    <nav className="mm-provider-list" aria-label="官方 CLI 列表">
+      {onGateway && <><div className="external-agent-group">主对话 · 兼容网关</div>
+        {subscriptionGateways.map(item => <button key={item.id} type="button" aria-label={item.name + ' 订阅网关'}
+          title={configuredGateways?.includes(item.id) ? '编辑现有连接' : '需要服务提供的 API 地址和密钥'}
+          disabled={busy || gatewayBusy} onClick={() => onGateway(item.id)}>
+          <Cable size={16}/><span>{item.name}</span><ChevronRight size={13} aria-hidden="true"/>
+        </button>)}</>}
+      <div className="external-agent-group">官方 CLI · 独立任务</div>
+      {EXTERNAL_AGENTS.map(item =>
       <button type="button" key={item.kind} aria-label={item.name} aria-current={kind === item.kind ? 'page' : undefined} disabled={!loaded || busy}
         onClick={() => void select(item.kind)}><ProviderBrandIcon providerId={item.providerId} name={item.name} /><span>{item.name}</span>
         <i className="mm-provider-dot" data-status="unverified" title={configs.some(config => config.kind === item.kind) ? '已保存配置，账号由官方 CLI 判断' : '尚未配置'} /></button>)}</nav>
@@ -108,8 +119,8 @@ export function ExternalAgentSettings({ workspacePath, transport = externalAgent
       <p className="muted">{selected.access}</p>
       <label>程序位置<Input aria-label="官方 CLI 程序位置" placeholder="留空从 PATH 查找，或填写绝对路径" value={draft.program}
         disabled={!loaded || busy || running} onChange={event => edit({ program: event.target.value })} /></label>
-      <label>模型 ID<Input aria-label="CLI 模型 ID" placeholder="留空使用官方 CLI 默认模型" value={draft.model}
-        disabled={!loaded || busy || running} onChange={event => edit({ model: event.target.value })} /></label>
+      {kind !== 'zcode' && <label>模型 ID<Input aria-label="CLI 模型 ID" placeholder="留空使用官方 CLI 默认模型" value={draft.model}
+        disabled={!loaded || busy || running} onChange={event => edit({ model: event.target.value })} /></label>}
       <div className="external-agent-actions"><Button disabled={!loaded || busy || running || !workspacePath} onClick={() => void act('probe')}><RefreshCw size={13} />检查版本</Button>
         <a href={selected.docs} target="_blank" rel="noreferrer" onClick={event => {
           event.preventDefault();
@@ -132,7 +143,7 @@ export function ExternalAgentSettings({ workspacePath, transport = externalAgent
         {running && <Button disabled={busy} onClick={() => void act('stop')}><Square size={13} />停止任务</Button>}</div>
       {run && <><p role="status">{run.timedOut ? '已超时，进程已停止' : run.snapshot.running ? run.probe ? '正在检查版本' : 'CLI 正在执行'
         : run.snapshot.exit_code === 0 ? run.probe ? '版本检查已结束' : 'CLI 已退出 · 项目结果待验证' : `CLI 已退出 · 退出码 ${run.snapshot.exit_code ?? '未知'}`}</p>
-        <pre className="external-agent-output" aria-label="CLI 输出" tabIndex={0}>{externalAgentOutput(run) || '等待 CLI 输出…'}</pre><ExternalRunCacheObservation kind={kind} run={run}/></>}
+        <pre className="external-agent-output" aria-label="CLI 输出" tabIndex={0}>{externalAgentOutput(run) || '等待 CLI 输出…'}</pre>{kind !== 'zcode' && kind !== 'copilot' && <ExternalRunCacheObservation kind={kind} run={run}/>}</>}
       <SettingsDisclosure label="执行边界"><p>需在安全与权限中允许本机访问。外部 CLI 使用自己的工具循环和审批；CodeGhost 的逐项工具审批、Token 预算不覆盖该进程。</p>
         <p>不自动安装、登录或跳过审批。CLI 可能根据本地配置调用服务或修改文件；执行期间独占当前项目写入。关闭设置仍继续运行，可返回此页停止；重启宿主后不恢复控制。</p>
         <p>退出码只代表 CLI 进程结果，需继续检查项目变更与运行测试。仅展示最近 16000 字符，输出可能被截断。</p></SettingsDisclosure>

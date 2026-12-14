@@ -32,7 +32,7 @@ test('完整文本请求使用原生路径／认证／流式合同，缓存回�
   assert.equal(requests.length,1);assert.equal(requests[0].url,baseUrl+'/models/'+model+':streamGenerateContent?alt=sse');
   assert.equal(requests[0].headers.get('x-goog-api-key'),apiKey);assert.equal(requests[0].headers.has('authorization'),false);
   assert.deepEqual(requests[0].body.systemInstruction,{parts:[{text:'native instructions'}]});assert.equal(requests[0].body.messages,undefined);
-  assert.equal(requests[0].body.generationConfig.maxOutputTokens>0,true);assert.equal(result.text,'你好，世界');
+  assert.equal(requests[0].body.generationConfig.maxOutputTokens,undefined);assert.equal(result.text,'你好，世界');
   assert.deepEqual(result.usage,{inputTokens:100,outputTokens:17,cacheReadTokens:90});
   assert.equal(result.audit?.cache?.readTokens,90);assert.equal(result.audit?.reportedModel,model);
   assert.equal(result.audit?.providerReceiptId,'native-response');assert.equal(result.audit?.rawTokens?.thoughts_token_count,5);

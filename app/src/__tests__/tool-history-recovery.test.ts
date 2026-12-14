@@ -106,7 +106,7 @@ test('真实本地HTTP：复制落盘的长历史遭明确配对400后仅恢复�
     assert.equal(String(input), 'https://fixture.invalid/v1/chat/completions');
     return originalFetch(`http://127.0.0.1:${port}/v1/chat/completions`, init);
   };
-  saveProviderOverride(target.providerId, { enabled: true, baseUrl: 'https://fixture.invalid/v1', models: [target.model] });
+  saveProviderOverride(target.providerId, { nativeOutput: false, enabled: true, baseUrl: 'https://fixture.invalid/v1', models: [target.model] });
   saveModelRoutingConfig({ strategy: 'standard', failoverEnabled: false, providerOrder: [target.providerId], modelOrder: {} });
   const source: Session = { id: 'original', title: '项目开发', model: target.model, time: '12:00', meta: '', status: 'done', badge: ['done', '完成'],
     workspacePath: 'D:/fixture', files: [], messages: [{ t: 'user', text: '读取旧文件' },

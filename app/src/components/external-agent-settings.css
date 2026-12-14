@@ -8,3 +8,10 @@
 .external-agent-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
 .external-agent-actions a { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-3); font-size: 12px; }
 .external-agent-output { max-height: 280px; overflow: auto; padding: 12px; background: var(--surface-control); border: 1px solid var(--hairline); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; user-select: text; }
+
+.external-agent-group { padding: 14px 10px 6px; color: var(--ink-3); font-size: 11px; font-weight: 600; line-height: 1.5; }
+.external-agent-group:first-child { padding-top: 4px; }
+.external-agent-settings .mm-provider-list button > svg { flex-shrink: 0; color: var(--ink-3); }
+.external-agent-settings .mm-provider-list button > span:last-of-type { flex: 1; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+.mm-connection-fields .mm-native-output { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.mm-connection-fields .mm-native-output input { accent-color: var(--accent); }

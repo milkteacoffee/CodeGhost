@@ -33,7 +33,7 @@ export interface ProviderConfiguration {
   appearance?: import('../api/appearance').AppearancePreferences;
   revision: string;
   current?: { providerId: string; model: string };
-  providers: Array<{ id: string; name: string; brandId?: string; avatarName?: string; enabled: boolean; hasKey: boolean; baseUrl: string;
+  providers: Array<{ nativeOutput?: boolean; subscriptionGateway?: import('../api/subscriptionGateways').SubscriptionGateway; id: string; name: string; brandId?: string; avatarName?: string; enabled: boolean; hasKey: boolean; baseUrl: string;
     protocol: 'openai' | 'anthropic' | 'responses'; models: Array<{ id: string; routeRevision: string; vision?: boolean; flash?: boolean; tools?: boolean; contextTokens?: number; maxOutputTokens?: number;
       reasoning?: { kind: string; canDisable: boolean; levels: string[]; defaultLevel?: string } }> }>;
   availableProviders: Array<{ id: string; name: string; brandId?: string; avatarName?: string; local?: boolean; defaultBaseUrl?: string }>;

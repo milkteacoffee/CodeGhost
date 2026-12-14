@@ -24,7 +24,13 @@ async function run() {
   const modelPanel = fs.readFileSync(path.join(root, 'components/ModelPanel.tsx'), 'utf8');
   const capability = fs.readFileSync(path.join(root, '../src-tauri/capabilities/default.json'), 'utf8');
   check('第三方中转站 Base URL 为基础必填项', modal.includes('Base URL（必填）') && modal.includes("selected.type === 'relay' && !baseUrl.trim()"));
-  check('允许粘贴供应商完整 URL 并自动规范化端点', modal.includes('modelBaseUrlInput(baseUrl, insecureHttpOrigin)') && modal.includes('normalizeModelBaseUrl(baseInput.value, protocol)') && discovery.includes('isSafeModelBaseUrl(normalized, insecureHttpOrigin)'));
+  const config = await import('../api/providerConfig');
+  const { modelBaseUrlInput } = await import('../api/modelCatalogDiscovery');
+  const pasted = modelBaseUrlInput('localhost:9000/v1/responses');
+  check('允许粘贴供应商完整 URL 并自动规范化端点', !pasted.error
+    && config.normalizeModelBaseUrl(pasted.value, 'responses') === 'http://localhost:9000/v1'
+    && config.buildModelEndpoint(pasted.value, 'responses') === 'http://localhost:9000/v1/responses'
+    && Boolean(modelBaseUrlInput('http://example.invalid/v1').error));
   check('浏览器模式不调用模型目录桌面桥接', discovery.indexOf('if (!isTauri())') < discovery.indexOf("invoke<ModelCatalogEntry[]>('discover_model_catalog'") && discovery.includes('PLATFORM_NOT_TAURI'));
   check('浏览器预览不轮询桌面资源 IPC 或显示原始异常', topbar.includes('if (!isTauri()) return;') && topbar.includes("setResourceError('系统资源采样暂不可用')") && !topbar.includes('setResourceError(error instanceof Error ? error.message'));
   check('供应商模型支持多选并设置默认值', modal.includes('mm-model-selection') && modal.includes('type="checkbox"') && modal.includes('setDefaultModel'));
@@ -39,7 +45,10 @@ async function run() {
 
   const keyring = await import('../api/keyring');
   check('业务空间密钥不按前缀误判套餐', !keyring.isBailianPlanApiKey(' sk-ws-demo') && keyring.isBailianPlanApiKey('SK-SP-demo') && !keyring.isBailianPlanApiKey('sk-normal-demo'));
-  check('百炼优先使用显式地址且保留密钥说明', chat.includes('getApiKey(effectiveProviderId)') && modal.includes('normalizeModelBaseUrl') && modal.includes('mm-key-notice'));
+  config.saveProviderOverride('qwen', { baseUrl: 'https://custom.example/v1', protocol: 'openai' });
+  check('百炼优先使用显式地址且保留密钥说明', chat.includes('getModelCredential(effectiveProviderId)')
+    && config.getEffectiveEndpoint('qwen', 'sk-sp-cg-model-ref:qwen') === 'https://custom.example/v1/chat/completions'
+    && modal.includes('mm-key-notice'));
   check('模型中心允许套餐密钥并限制在百炼供应商', modal.includes("isBailianPlanApiKey(apiKey) && selected.id !== 'qwen'") && !modal.includes('BAILIAN_PLAN_API_KEY_ERROR'));
   check('百炼套餐密钥可出现在快捷模型选择器', !modelPanel.includes('isBailianPlanApiKey') && modelPanel.includes('isProviderConnectionComplete'));
   const saveProviderBody = modal.slice(modal.indexOf('const save = async () =>'), modal.indexOf('const save = async () =>') + 4400);
@@ -48,7 +57,6 @@ async function run() {
   check('快捷面板沿用实际生效的模型且支持恢复分工', modelPanel.includes('currentSelection.model') && modelPanel.includes('恢复多模型分工')
     && composerControls.includes('<ModelPanel selection={selection}') && chat.includes('selection={modelSelection}'));
 
-  const config = await import('../api/providerConfig');
   config.saveProviderOverride('oneapi', { baseUrl: 'https://relay.example/v1', flagshipModel: 'model-a', enabled: true });
   check('中转配置完整性要求三项同时存在', config.isProviderConnectionComplete('oneapi', true));
   config.saveProviderOverride('oneapi', { baseUrl: '' });

@@ -37,6 +37,7 @@ export function ideModelRouteRevision(providerId: string, model: string): string
   return idePublicRevision({ providerId, model, protocol: getEffectiveProtocol(providerId), baseUrl: getEffectiveBaseUrl(providerId),
     enabled: getProviderOverride(providerId).enabled !== false, capabilities: getProviderOverride(providerId).modelCapabilities?.[model],
     localAuth: getProviderOverride(providerId).localAuth,
+    nativeOutput: getProviderOverride(providerId).nativeOutput,
     catalog: getProviderOverride(providerId).catalogCapabilities?.[model] });
 }
 

@@ -41,7 +41,8 @@ pub fn start(data: &Path, root: &Path, config: &AgentConfig, prompt: Option<&str
     let id = random.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
     let locks = data.join("workspace-locks");
     let lease = if prompt.is_some() { Some(crate::workspace_lock::acquire_native(&locks, &root.to_string_lossy(), false, None)?) } else { None };
-    let prepared_usage = (|| -> Result<_, String> { Ok(if prompt.is_some() {
+    let structured = matches!(config.kind.command(), "codex" | "claude" | "gemini" | "qwen");
+    let prepared_usage = (|| -> Result<_, String> { Ok(if prompt.is_some() && structured {
         use sha2::{Digest, Sha256};
         let stream = crate::external_usage::Stream::new(id.clone(), config.kind.command().into(), format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes())),
             SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "系统时间无效")?.as_secs())?;

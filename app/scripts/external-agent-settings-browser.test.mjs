@@ -32,11 +32,17 @@ try {
     await context.addInitScript(interactionBackendFixture);
     await context.addInitScript(() => {
       const original = window.__TAURI_INTERNALS__.invoke;
-      const state = { configs: [], calls: [], runs: new Map(), conflict: false, sequence: 0, readFailure: false };
+      const keys = new Map();
+      const state = { catalogs: [], configs: [], calls: [], runs: new Map(), conflict: false, sequence: 0, readFailure: false };
       window.__externalFixture = state;
       window.__TAURI_INTERNALS__.invoke = async (command, args = {}) => {
-        if (command === 'list_configured_providers') return args.providerIds.map(id => ({ id, has_key: false }));
-        if (command === 'get_api_key') return '';
+        if (command === 'list_configured_providers') return args.providerIds.map(id => ({ id, has_key: keys.has(id) }));
+        if (command === 'get_api_key') return keys.get(args.providerId) ?? '';
+        if (command === 'set_api_key') { keys.set(args.providerId, args.apiKey); return; }
+        if (command === 'discover_model_catalog') {
+          state.catalogs.push(args.baseUrl);
+          return [{ id: 'synthetic-gateway-model', capabilities: { tools: true } }];
+        }
         if (command !== 'external_agent') return original(command, args);
         const request = args.request; state.calls.push({ ...request, workspacePath: args.workspacePath });
         if (request.command === 'read') return { configs: state.configs };
@@ -95,11 +101,51 @@ try {
     await page.getByRole('button', { name: '重试保存', exact: true }).click();
     await page.getByRole('button', { name: 'Gemini CLI', exact: true }).click();
     report.checks.push((ide ? 'IDEA' : 'PC') + ' Kimi 授权边界、跨端保存冲突保留草稿并阻止切页');
+    await page.getByRole('button', { name: 'ZCode CLI', exact: true }).click();
+    assert.equal(await page.getByRole('textbox', { name: 'CLI 模型 ID' }).count(), 0);
+    await page.getByRole('button', { name: 'GitHub Copilot', exact: true }).click();
+    await page.getByRole('textbox', { name: 'CLI 模型 ID' }).waitFor();
+    for (const name of ['TRAE', 'ZCode', '其他订阅网关', 'Cockpit Tools']) {
+      await page.getByRole('button', { name: name + ' 订阅网关', exact: true }).waitFor();
+    }
     for (const theme of ['dark', 'light']) {
       await page.locator('#app').evaluate((element, next) => { element.dataset.theme = next; }, theme);
       await page.screenshot({ path: path.join(output, `${ide ? 'idea' : 'pc'}-${theme}.png`) });
       assert.equal(await page.locator('#app').evaluate(element => element.scrollWidth > element.clientWidth + 2), false);
     }
+    const cockpit = page.getByRole('button', { name: 'Cockpit Tools 订阅网关', exact: true });
+    await cockpit.click();
+    const address = page.locator(ide ? '.provider-editor input:not([type])' : '#model-base-url').first();
+    await address.waitFor({ timeout: 6000 });
+    const native = page.getByRole(ide ? 'switch' : 'checkbox', { name: '回复长度跟随模型', exact: true });
+    assert.equal(await native.isChecked(), true);
+    if (!ide) {
+      await address.fill('http://gateway.invalid/v1');
+      await page.locator('#model-api-key').fill('synthetic-test-key');
+      await page.locator('#model-api-key').blur();
+      await page.getByText('远程订阅网关必须使用 HTTPS', { exact: true }).first().waitFor({ timeout: 4000 });
+      assert.deepEqual(await page.evaluate(() => window.__externalFixture.catalogs), []);
+    }
+    await address.fill('http://localhost:9000/v1/responses');
+    await address.blur();
+    if (!ide) {
+      const model = page.locator('[data-model="synthetic-gateway-model"] input[type="checkbox"]');
+      await model.check({ timeout: 6000 });
+      assert.deepEqual(await page.evaluate(() => window.__externalFixture.catalogs), ['http://127.0.0.1:9000/v1']);
+    }
+    await native.click();
+    await page.getByRole('button', { name: '原生订阅 / CLI', exact: true }).click();
+    await cockpit.click({ timeout: 6000 });
+    await address.waitFor({ timeout: 6000 });
+    assert.equal(await address.inputValue(), 'http://127.0.0.1:9000/v1');
+    assert.equal(await native.isChecked(), false);
+    if (!ide) {
+      assert.equal(await page.locator('[data-model="synthetic-gateway-model"] input[type="checkbox"]').isChecked(), true);
+      assert.equal(await page.evaluate(() => window.__externalFixture.catalogs.every(url => url === 'http://127.0.0.1:9000/v1')), true);
+    }
+    assert.equal(await page.locator('.mm-provider-list button').filter({ hasText: 'Cockpit Tools' }).count(), 1);
+    await page.screenshot({ path: path.join(output, (ide ? 'idea' : 'pc') + '-gateway.png') });
+    report.checks.push((ide ? 'IDEA' : 'PC') + ' ZCode 账号模型、Copilot 模型选择、订阅网关复用');
     await context.close();
   }
   assert.deepEqual(report.errors, []);

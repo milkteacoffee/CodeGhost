@@ -3,7 +3,7 @@ import { redactCredentialText } from './credentialRedaction';
 import { flushPersistentKv } from './persistentKv';
 import { observeExternalAgentUsage } from './externalAgentUsage';
 
-export type ExternalAgentKind = 'codex' | 'claude' | 'gemini' | 'qwen' | 'kimi';
+export type ExternalAgentKind = 'codex' | 'claude' | 'gemini' | 'qwen' | 'kimi' | 'zcode' | 'copilot';
 export interface ExternalAgentConfig { kind: ExternalAgentKind; program: string; model: string }
 export interface ExternalAgentRun {
   runId: string; timedOut: boolean; probe: boolean;
@@ -36,6 +36,10 @@ export const EXTERNAL_AGENTS: Array<{ kind: ExternalAgentKind; name: string; pro
     login: 'gemini', access: 'Google 账号或官方支持的认证；额度取决于账号与套餐。', executable: true },
   { kind: 'qwen', name: 'Qwen Code', providerId: 'qwen', docs: 'https://qwenlm.github.io/qwen-code-docs/',
     login: 'qwen', access: '使用 Qwen Code 官方登录；百炼 Coding Plan 仍通过专属 API 配置。', executable: true },
+  { kind: 'zcode', name: 'ZCode CLI', providerId: 'zcode', docs: 'https://github.com/zai-org/ZCode/tree/main/apps/zcode-cli/docs/usage',
+    login: 'zcode', access: '沿用 ZCode 当前账号和模型 · Build 模式，需交互批准的操作可能被拒绝。', executable: true },
+  { kind: 'copilot', name: 'GitHub Copilot', providerId: 'copilot', docs: 'https://docs.github.com/en/copilot/how-tos/copilot-cli',
+    login: 'copilot', access: '使用 Copilot CLI 当前账号和套餐，保留工具审批。', executable: true },
   { kind: 'kimi', name: 'Kimi CLI', providerId: 'kimi', docs: 'https://moonshotai.github.io/kimi-cli/',
     login: 'kimi login', access: '支持保存位置与版本检查；自动执行的逐项授权适配中。', executable: false },
 ];

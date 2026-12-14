@@ -10,10 +10,11 @@ fn configs_validate_identity_and_preserve_unknown_or_broken_data() {
     for raw in ["null", "{}", "broken", "[{\"kind\":\"unknown\",\"program\":\"\",\"model\":\"\"}]"] {
         assert!(read_configs(Some(raw)).is_err());
     }
-    let configs = vec![config(AgentKind::Codex), config(AgentKind::Claude), config(AgentKind::Gemini), config(AgentKind::Qwen), config(AgentKind::Kimi)];
+    let configs = vec![config(AgentKind::Codex), config(AgentKind::Claude), config(AgentKind::Gemini), config(AgentKind::Qwen), config(AgentKind::Kimi),
+        config(AgentKind::Zcode), config(AgentKind::Copilot)];
     assert_eq!(read_configs(Some(&serde_json::to_string(&configs).unwrap())).unwrap(), configs);
     assert!(read_configs(Some(&serde_json::to_string(&vec![configs[0].clone(); 2]).unwrap())).is_err());
-    assert!(read_configs(Some(&serde_json::to_string(&vec![configs[0].clone(); 6]).unwrap())).is_err());
+    assert!(read_configs(Some(&serde_json::to_string(&vec![configs[0].clone(); 8]).unwrap())).is_err());
     for program in ["relative.exe".into(), "\n".into(), "x".repeat(2049)] {
         assert!(AgentConfig { program, ..config(AgentKind::Codex) }.validate().is_err());
     }
@@ -34,6 +35,17 @@ fn task_arguments_do_not_interpret_prompt_or_enable_bypass() {
         for invalid in ["".into(), "  ".into(), "bad\0task".into(), "x".repeat(64001)] { assert!(task_args(&item, &invalid).is_err()); }
         assert!(task_args(&item, &"字".repeat(16000)).is_ok());
     }
+    let zcode = config(AgentKind::Zcode);
+    assert_eq!(task_args(&zcode, "分析项目").unwrap(), ["--mode","build","--output-format","text","--prompt","分析项目"]);
+    assert!(task_args(&AgentConfig { model:"unsupported".into(), ..zcode }, "test").is_err());
+    let copilot=config(AgentKind::Copilot);
+    assert_eq!(task_args(&copilot,"分析项目").unwrap(),["--prompt","分析项目"]);
+    let pinned = AgentConfig { model: "fixture-model".into(), ..copilot };
+    assert_eq!(task_args(&pinned, "test").unwrap(), ["--model", "fixture-model", "--prompt", "test"]);
+    for kind in [AgentKind::Zcode,AgentKind::Copilot] {
+        assert!(task_args(&config(kind)," --allow-all").is_err());
+    }
+    assert!(!task_args(&config(AgentKind::Claude),"test").unwrap().iter().any(|s|s=="--max-turns"));
     assert!(task_args(&config(AgentKind::Kimi), "修改文件").unwrap_err().contains("自动批准"));
 }
 

@@ -1,5 +1,6 @@
+import { gatewayAddress, findSubscriptionGateway, subscriptionGateways, type SubscriptionGateway } from './subscriptionGateways';
 import { PROVIDERS, providerById } from '../data/providers';
-import { getConfiguredModels, getEffectiveBaseUrl, getEffectiveProtocol, isSafeModelBaseUrl,
+import { normalizeModelBaseUrl, buildModelEndpoint, getConfiguredModels, getEffectiveBaseUrl, getEffectiveProtocol, isSafeModelBaseUrl,
   listCustomRelayIds, getConfiguredHeaders, removeCustomRelay, listRelayGroupIds } from './providerConfig';
 import { getProviderOverride, readProviderStore, saveProviderOverride, serializeProviderOverride, type ModelCapabilities, type ProviderOverride } from './providerConfigStore';
 import { getApiKey, listConfiguredProviders, setApiKey } from './keyring';
@@ -21,10 +22,11 @@ import { profileStorageIdentity } from './profileStorage';
 /** 将连接显示名与根供应商品牌身份分别投影，密钥分组不会改变头像。 */
 const providerIdentity = (id: string) => ({ id, name: getProviderConnectionName(id), local: isLocalModelProvider(id),
   defaultBaseUrl: LOCAL_MODEL_SERVICES.find(service => service.id === id)?.baseUrl,
+  subscriptionGateway: getProviderOverride(id).subscriptionGateway, nativeOutput: getProviderOverride(id).nativeOutput !== false,
   brandId: getProviderRootId(id), avatarName: getProviderName(id) });
 
 const revision = () => idePublicRevision(Object.entries(readProviderStore().providers).map(([id, value]) =>
-  [id, value.displayName, value.enabled, value.baseUrl, value.protocol, value.protocolBaseUrls, value.models, value.modelCapabilities, value.catalogCapabilities, value.localAuth]));
+  [id, value.displayName, value.enabled, value.baseUrl, value.protocol, value.protocolBaseUrls, value.models, value.modelCapabilities, value.catalogCapabilities, value.localAuth, value.nativeOutput, value.subscriptionGateway]));
 
 function readAppearancePreferences(raw: string | null): Record<string, unknown> {
   let value: unknown;
@@ -43,6 +45,8 @@ export interface IdeConfigurationRequest extends Record<string, unknown> {
   /** 由原生凭据保存边界注入；不包含密钥。 */
   localAuth?: boolean;
   name?: string;
+  subscriptionGateway?: SubscriptionGateway;
+  nativeOutput?: boolean;
   workProfileScope?: string;
   executionPreferences?: ExecutionPreferences; expectedExecutionPreferences?: ExecutionPreferences;
 }
@@ -64,15 +68,20 @@ export async function ideConfiguration(request: IdeConfigurationRequest = {}, cr
   const effectiveAction = request.action ?? 'read';
   if (!['read', 'saveProvider', 'createProvider', 'prepareDeleteProvider', 'deleteProvider', 'select', 'saveAppearance', 'discoverLocalModels', 'refreshModels', 'savePromptEnhancement'].includes(effectiveAction)) throw new Error('模型设置操作无效');
   if (action === 'createProvider') {
-    const name = request.name?.trim() || '自定义中转站';
+    const preset = subscriptionGateways.find(item => item.id === request.subscriptionGateway);
+    if (request.subscriptionGateway !== undefined && !preset) throw new Error('未知订阅网关');
+    const name = preset?.name || request.name?.trim() || '自定义中转站';
     if (name.length > 80 || /[\x00-\x1f]/.test(name)) throw new Error('供应商名称需为1至80字');
     const before = await readPersistentItem('codeghost.provider-config.v1');
     if (request.revision !== revision()) throw new Error('模型设置已变化，请刷新后重试');
-    const providerId = 'oneapi-' + crypto.randomUUID();
-    const saved = await compareExchangePersistentItem('codeghost.provider-config.v1', before,
-      serializeProviderOverride(before, providerId, { displayName: name, enabled: true, models: [] }));
-    if (!saved.swapped) throw new Error('模型设置已被另一端修改，请刷新后重试');
-    ids.push(providerId);
+    if (!preset || !findSubscriptionGateway(preset.id)) {
+      const providerId = 'oneapi-' + crypto.randomUUID();
+      const saved = await compareExchangePersistentItem('codeghost.provider-config.v1', before,
+        serializeProviderOverride(before, providerId, { displayName: name, enabled: true, models: [],
+          ...(preset ? { subscriptionGateway: preset.id, nativeOutput: true, protocol: preset.protocol } : {}) }));
+      if (!saved.swapped) throw new Error('模型设置已被另一端修改，请刷新后重试');
+      ids.push(providerId);
+    }
   } else if (action === 'savePromptEnhancement') {
     if (!request.promptEnhancement || (!request.expectedEnhancement && typeof request.expectedTemplate !== 'string')) throw new Error('增强模板配置无效');
     await savePromptEnhancementSettings(request.promptEnhancement, request.expectedEnhancement ?? request.expectedTemplate!);
@@ -150,6 +159,10 @@ export async function ideConfiguration(request: IdeConfigurationRequest = {}, cr
         || request.models.some(model => typeof model !== 'string' || !model.trim() || model.length > 256 || /[\x00-\x1f]/.test(model))
         || !['openai', 'anthropic', 'responses'].includes(request.protocol ?? '')) throw new Error('模型配置格式无效');
       if (new Set(request.models.map(model => model.trim())).size !== request.models.length) throw new Error('模型 ID 不能重复');
+      if (request.nativeOutput !== undefined && typeof request.nativeOutput !== 'boolean') throw new Error('回复长度设置无效');
+      const gateway = getProviderOverride(id).subscriptionGateway ? gatewayAddress(request.baseUrl?.trim() ?? '') : undefined;
+      const baseUrl = gateway ? normalizeModelBaseUrl(gateway.base, request.protocol!) : request.baseUrl?.trim();
+      if (gateway && !buildModelEndpoint(baseUrl!, request.protocol!)) throw new Error('订阅网关地址与协议不匹配');
       if (request.baseUrl && !isSafeModelBaseUrl(request.baseUrl)) throw new Error('地址须使用 HTTPS 或本机 HTTP，且不含凭据和查询参数');
       if (request.name !== undefined && (!request.name.trim() || request.name.length > 80 || /[\x00-\x1f]/.test(request.name))) throw new Error('供应商名称需为1至80字');
       if (isLocalModelProvider(id) && (!localModelBaseUrl(id, request.baseUrl ?? '') || request.protocol !== 'openai')) {
@@ -180,11 +193,13 @@ export async function ideConfiguration(request: IdeConfigurationRequest = {}, cr
         if (typeof request.apiKey !== 'string' || /[\r\n]/.test(request.apiKey) || request.apiKey.length > 16384) throw new Error('密钥格式无效');
         await setApiKey(id, request.apiKey);
       }
-      saveProviderOverride(id, { enabled: request.enabled, baseUrl: request.baseUrl?.trim(), protocol: request.protocol,
+      saveProviderOverride(id, { enabled: request.enabled, baseUrl, protocol: request.protocol,
+        ...(gateway ? { localAuth: gateway.local, insecureHttpOrigin: undefined } : {}),
+        ...(request.nativeOutput === undefined ? {} : { nativeOutput: request.nativeOutput }),
         ...(request.name === undefined ? {} : { displayName: request.name.trim() }),
         ...(isLocalModelProvider(id) && (request.apiKey !== undefined || request.localAuth === true)
           ? { localAuth: request.localAuth === true || Boolean(request.apiKey) } : {}),
-        protocolBaseUrls: { ...getProviderOverride(id).protocolBaseUrls, [request.protocol!]: request.baseUrl?.trim() ?? '' },
+        protocolBaseUrls: { ...getProviderOverride(id).protocolBaseUrls, [request.protocol!]: baseUrl ?? '' },
         models: [...new Set(request.models.map(model => model.trim()))], modelCapabilities: {
           ...getProviderOverride(id).modelCapabilities, ...capabilities } });
     }
@@ -201,7 +216,7 @@ export async function ideConfiguration(request: IdeConfigurationRequest = {}, cr
       appearance: saved.appearance ? normalizeAppearanceOptions(saved.appearance)
         : { ...normalizeAppearanceOptions(undefined), textScale: saved.textSize === 'large' ? 'large' : 'standard' } },
     current: { providerId: typeof saved.providerId === 'string' ? saved.providerId : '', model: typeof saved.model === 'string' ? saved.model : '' },
-    providers: ids.filter(id => configured.includes(id) || getProviderOverride(id).enabled === true).map(id => ({
+    providers: ids.filter(id => configured.includes(id) || getProviderOverride(id).enabled === true || getProviderOverride(id).subscriptionGateway).map(id => ({
       ...providerIdentity(id), enabled: getProviderOverride(id).enabled !== false,
       hasKey: configured.includes(id), baseUrl: isSafeModelBaseUrl(getEffectiveBaseUrl(id)) ? getEffectiveBaseUrl(id) : '', protocol: getEffectiveProtocol(id),
       models: getConfiguredModels(providerById(id)).map(model => ({ id: model, routeRevision: ideModelRouteRevision(id, model),

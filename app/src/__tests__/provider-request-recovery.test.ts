@@ -51,7 +51,7 @@ test('Windows长历史预处理不再在12秒切断，更不隐式叠加curl重�
 test('HTTP400保留诊断但不盲目重试、不改写历史或推理预算', async () => {
   (window as any).__CODEGHOST_TEST__ = true;
   const originalFetch = globalThis.fetch;
-  saveProviderOverride('oneapi', { enabled: true, baseUrl: 'https://fixture.invalid/v1', models: ['deepseek-v4.1-flash'],
+  saveProviderOverride('oneapi', { nativeOutput: false, enabled: true, baseUrl: 'https://fixture.invalid/v1', models: ['deepseek-v4.1-flash'],
     protocol: 'openai', balance: 100 });
   saveModelRoutingConfig({ ...getModelRoutingConfig(), failoverEnabled: false,
     advanced: { attemptsPerProvider: 5 } });

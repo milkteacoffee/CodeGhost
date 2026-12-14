@@ -6,16 +6,16 @@ pub const CONFIG_KEY: &str = "codeghost.external-agents.v1";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum AgentKind { Codex, Claude, Gemini, Qwen, Kimi }
+pub enum AgentKind { Codex, Claude, Gemini, Qwen, Kimi, Zcode, Copilot }
 
 impl AgentKind {
     pub fn command(self) -> &'static str {
         match self { Self::Codex => "codex", Self::Claude => "claude", Self::Gemini => "gemini",
-            Self::Qwen => "qwen", Self::Kimi => "kimi" }
+            Self::Qwen => "qwen", Self::Kimi => "kimi", Self::Zcode => "zcode", Self::Copilot => "copilot" }
     }
     fn package(self) -> &'static str {
         match self { Self::Codex => "@openai/codex", Self::Claude => "@anthropic-ai/claude-code",
-            Self::Gemini => "@google/gemini-cli", Self::Qwen => "@qwen-code/qwen-code", Self::Kimi => "" }
+            Self::Gemini => "@google/gemini-cli", Self::Qwen => "@qwen-code/qwen-code", Self::Kimi | Self::Zcode => "", Self::Copilot => "@github/copilot" }
     }
 }
 
@@ -29,6 +29,9 @@ impl AgentConfig {
             || !self.program.is_empty() && !Path::new(&self.program).is_absolute() {
             return Err("程序位置须留空自动查找，或填写已安装程序的绝对路径".into());
         }
+        if self.kind == AgentKind::Zcode && !self.model.is_empty() {
+            return Err("ZCode 使用其当前模型，请在 ZCode 中切换".into());
+        }
         if self.model.len() > 200 || self.model.starts_with('-') || self.model.chars().any(char::is_control) {
             return Err("模型 ID 无效，请使用官方 CLI 支持的模型名称".into());
         }
@@ -38,7 +41,7 @@ impl AgentConfig {
 
 pub fn read_configs(raw: Option<&str>) -> Result<Vec<AgentConfig>, String> {
     let configs: Vec<AgentConfig> = serde_json::from_str(raw.unwrap_or("[]")).map_err(|_| "CLI 配置格式无效，原配置已保留")?;
-    if configs.len() > 5 { return Err("CLI 配置数量无效".into()); }
+    if configs.len() > 7 { return Err("CLI 配置数量无效".into()); }
     for (index, config) in configs.iter().enumerate() {
         config.validate()?;
         if configs[..index].iter().any(|item| item.kind == config.kind) { return Err("CLI 配置身份重复".into()); }
@@ -51,15 +54,22 @@ pub fn task_args(config: &AgentConfig, prompt: &str) -> Result<Vec<String>, Stri
     if prompt.trim().is_empty() || prompt.len() > 64000 || prompt.contains('\0') {
         return Err("任务需为 1 至 16000 字，且不能包含空字符".into());
     }
+    config.validate()?;
+    if matches!(config.kind, AgentKind::Zcode | AgentKind::Copilot) && prompt.trim_start().starts_with('-') {
+        return Err("请在选项前写明任务，避免 CLI 将任务当作启动参数".into());
+    }
     let values: &[&str] = match config.kind {
+        // ZCode --prompt defaults to yolo. Explicit build mode keeps its normal approval checks.
+        AgentKind::Zcode => &["--mode", "build", "--output-format", "text"],
+        AgentKind::Copilot => &[],
         AgentKind::Codex => &["exec", "--json", "--sandbox", "workspace-write", "--color", "never"],
-        AgentKind::Claude => &["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default", "--max-turns", "12"],
+        AgentKind::Claude => &["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "default"],
         AgentKind::Gemini | AgentKind::Qwen => &["--output-format", "stream-json", "--approval-mode", "default"],
         AgentKind::Kimi => return Err("当前 Kimi --print 会自动批准工具；执行授权适配中，请先在官方终端使用".into()),
     };
     let mut args: Vec<String> = values.iter().map(|item| item.to_string()).collect();
     if !config.model.is_empty() { args.extend(["--model".into(), config.model.clone()]); }
-    if matches!(config.kind, AgentKind::Gemini | AgentKind::Qwen) { args.push("--prompt".into()); }
+    if matches!(config.kind, AgentKind::Gemini | AgentKind::Qwen | AgentKind::Zcode | AgentKind::Copilot) { args.push("--prompt".into()); }
     // 独立参数避免把以连字符开头的需求误作 CLI 选项。
     if matches!(config.kind, AgentKind::Codex | AgentKind::Claude) { args.push("--".into()); }
     args.push(prompt.into());

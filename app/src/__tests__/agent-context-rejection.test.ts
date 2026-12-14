@@ -21,7 +21,7 @@ const { runAgent } = await import('../api/agent');
 const { saveModelRoutingConfig, saveProviderOverride } = await import('../api/providerConfig');
 const { measureContextUsage } = await import('../api/contextUsage');
 const { TaskBudgetPaused } = await import('../api/taskUsageBudget');
-saveProviderOverride('oneapi', { enabled: true, protocol: 'openai', baseUrl: 'https://context-rejection.invalid/v1', models: ['gpt-6.1-sol'],
+saveProviderOverride('oneapi', { nativeOutput: false, enabled: true, protocol: 'openai', baseUrl: 'https://context-rejection.invalid/v1', models: ['gpt-6.1-sol'],
   modelCapabilities: { 'gpt-6.1-sol': { reasoning: 'openai-xhigh-required' } } });
 saveModelRoutingConfig({ strategy: 'standard', failoverEnabled: false, providerOrder: ['oneapi'], modelOrder: {} });
 const target = { providerId: 'oneapi', model: 'gpt-6.1-sol' };

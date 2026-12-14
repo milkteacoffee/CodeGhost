@@ -39,6 +39,7 @@ import { providerById } from '../data/providers';
 import '../components/model-settings.css';
 import { SettingsDrawer } from '../components/SettingsDrawer';
 import { PromptEnhancementSettingsCard } from '../components/PromptEnhancementSettings';
+import type { SubscriptionGateway } from '../api/subscriptionGateways';
 import { ExternalAgentSettings } from '../components/ExternalAgentSettings';
 import { DataSyncSettings } from '../components/DataSyncSettings';
 import type { WorkProfileTransport } from '../api/workProfileCommands';
@@ -202,7 +203,7 @@ export function Settings({ initial, configuration, onConfiguration, onClose, onP
       name: value.name,
       replaceVisibleCapabilities: true,
       replaceOutputBudget: true,
-      enabled: value.enabled, baseUrl: value.baseUrl, protocol: value.protocol,
+      enabled: value.enabled, baseUrl: value.baseUrl, protocol: value.protocol, nativeOutput: value.nativeOutput,
       models: value.models.map(model => model.id), capabilities, ...(key ? { apiKey: key } : {}),
     } });
     revisionRef.current = result.revision; configurationRef.current = result; onConfiguration(result);
@@ -215,6 +216,18 @@ export function Settings({ initial, configuration, onConfiguration, onClose, onP
     if (!await autoSave.flush()) return false;
     setEditor(structuredClone(next)); setApiKey(''); setShowApiKey(false); setEditingModel(undefined); setAddingModel(false);
     return true;
+  }
+  function openGateway(subscriptionGateway: SubscriptionGateway) {
+    void run(async () => {
+      if (!await autoSave.flush()) return;
+      const result = await request<ProviderConfiguration>('inspect', { operation: 'configuration', payload: {
+        action: 'createProvider', revision: revisionRef.current, subscriptionGateway,
+      } });
+      revisionRef.current = result.revision; configurationRef.current = result; onConfiguration(result);
+      const provider = result.providers.find(item => item.subscriptionGateway === subscriptionGateway && item.brandId === item.id);
+      if (!provider) throw new Error('未找到订阅网关，请刷新供应商');
+      if (await openProvider(provider)) { setModelQuery(''); setProviderSource('third-party'); }
+    });
   }
   const providerKind = (id: string) => isLocalModelProvider(id) ? 'local'
     : providerById(id).type === 'official' ? 'official' : 'third-party';
@@ -304,6 +317,8 @@ export function Settings({ initial, configuration, onConfiguration, onClose, onP
             <ActionButton aria-label="刷新供应商" disabled={busy} onClick={() => void reloadConfiguration()}><RefreshCw size={16} /></ActionButton>
           </div>
           {providerSource === 'cli' ? <ExternalAgentSettings key={workspacePath} workspacePath={workspacePath} transport={ideExternalAgent}
+            onGateway={openGateway} gatewayBusy={busy || !configuration}
+            configuredGateways={configuration?.providers.map(provider => provider.subscriptionGateway)}
             openDocs={url => post('link', { url })}
             onBeforeLeave={guard => autoSave.register('cli', guard)} /> : <><input type="search" aria-label="搜索供应商或模型" placeholder="搜索供应商或模型" value={modelQuery} onChange={event => setModelQuery(event.target.value)} />
           <div className="mm-workspace"><nav className="mm-provider-list" aria-label="模型供应商列表">
@@ -319,6 +334,7 @@ export function Settings({ initial, configuration, onConfiguration, onClose, onP
             <header className="mm-detail-heading"><h3>{editor.name}</h3>
               {editor.id.startsWith('oneapi-') && <ActionButton aria-label="删除供应商" disabled={busy}
                 onClick={() => setDeleteProvider(editor.id)}><Trash2 size={15} /></ActionButton>}</header><section className="mm-setup-section"><h3>连接信息</h3>
+            {editor.subscriptionGateway && <p className="muted">订阅网关 · 仅接受获授权的 API 地址和密钥</p>}
             <label>{t("服务地址")}<input value={editor.baseUrl} onChange={event => editProvider({ ...editor, baseUrl: event.target.value })} /></label>
             {isLocalModelProvider(editor.id) && <Button disabled={busy || !editor.baseUrl} onClick={() => void run(async () => {
               if (!await autoSave.flush()) throw new Error('请先重试保存连接配置');
@@ -329,6 +345,7 @@ export function Settings({ initial, configuration, onConfiguration, onClose, onP
               setEditor(result.providers.find(provider => provider.id === editor.id)); setApiKey('');
             })}>连接并刷新本地模型</Button>}
             <label>API Key<div className="field-action"><input type={showApiKey ? 'text' : 'password'} autoComplete="off" value={apiKey} placeholder={editor.hasKey ? '已保存密钥，留空保留' : '在此输入密钥'} onChange={event => { setApiKey(event.target.value); editProvider(editor, event.target.value); }} /><ActionButton aria-label={showApiKey ? '隐藏输入的密钥' : '显示输入的密钥'} aria-pressed={showApiKey} onClick={() => setShowApiKey(value => !value)}>{showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}</ActionButton></div></label>
+            {editor.protocol !== 'anthropic' && <label className="horizontal">回复长度跟随模型<Switch aria-label="回复长度跟随模型" checked={editor.nativeOutput !== false} onCheckedChange={nativeOutput => editProvider({ ...editor, nativeOutput })} /></label>}
             <SettingsDisclosure label="连接选项"><label>供应商名称<input value={editor.name} maxLength={80} onChange={event => editProvider({ ...editor, name: event.target.value })} /></label>
               <label className="horizontal">{t("启用供应商")}<Switch aria-label={t('启用供应商')} checked={editor.enabled} onCheckedChange={enabled => editProvider({ ...editor, enabled })} /></label>
               <label>{t("接口协议")}<BoundedSelect value={editor.protocol} onChange={event => editProvider({ ...editor, protocol: event.target.value as typeof editor.protocol })}><option value="openai">{t("OpenAI 兼容")}</option><option value="anthropic">Anthropic</option><option value="responses">Responses</option></BoundedSelect></label>

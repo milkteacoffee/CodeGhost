@@ -11,7 +11,7 @@ test('供应商完整 ID 唯一，国内目录完整，同品牌密钥分组不�
   }
   assert.deepEqual(uniqueModelProviders([{ id: 'anthropic' }, { id: 'anthropic' }, { id: 'oneapi-key2' }, { id: '' }]), [{ id: 'anthropic' }, { id: 'oneapi-key2' }]);
   assert.deepEqual(uniqueModelProviders([]), []);
-  assert.equal(new Set(EXTERNAL_AGENTS.map(item => item.kind)).size, 5);
+  assert.equal(new Set(EXTERNAL_AGENTS.map(item => item.kind)).size, 7);
   assert.equal(EXTERNAL_AGENTS.find(item => item.kind === 'kimi')?.executable, false);
 });
 

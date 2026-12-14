@@ -35,6 +35,8 @@ export interface ModelCapabilities {
 export interface ProviderOverride {
   /** 本机兼容服务可选鉴权；密钥仅保存在系统凭据库。 */
   localAuth?: boolean;
+  subscriptionGateway?: import('./subscriptionGateways').SubscriptionGateway;
+  nativeOutput?: boolean;
   displayName?: string;
   protocol?: ModelProtocol;
   protocolBaseUrls?: Partial<Record<ModelProtocol, string>>;
@@ -82,7 +84,8 @@ export function getProviderOverride(providerId: string): ProviderOverride {
   const displayName = providerById(own.parentProviderId!).type === 'relay'
     ? `${parent.displayName || providerById(own.parentProviderId!).name} · ${own.groupName || '默认分组'}`
     : own.displayName;
-  return { ...own, displayName, baseUrl: parent.baseUrl, insecureHttpOrigin: parent.insecureHttpOrigin, protocol: parent.protocol, protocolBaseUrls: parent.protocolBaseUrls };
+  return { ...own, displayName, baseUrl: parent.baseUrl, insecureHttpOrigin: parent.insecureHttpOrigin,
+    subscriptionGateway: parent.subscriptionGateway, localAuth: parent.localAuth, protocol: parent.protocol, protocolBaseUrls: parent.protocolBaseUrls };
 }
 
 export function saveProviderOverride(providerId: string, patch: ProviderOverride) {
