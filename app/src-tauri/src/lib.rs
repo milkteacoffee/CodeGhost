@@ -145,6 +145,7 @@ mod attachment_consent;
 #[cfg(test)]
 mod review_security_tests;
 mod web_fetch;
+mod model_broker;
 mod tool_output;
 mod checkpoint;
 mod artifact_open;
@@ -1135,7 +1136,9 @@ pub fn run() {
             mcp_audit_export::export_mcp_audit,
             usage_export::export_usage_report,
             secrets::set_api_key,
-            secrets::get_api_key,
+            model_broker::get_api_key,
+            model_broker::prepare_model_credential,
+            model_broker::discard_model_credential,
             secrets::delete_api_key,
             secrets::list_configured_providers,
             secrets::set_mcp_headers,

@@ -35,7 +35,7 @@ import { getModelRoutingConfig } from './providerConfig';
 import { resolveModelRequestBudget } from './modelRequestBudget';
 import { selectEconomyUpgrade, selectReadOnlyModel } from './taskRouting';
 import { describeRequestNeeds } from './providerCapability';
-import { getApiKey } from './keyring';
+import { getModelCredential } from './keyring';
 import { isLocalModelProvider } from './localModelServices';
 import { isTextOnlyLocalModel } from './providerConfig';
 import { audioInputTargets, prepareAudioUserContent } from './audioInput';
@@ -785,7 +785,7 @@ async function runAgentCore(
     options.signal?.throwIfAborted();
     try {
       const key = economy.target.providerId === options.providerId && options.apiKey
-        ? options.apiKey : await getApiKey(economy.target.providerId);
+        ? options.apiKey : await getModelCredential(economy.target.providerId);
       options.signal?.throwIfAborted();
       if (key.trim()) { executor = economy.target; executorApiKey = key; }
       else { economy.tier = 'selected'; economy.target = executor; economy.reason = '经济模型未配置凭据，沿用原模型'; }

@@ -141,6 +141,7 @@ fn lane(command: &str) -> Option<Lane> {
         "mcp_list_prompts" |
         "process_status" |
         "process_status_summaries" |
+        "discard_model_credential" |
         "get_api_key" |
         "list_configured_providers" |
         "get_mcp_headers" |

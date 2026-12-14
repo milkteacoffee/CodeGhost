@@ -28,7 +28,7 @@ import { configTestFailure } from './configFailurePresentation';
 import { providerById } from '../data/providers';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 import { approvedHttpTransportOrigin, curlProviderFetch, isCurlFallbackEligible, nativeProviderFetch, shouldPreferCurlTransport, shouldUseNativeProviderTransport } from './curlTransport';
-import { getApiKey, isTauri } from './keyring';
+import { getModelCredential, withModelCredential, isTauri } from './keyring';
 import { isLocalModelProvider } from './localModelServices';
 import { hasModelAccess, isTextOnlyLocalModel } from './providerConfig';
 import { endpointConfigurationError, buildModelEndpoint, type ModelProtocol, buildFailoverCandidates, getConfiguredModels, getProviderOverride, getPricing, getConfiguredHeaders, getEffectiveEndpoint, getEffectiveProtocol, getProviderHealth, isModelRouteUnavailable, isProviderRouteUnavailable, markProviderBalanceExhausted, recordModelSuccess, recordProviderFailure, recordProviderSuccess } from './providerConfig';
@@ -572,7 +572,7 @@ async function executeChatDetailed(
     let candidateKey: string;
     try {
       candidateKey = candidate.providerId === providerId && apiKey !== undefined
-        ? apiKey : await getApiKey(candidate.providerId);
+        ? apiKey : await getModelCredential(candidate.providerId);
     } catch (error) {
       signal?.throwIfAborted();
       lastError = error; // 本机凭据故障不是供应商故障，不污染健康状态。
@@ -1773,15 +1773,17 @@ async function nativeProviderFetchWithTimeout(input: string, init: RequestInit, 
 export interface ProviderFetchOptions { replay?: boolean; binary?: boolean; timeoutMs?: number; connectTimeoutMs?: number; insecureHttpOrigin?: string; trace?: ModelTraceContext }
 export function providerFetch(input: string, init: RequestInit, options: ProviderFetchOptions = {}): Promise<Response> {
   assertModelEgress(input);
-  return modelTraceFetch(input, init, () => providerFetchInternal(input, init, options), options.trace);
+  return modelTraceFetch(input, init, () => withModelCredential(input, init, (request, brokered) =>
+    providerFetchInternal(input, request, options, brokered)), options.trace);
 }
-function providerFetchInternal(input: string, init: RequestInit, options: ProviderFetchOptions): Promise<Response> {
+function providerFetchInternal(input: string, init: RequestInit, options: ProviderFetchOptions, brokered = false): Promise<Response> {
   const runtime = typeof window === 'undefined' ? undefined
     : window as Window & { __CODEGHOST_TEST__?: boolean; __CODEGHOST_HEADLESS__?: boolean; __CODEGHOST_NATIVE_RUNTIME__?: boolean };
   if (runtime?.__CODEGHOST_NATIVE_RUNTIME__) {
     const insecureHttpOrigin = options.insecureHttpOrigin ?? approvedHttpTransportOrigin(input);
     return globalThis.fetch(input, { ...init, insecureHttpOrigin } as RequestInit);
   }
+  if (brokered) return nativeProviderFetch(input, init, options);
   const fetchRuntime = runtime?.__CODEGHOST_TEST__ || runtime?.__CODEGHOST_HEADLESS__;
   if (!isTauri() || fetchRuntime) return globalThis.fetch(input, init);
   if (shouldUseNativeProviderTransport(input)) return nativeProviderFetch(input, init, options);

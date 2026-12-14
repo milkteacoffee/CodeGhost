@@ -114,11 +114,13 @@ fn is_local_ollama_pull(method: &str, url: &url::Url) -> bool {
 }
 
 async fn send_approved_http(
-    request: CurlProviderRequest,
+    mut request: CurlProviderRequest,
     body: Vec<u8>,
     channel: tauri::ipc::Channel<CurlStreamEvent>,
 ) -> Result<CurlProviderResponse, String> {
     let url = url::Url::parse(&request.url).map_err(|_| "HTTP_TRANSPORT: 地址无效")?;
+    let mut shield=crate::model_broker::inject(&request.method,&request.url,&request.body,&mut request.headers)?;
+    if shield.active() && request.body_base64.is_some(){return Err("模型凭据仅允许文本请求".into())}
     let model_pull = is_local_ollama_pull(&request.method, &url);
     let max_timeout_ms = if model_pull { MAX_OLLAMA_PULL_TIMEOUT_MS } else { MAX_PROVIDER_TIMEOUT_MS };
     let mut client = Client::builder()
@@ -134,8 +136,9 @@ async fn send_approved_http(
         .timeout(Duration::from_millis(
             request.timeout_ms.unwrap_or(MAX_PROVIDER_TIMEOUT_MS).clamp(1_000, max_timeout_ms),
         ));
-    if is_loopback(&url) {
+    if is_loopback(&url) || shield.active() {
         client = client.no_proxy();
+        if shield.active() && !is_loopback(&url){client=client.dns_resolver(Arc::new(crate::web_fetch::PublicDns));}
     }
     if model_pull {
         client = client.read_timeout(Duration::from_secs(180));
@@ -154,6 +157,7 @@ async fn send_approved_http(
     let headers = response
         .headers()
         .iter()
+        .filter(|(_,v)| shield.safe(v.as_bytes()))
         .filter_map(|(name, value)| {
             value
                 .to_str()
@@ -176,10 +180,12 @@ async fn send_approved_http(
         }
         channel
             .send(CurlStreamEvent::Data {
-                bytes: bytes.to_vec(),
+                bytes: shield.push(&bytes)?,
             })
             .map_err(|_| "HTTP_TRANSPORT: 响应接收已关闭")?;
     }
+    let tail=shield.finish();
+    if !tail.is_empty(){channel.send(CurlStreamEvent::Data{bytes:tail}).map_err(|_|"响应接收已关闭")?;}
     Ok(CurlProviderResponse {
         status,
         status_text: String::new(),

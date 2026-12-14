@@ -60,7 +60,7 @@ import { createConversationGeneration } from '../api/generation/conversation';
 import { modelOutputProfile } from '../api/modelOutput';
 import { ConversationGenerationReview } from './ConversationGenerationReview';
 import { accountTurnUsage, getTurnProviderSnapshot } from '../api/turnAccounting';
-import { getApiKey, isTauri } from '../api/keyring';
+import { getModelCredential, isTauri } from '../api/keyring';
 import { providerById } from '../data/providers';
 import { I } from './Icons';
 import { CodeGhostSprite } from './CodeGhostSprite';
@@ -1665,7 +1665,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       const credential = { providerId: route.providerId, key: '' };
       preflightCredential = credential;
       try {
-        credential.key = (await getApiKey(route.providerId)).trim();
+        credential.key = (await getModelCredential(route.providerId)).trim();
         if (!stillCurrent()) return;
       } catch (error) {
         if (!stillCurrent()) return;
@@ -1784,7 +1784,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     try {
       key = preflightCredential?.providerId === effectiveProviderId
         ? preflightCredential.key
-        : (await getApiKey(effectiveProviderId)).trim();
+        : (await getModelCredential(effectiveProviderId)).trim();
       if (!stillCurrent()) return;
     } catch (error) {
       if (!stillCurrent()) return;
@@ -2498,7 +2498,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     const { providerId: effectiveProviderId, model: effectiveModel } = selectedModelRoute(state, agentProfiles.find(agent => agent.id === selectedAgentId));
     manualCompactionPending.current = true; setManualCompacting(true);
     try {
-      const key = (await getApiKey(effectiveProviderId)).trim();
+      const key = (await getModelCredential(effectiveProviderId)).trim();
       if (!hasModelAccess(effectiveProviderId, key)) { toast('请先连接可用模型，再整理上下文。'); return; }
       const live = getAppSnapshot();
       if (live.mode !== mode || live.sessionId !== session.id) return;

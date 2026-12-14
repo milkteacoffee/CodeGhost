@@ -164,8 +164,11 @@ async fn fetch<'js>(ctx: Ctx<'js>, raw: String, callback: Function<'js>) -> rqui
     if raw.len() > 34 * 1024 * 1024 {
         return Err(rquickjs::Exception::throw_range(&ctx, "请求参数过长"));
     }
-    let request: Request = serde_json::from_str(&raw)
+    let mut request: Request = serde_json::from_str(&raw)
         .map_err(|_| rquickjs::Exception::throw_type(&ctx, "请求参数无效"))?;
+    let mut shield=crate::model_broker::inject(&request.method,&request.url,request.body.as_deref().unwrap_or(""),&mut request.headers)
+        .map_err(|e|rquickjs::Exception::throw_type(&ctx,&e))?;
+    if shield.active() && request.body_base64.is_some(){return Err(rquickjs::Exception::throw_type(&ctx,"模型凭据仅允许文本请求"));}
     let (url, method, headers) =
         checked(&request).map_err(|error| rquickjs::Exception::throw_type(&ctx, &error))?;
     // 回环服务必须直连：系统代理可能在客户端取消后继续持有到本地服务的连接。
@@ -173,7 +176,8 @@ async fn fetch<'js>(ctx: Ctx<'js>, raw: String, callback: Function<'js>) -> rqui
     let loopback = url.host_str().and_then(|host| host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
         .is_some_and(|ip| ip.is_loopback());
     let builder = reqwest::Client::builder();
-    let builder = if loopback { builder.no_proxy() } else { builder };
+    let builder = if loopback { builder.no_proxy() }
+        else if shield.active(){builder.no_proxy().dns_resolver(Arc::new(crate::web_fetch::PublicDns))} else { builder };
     let client = builder
         // 每次 fetch 独立持有客户端，不复用连接；取消后不能把连接留给后台空闲池。
         .pool_max_idle_per_host(0)
@@ -207,6 +211,7 @@ async fn fetch<'js>(ctx: Ctx<'js>, raw: String, callback: Function<'js>) -> rqui
     let headers: Vec<_> = response
         .headers()
         .iter()
+        .filter(|(_,v)| shield.safe(v.as_bytes()))
         .map(|(name, value)| {
             (
                 name.as_str(),
@@ -232,10 +237,13 @@ async fn fetch<'js>(ctx: Ctx<'js>, raw: String, callback: Function<'js>) -> rqui
                 "响应体超过 32 MiB 上限",
             ));
         }
-        for bytes in chunk.chunks(16 * 1024) {
+        let filtered=shield.push(&chunk).map_err(|e|rquickjs::Exception::throw_message(&ctx,&e))?;
+        for bytes in filtered.chunks(16 * 1024) {
             event(&callback, json!({"kind":"data", "bytes":bytes})).await?;
         }
     }
+    let tail=shield.finish();
+    if !tail.is_empty(){event(&callback,json!({"kind":"data","bytes":tail})).await?;}
     event(&callback, json!({"kind":"done"})).await
 }
 

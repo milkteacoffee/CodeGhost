@@ -388,7 +388,19 @@ fn dispatch(store: &PersistentKvStore, workspace: Option<&WorkspaceState>, lease
         "get_runtime_environment" | "shell_runtime_environment" => crate::shell_backend::environment(store),
         "inspect_container_operation" => crate::container_shell::inspect_operation(store, workspace.ok_or("容器状态核对缺少任务工作区")?,
             argument(&args,"workspacePath")?, argument(&args,"operationId")?),
-        "get_api_key" => Ok(json!(resolve_key(argument(&args, "providerId")?)?)),
+        "get_api_key" => {
+            let id=argument(&args,"providerId")?;
+            let key=resolve_key(id)?;
+            Ok(json!(if args["modelOnly"]==true { crate::model_broker::reference(id,key) } else { key }))
+        }
+        "prepare_model_credential" => {
+            let id=argument(&args,"providerId")?;
+            Ok(json!(crate::model_broker::issue(store,id,argument(&args,"url")?,argument(&args,"body")?,resolve_key(id)?)?))
+        }
+        "discard_model_credential" => {
+            crate::model_broker::discard_model_credential(argument(&args,"ticket")?.to_owned());
+            Ok(Value::Null)
+        },
         "list_configured_providers" => {
             let ids = args.get("providerIds").and_then(Value::as_array).ok_or("providerIds 必须是数组")?;
             if ids.len() > 256 { return Err("供应商列表超过安全上限".into()); }

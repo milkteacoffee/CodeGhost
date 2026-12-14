@@ -29,7 +29,6 @@ pub fn set_api_key(provider_id: String, api_key: String) -> Result<(), String> {
 }
 
 /// 读取某个 provider 的 API Key；未配置返回 None
-#[tauri::command]
 pub fn get_api_key(provider_id: String) -> Result<Option<String>, String> {
     let entry = Entry::new(SERVICE, &provider_id).map_err(|e| format!("Keyring 错误: {e}"))?;
     match entry.get_password() {

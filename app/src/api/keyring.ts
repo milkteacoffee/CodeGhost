@@ -119,6 +119,36 @@ export async function getApiKey(providerId: string): Promise<string> {
   return readApiKey(providerId);
 }
 
+/** 对话只取供应商引用，最终目标和正文确定后才签发短期单次凭据。 */
+export async function getModelCredential(providerId: string): Promise<string> {
+  if (!isTauri() || isLocalModelProvider(providerId) && !getProviderOverride(providerId).localAuth) return '';
+  try {
+    const value = await invoke('get_api_key', { providerId, modelOnly: true });
+    return typeof value === 'string' ? value : '';
+  } catch (error) { throw keyringError('read', providerId, error); }
+}
+
+export async function withModelCredential(url: string, init: RequestInit, send: (request: RequestInit, brokered: boolean) => Promise<Response>) {
+  const headers = new Headers(init.headers);
+  for (const name of ['authorization', 'x-api-key', 'x-goog-api-key']) {
+    const prefix = name === 'authorization' ? 'Bearer ' : '';
+    const value = headers.get(name) ?? '';
+    if (!value.startsWith(prefix)) continue;
+    const marker = /^(?:sk-(?:sp|ws)-)?cg-model-ref:(.+)$/.exec(value.slice(prefix.length));
+    if (!marker) continue;
+    if (typeof init.body !== 'string' || init.method !== 'POST') throw new Error('模型凭据用途不匹配');
+    init.signal?.throwIfAborted();
+    const ticket = await invoke('prepare_model_credential', { providerId: marker[1], url, body: init.body });
+    if (typeof ticket !== 'string' || !/^cg-ticket-[a-f0-9]{64}$/.test(ticket)) throw new Error('无法获取模型请求凭据');
+    try {
+      init.signal?.throwIfAborted();
+      headers.set(name, prefix + ticket);
+      return await send({ ...init, headers, redirect: 'error' }, true);
+    } finally { await invoke('discard_model_credential', { ticket }).catch(() => undefined); }
+  }
+  return send(init, false);
+}
+
 /** 保存 API Key */
 export async function setApiKey(providerId: string, key: string): Promise<void> {
   if (!key) {

@@ -31,7 +31,7 @@ import { createIdeTrajectory } from './ideTrajectory';
 import { getReasoningCapability } from './modelReasoning';
 import { resolveIdeReasoning, type IdeReasoning } from './ideReasoning';
 import { getTaskChanges } from './taskChanges';
-import { getApiKey, listConfiguredProviders } from './keyring';
+import { getModelCredential, listConfiguredProviders } from './keyring';
 import { ideConfiguration, type IdeConfigurationRequest } from './ideConfiguration';
 import { inspectIdeModelRoute, ideModelContextLimit } from './ideModelRoute';
 import { sessionContextUsage } from './contextUsage';
@@ -329,7 +329,7 @@ export async function runNativeHeadless(
     if (!providerId || !model) {
       result = failure(3, '未配置供应商或模型，请先在设置 → 模型完成配置');
     } else if (compactFocus !== undefined && session) {
-      const apiKey = await getApiKey(providerId);
+      const apiKey = await getModelCredential(providerId);
       if (!hasModelAccess(providerId, apiKey)) result = failure(3, '压缩所需模型未连接');
       else {
         const compacted = await compactNativeSession(session, { providerId, model, apiKey, focus: compactFocus,
