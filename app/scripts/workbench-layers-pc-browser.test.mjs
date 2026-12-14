@@ -51,6 +51,10 @@ function supplement(){
         ...Array.from({length:200},(_,i)=>({name:'large-'+i+'.ts',path:'large-'+i+'.ts',directory:false})),
       ]};
       if(r.action==='list')return {path:r.path,entries:f.emptyDirectory?[]:r.path?[{name:'inside.md',path:'nested/inside.md',directory:false}]:[{name:'nested',path:'nested',directory:true},{name:'demo.ts',path:'demo.ts',directory:false}],omitted:!!f.omittedDirectory};
+      if(r.action==='readPage'){
+        const text='export const localPreview = true;\n';
+        return {text,offset:0,next:null,totalBytes:new TextEncoder().encode(text).length,revision:'d'.repeat(64)};
+      }
       if(r.action==='read'){if(f.failFile){const raw=f.failFile==='string';f.failFile=false;throw raw?'合成非Error文件故障':Error('合成文件暂不可读');}
         return {path:r.path,kind:r.path.endsWith('.png')?'image':'text',content:r.path.endsWith('.png')?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=':'const localPreview = true;\n',truncated:false};}
       return {};

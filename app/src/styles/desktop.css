@@ -1,0 +1,145 @@
+/* Shared desktop surfaces. Keep the user's accent, font sizes and density. */
+#app[data-theme] {
+  --desktop-rail: color-mix(in srgb, var(--ink) 3%, var(--canvas));
+  --desktop-stroke: color-mix(in srgb, var(--ink) 10%, transparent);
+  --desktop-hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --desktop-selected: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+#app[data-theme] .cg-layout .sidebar,
+#app[data-theme] .sidebar-system-tray[data-compact="false"],
+#app[data-theme] .settings-workspace .settings-sidebar {
+  background: var(--desktop-rail);
+}
+#app .sidebar-column { border-right: 1px solid var(--desktop-stroke); }
+#app[data-theme] .sidebar-system-tray[data-compact="false"] {
+  padding-top: 8px;
+  bottom: 8px;
+  border-top: 1px solid var(--desktop-stroke);
+}
+#app .topbar:has(.account-menu) { overflow: visible; z-index: 95; }
+#app .topbar #compact-account-slot:empty { display: none; }
+#app .topbar #compact-account-slot .sidebar-system-tray {
+  position: relative;
+  inset: auto;
+  padding: 0;
+  gap: 2px;
+  background: transparent;
+}
+#app #compact-account-slot :is(.account-identity,.account-settings,.account-identity-avatar) {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+#app #compact-account-slot .sidebar-system-tray .account-menu {
+  max-height: calc(100vh - 60px);
+  overflow: auto;
+}
+#app .sidebar .session-list-toolbar[data-searching="true"] .session-list-tools button:not([aria-expanded]) { display: none; }
+#app .sidebar .session-list-toolbar[data-searching="true"] .session-search-inline { flex: 1; min-width: 0; }
+#app .sidebar .session-folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  border-radius: 5px;
+  padding: 5px 2px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--text-caption);
+  font-weight: 500;
+}
+#app .sidebar .session-folder-toggle svg { flex: none; }
+#app .sidebar .session-folder-toggle[aria-expanded="true"] .session-disclosure { transform: rotate(90deg); }
+#app .sidebar .session-folder-toggle:not([aria-disabled="true"]):hover { color: var(--ink); background: var(--desktop-hover); }
+#app .sidebar .session-folder-toggle[aria-disabled="true"] { opacity: 1; cursor: default; }
+#app .sidebar .conversation-session-group > div:first-child { padding: 1px 8px 1px 2px; }
+#app .sidebar .session-managed-row .session-row-actions { top: 50%; bottom: auto; transform: translateY(-50%); }
+#app .sidebar .session-managed-row .session-row-actions .icon-btn { width: 23px; height: 26px; }
+#app .sidebar .session-managed-row > .session-item.active { background: var(--desktop-selected); }
+#app .sidebar .cg-workspace-navigation button:hover { background: var(--desktop-hover); }
+#app .chat .composer--landing .new-conversation-heading { gap: 10px; padding-bottom: 22px; }
+#app .chat .composer--landing .new-conversation-heading strong { font-size: 25px; letter-spacing: 0; }
+#app .chat .composer--landing .new-conversation-mark { width: 40px; height: 40px; }
+#app .chat .composer--landing .new-conversation-mark > * { width: 100%; height: 100%; }
+#app .chat .composer--landing .quick-start-suggestions button {
+  border: 1px solid var(--desktop-stroke);
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 8px;
+  box-shadow: none;
+}
+#app .chat .composer--landing .quick-start-suggestions button:hover { background: var(--desktop-hover); }
+#app[data-theme] .chat .chat-head { border-bottom: 1px solid var(--desktop-stroke); }
+#app .chat .chat-head + .hairline { display: none; }
+#app[data-theme] .chat .chat-message-list .msg-user .bubble {
+  background: var(--desktop-hover);
+  border: 1px solid var(--desktop-stroke);
+  color: var(--ink);
+}
+#app .chat .assistant-response .response-table table :is(td,th) {
+  border: 0;
+  border-bottom: 1px solid var(--desktop-stroke);
+  padding: 9px 10px;
+}
+#app .chat .assistant-response .response-table table th { background: transparent; font-weight: 600; }
+#app .chat .assistant-response .response-table table :is(td,th):first-child { padding-left: 2px; }
+#app .chat .assistant-response .response-markdown h1.md-heading { font-size: 1.35em; }
+#app .chat .assistant-response .response-markdown h2.md-heading { font-size: 1.22em; }
+#app .chat .assistant-response .response-markdown h3.md-heading { font-size: 1.12em; }
+#app .chat .composer .cg-composer-toolbar .icon-btn:hover { background: var(--desktop-hover); }
+#app[data-theme] .modal.approval-modal {
+  width: min(460px, calc(100vw - 36px));
+  max-height: calc(100vh - 56px);
+  border-radius: 10px;
+  border: 1px solid var(--desktop-stroke);
+}
+#app .approval-modal .modal-title { font-size: 16px; font-weight: 600; }
+#app .approval-modal .modal-body { padding: 16px 20px; overflow: auto; }
+#app .approval-modal .approval-risk {
+  font-weight: 600;
+  color: var(--conversation-warning-text);
+  font-size: var(--text-caption);
+  padding: 3px 8px;
+  background: color-mix(in srgb,var(--warning) 12%,transparent);
+  border-radius: 6px;
+}
+#app .right-panel .right-panel-tabs {
+  height: 44px;
+  min-height: 44px;
+  background: var(--desktop-rail);
+  border-bottom: 1px solid var(--desktop-stroke);
+}
+#app .right-panel .right-panel-tabs button[aria-selected="true"] { border-color: var(--ink-2); }
+#app .right-panel .workspace-file-tree { background: var(--desktop-rail); }
+#app .right-panel .workspace-filter { margin: 6px; border: 1px solid var(--desktop-stroke); border-radius: 6px; }
+#app .automation-dashboard > div { max-width: 980px; }
+#app .automation-dashboard #automation-title { font-size: 22px; letter-spacing: 0; }
+#app .automation-dashboard .automation-search-field,
+#app .automation-dashboard .automation-view-tabs { border-radius: 8px; box-shadow: none; border: 1px solid var(--desktop-stroke); }
+#app .automation-dashboard .automation-empty > span:first-child { background: transparent; height: 48px; margin-bottom: 12px; }
+#app[data-theme] .settings-workspace.modal-settings .settings-sidebar { border-right: 1px solid var(--desktop-stroke); }
+#app[data-theme] .settings-workspace.modal-settings .settings-tabs button[role="tab"] { border-radius: 6px; min-height: 32px; padding-block: 5px; }
+#app[data-theme] .settings-workspace.modal-settings .settings-tabs button[aria-selected="true"] { background: var(--desktop-selected); }
+#app[data-theme] .settings-workspace.modal-settings .settings-page-heading h1 { font-size: 22px; letter-spacing: 0; }
+#app[data-theme] .settings-workspace.modal-settings .settings-card { border-radius: 8px; box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #app[data-reduced-motion="false"] :is(.session-folder-toggle,.session-disclosure,.cg-session-button,.cg-composer-surface,.icon-btn) {
+    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, transform 120ms ease;
+  }
+}
+#app[data-theme] .command-palette {
+  display: flex;
+  flex-direction: column;
+  max-height: 76vh;
+  border-radius: 10px;
+  border-color: var(--desktop-stroke);
+}
+#app .command-palette .command-list { overflow-y: auto; min-height: 0; padding-inline: 8px; }
+#app .command-palette .command-item.active { background: var(--desktop-selected); color: var(--ink); }
+#app .command-palette .command-item { border-radius: 6px; min-width: 0; }
+#app .command-palette .command-item > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+#app .command-palette .command-item small { color: var(--ink-3); }

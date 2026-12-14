@@ -109,6 +109,7 @@ function WorkbenchTopBar() {
       </Tooltip>}
       {!firstConversation && state.sideTab !== 'tasks' && <ProjectTools />}
       <BackgroundManager />
+      <div id="compact-account-slot" />
       </div>
       <div className="topbar-center">
         <Tooltip label="CodeGhost" description="AI 原生开发工作台：在一个会话里理解代码、执行任务并审查结果。" placement="bottom">

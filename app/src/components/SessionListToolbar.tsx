@@ -21,7 +21,7 @@ export function SessionListToolbar({ count, query, onQueryChange, managing, onMa
     const outside = (event: MouseEvent) => {
       // 展开时搜索SVG会被关闭图标替换，原始target可能已脱离DOM；事件路径仍保留真实归属。
       const path = event.composedPath();
-      const groupToggle = path.some(target => target instanceof Element && target.matches('.conversation-group-heading, .project-session-group > summary'));
+      const groupToggle = path.some(target => target instanceof Element && target.matches('.conversation-group-heading, .session-folder-toggle, .project-session-group > summary'));
       // 分组展开只改变列表可见性；保留查询，才能展开后继续选择匹配的归档记录。
       if (root.current && !path.includes(root.current) && !groupToggle) close();
     };

@@ -21,9 +21,18 @@
   .cg-local-files > header > :is(strong,span) { display:none; }
   .cg-local-files > header { justify-content: space-between; }
 }
-@container file-list (max-width: 235px) {
+@container file-list (min-width: 154px) and (max-width: 276px) {
   .workspace-file-tree .cg-local-files > header {
-    display:grid; grid-template-columns: repeat(4,minmax(24px,1fr)); gap: 3px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(22px, 1fr));
+    gap: 0;
+    padding-inline: 0;
+  }
+  .workspace-file-tree .cg-local-files > header button { min-width: 0; width: 100%; padding: 2px; }
+}
+@container file-list (width < 154px) {
+  .workspace-file-tree .cg-local-files > header {
+    display:grid; grid-template-columns: repeat(auto-fit,minmax(26px,1fr)); gap: 3px;
   }
   .cg-local-files > header button { min-width: 24px; }
 }

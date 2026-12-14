@@ -77,8 +77,16 @@ export function CommandPalette() {
   }, [open, selected, filtered]);
   if (!open) return null;
   return <div className="command-palette-mask" onMouseDown={event => { if (event.target === event.currentTarget) setOpen(false); }}><section ref={dialogRef} className="command-palette" role="dialog" aria-modal="true" aria-label="命令面板" tabIndex={-1}>
-    <div className="command-search"><I name="i-search" size={16} /><input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索操作或设置…" aria-label="搜索命令" onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setSelected(value => Math.max(0, Math.min(filtered.length - 1, value + 1))); } if (event.key === 'ArrowUp') { event.preventDefault(); setSelected(value => Math.max(0, value - 1)); } if (event.key === 'Enter') { event.preventDefault(); execute(filtered[selected]); } if (event.key === 'Escape') setOpen(false); }} /><kbd>Esc</kbd></div>
-    <div ref={listRef} className="command-list" role="listbox" aria-busy={loadingExtensions}>{filtered.map((item, index) => <Tooltip key={item.id} label={item.label} description={item.description} shortcut={item.shortcut} placement="right" delay={650}><button className={`command-item ${selected === index ? 'active' : ''}`} role="option" aria-selected={selected === index} onMouseDown={event => event.preventDefault()} onMouseEnter={() => setSelected(index)} onClick={() => execute(item)}><span className="command-icon"><I name={item.icon} size={15} /></span><span><strong>{item.label}</strong><small>{item.description}</small></span>{item.shortcut && <kbd>{item.shortcut}</kbd>}</button></Tooltip>)}{!filtered.length && <div className="command-empty">{loadingExtensions ? '正在读取项目文件夹扩展…' : '没有匹配的命令'}</div>}</div>
+    <div className="command-search"><I name="i-search" size={16} /><input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索操作或设置…" aria-label="搜索命令"
+      role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="command-options"
+      aria-activedescendant={filtered[selected] ? 'command-option-' + selected : undefined}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) {
+          event.stopPropagation();
+          return;
+        }
+        if (event.key === 'ArrowDown') { event.preventDefault(); setSelected(value => Math.max(0, Math.min(filtered.length - 1, value + 1))); } if (event.key === 'ArrowUp') { event.preventDefault(); setSelected(value => Math.max(0, value - 1)); } if (event.key === 'Enter') { event.preventDefault(); execute(filtered[selected]); } if (event.key === 'Escape') setOpen(false); }} /><kbd>Esc</kbd></div>
+    <div ref={listRef} id="command-options" className="command-list" role="listbox" aria-busy={loadingExtensions}>{filtered.map((item, index) => <Tooltip key={item.id} label={item.label} description={item.description} shortcut={item.shortcut} placement="right" delay={650}><button className={`command-item ${selected === index ? 'active' : ''}`} role="option" id={'command-option-' + index} tabIndex={-1} aria-selected={selected === index} onMouseDown={event => event.preventDefault()} onMouseEnter={() => setSelected(index)} onClick={() => execute(item)}><span className="command-icon"><I name={item.icon} size={15} /></span><span><strong>{item.label}</strong><small>{item.description}</small></span>{item.shortcut && <kbd>{item.shortcut}</kbd>}</button></Tooltip>)}{!filtered.length && <div className="command-empty">{loadingExtensions ? '正在读取项目文件夹扩展…' : '没有匹配的命令'}</div>}</div>
     <footer className="command-footer"><span>↑↓ 选择</span><span>Enter 执行</span><span>{shortcuts.palette || 'Ctrl+Shift+P'} 打开</span></footer>
   </section></div>;
 }

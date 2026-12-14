@@ -63,7 +63,7 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 5%, transparent);
 }
 #app .cg-composer-surface:focus-within {
-  border-color: var(--workbench-focus);
+  border-color: color-mix(in srgb, var(--ink) 33%, var(--hairline-2));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 #app .cg-composer-editor { line-height: 1.6; caret-color: var(--accent); }
@@ -173,7 +173,7 @@
 #app[data-theme] .topbar {
   height: 38px;
   min-height: 38px;
-  background: var(--surface-shell);
+  background: var(--desktop-rail);
   border-bottom: 1px solid var(--hairline);
 }
 #app[data-theme] .topbar .brand-name { font-size: var(--text-control); font-weight: 600; letter-spacing: 0; }
@@ -239,17 +239,17 @@
   max-width: calc(var(--conversation-width) + 2 * var(--conversation-inset));
   padding: 10px var(--conversation-inset) 18px;
 }
-#app[data-theme] .chat .composer:not(.composer--landing) > .cg-composer-surface {
+#app[data-theme] .chat .composer > .cg-composer-surface {
   padding: 10px 14px 11px;
   gap: 6px;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1px solid var(--hairline-2);
   background: var(--surface-1);
   box-shadow: 0 2px 8px #00000009;
 }
-#app[data-theme] .chat .composer:not(.composer--landing) > .cg-composer-surface:focus-within {
+#app[data-theme] .chat .composer > .cg-composer-surface:focus-within {
   border-color: var(--workbench-focus);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 9%, transparent);
+  box-shadow: 0 3px 14px #0000000d;
 }
 #app .chat .composer:not(.composer--landing) #chatInput {
   min-height: 28px;
@@ -277,7 +277,7 @@
   height: auto;
 }
 #app[data-theme] .sidebar .session-managed-row > .session-item.cg-session-button {
-  padding: 5px 10px 5px 26px !important;
+  padding: 4px 10px 4px 32px !important;
   border-radius: 7px;
   gap: 7px;
 }
@@ -304,8 +304,8 @@
 #app .chat .assistant-response .response-markdown > :first-child { margin-top: 0; }
 #app .chat .assistant-response .response-markdown .response-table {
   margin-block: 14px;
-  border-radius: 8px;
-  border: 1px solid var(--hairline);
+  border-radius: 0;
+  border: 0;
   overflow: auto;
 }
 #app .chat .assistant-response .response-table table { margin: 0; width: 100%; }
@@ -316,7 +316,7 @@
   line-height: 1.55;
   text-align: start;
 }
-#app .chat .assistant-response .response-table th { font-weight: 550; color: var(--ink); background: var(--surface-2); }
+#app .chat .assistant-response .response-table th { font-weight: 550; color: var(--ink); background: transparent; }
 #app .chat .assistant-response .response-table :is(th,td):first-child:nth-last-child(2) { width: 34%; }
 #app .chat .assistant-response .response-table tr:last-child td { border-bottom: 0; }
 #app .chat .assistant-response .response-markdown .response-code-block {

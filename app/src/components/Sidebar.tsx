@@ -184,11 +184,11 @@ export function Sidebar() {
           <Tooltip label="退出批量管理" description="取消所有选择。" placement="right"><button type="button" className="icon-btn" aria-label="退出批量管理" onClick={() => { setManaging(false); setSelectedIds([]); }}><I name="i-x" size={13} /></button></Tooltip>
       </div>}
       <div className="side-scroll">
-          <SessionNavigationGroup title="普通对话" count={conversationGroups.ordinary.length}>
+          <SessionNavigationGroup searching={Boolean(normalizedQuery)} title="普通对话" count={conversationGroups.ordinary.length}>
           {conversationGroups.ordinary.map(sessionRow)}
           {!conversationGroups.ordinary.length && <div className="empty-side compact">{normalizedQuery ? '没有匹配的普通对话' : '暂无普通对话'}</div>}
           </SessionNavigationGroup>
-          {conversationGroups.projects.map(group => <SessionNavigationGroup key={group.key} title={group.name}
+          {conversationGroups.projects.map(group => <SessionNavigationGroup searching={Boolean(normalizedQuery)} key={group.key} title={group.name}
             path={group.path} count={group.sessions.length}>{group.sessions.map(sessionRow)}</SessionNavigationGroup>)}
         <ConversationSessionGroup kind="archived" count={visibleArchivedSessions.length} query={normalizedQuery} expanded={archivedExpanded}
           onExpandedChange={expanded => {

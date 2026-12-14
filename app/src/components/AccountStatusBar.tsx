@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Settings } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAccountStatus, logoutAccount, onAccountCallback, openAccountHome, openAccountLogin,
@@ -10,7 +11,7 @@ import { Tooltip } from './Tooltip';
 import { useBoundedMenu } from './useBoundedMenu';
 import './workspace-chrome.css';
 
-/** 左下角唯一的账号入口；侧栏收起时保留紧凑入口，避免首个会话无法登录或设置。 */
+/** 侧栏收起时将账号入口放到顶栏，避开编辑器与发送工具。 */
 export function AccountStatusBar({ compact = false }: { compact?: boolean }) {
   const dispatch = useAppDispatch();
   const toast = useToast();
@@ -28,7 +29,7 @@ export function AccountStatusBar({ compact = false }: { compact?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  useBoundedMenu(panel, { anchorRef: root, side: 'top', gap: 10, onDismiss: () => setMenuOpen(false) });
+  useBoundedMenu(panel, { anchorRef: root, side: compact ? 'bottom' : 'top', gap: 10, onDismiss: () => setMenuOpen(false) });
 
   const applyProfile = useCallback((profile: AccountProfile) => {
     setAccount(profile); setAvatarFailed(false); setRevision(Date.now());
@@ -158,7 +159,9 @@ export function AccountStatusBar({ compact = false }: { compact?: boolean }) {
   const avatar = account.avatarUrl
     ? `${account.avatarUrl}${account.avatarUrl.includes('?') ? '&' : '?'}codeghost_profile=${revision}` : '';
 
-  return <div className="sidebar-system-tray" data-compact={compact} aria-label="用户身份与系统入口">
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSlot(document.getElementById('compact-account-slot')); }, []);
+  const tray = <div className="sidebar-system-tray" data-compact={compact} aria-label="用户身份与系统入口">
     <div className="sidebar-account account-menu-wrap" ref={root}>
       <Tooltip label={account.loggedIn ? name : '登录/同步账号'} description={accountError || undefined} placement="top">
         <button type="button" ref={trigger} className={'account-identity ' + (account.loggedIn ? 'signed-in' : 'signed-out')}
@@ -183,4 +186,5 @@ export function AccountStatusBar({ compact = false }: { compact?: boolean }) {
     </div>
     <Tooltip label="设置" description="主题、模型与应用偏好" placement="top"><button type="button" className="account-settings" aria-label="打开设置" onClick={openSettings}><Settings size={18} strokeWidth={1.5} aria-hidden="true" /></button></Tooltip>
   </div>;
+  return compact && slot ? createPortal(tray, slot) : tray;
 }

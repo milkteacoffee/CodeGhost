@@ -201,7 +201,7 @@ export function Tooltip({
   const timerRef = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const disabledChild = isValidElement(children) && children.props.disabled === true;
-  const [position, setPosition] = useState<TooltipPosition>({ left: 0, top: 0, placement, arrow: 20 });
+  const [position, setPosition] = useState<TooltipPosition | null>(null);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -213,6 +213,7 @@ export function Tooltip({
   const hide = useCallback(() => {
     clearTimer();
     releaseTooltip(hide);
+    setPosition(null);
     setOpen(false);
   }, [clearTimer]);
 
@@ -236,8 +237,9 @@ export function Tooltip({
   useEffect(() => { hide(); }, [disabledChild, hide]);
   useEffect(() => { if (suppressed) hide(); }, [suppressed, hide]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
+    updatePosition();
     const frame = window.requestAnimationFrame(updatePosition);
     const bubble = tooltipRef.current;
     const observer = new ResizeObserver(updatePosition);
@@ -279,7 +281,9 @@ export function Tooltip({
     'aria-describedby': [existingDescribedBy, open ? id : ''].filter(Boolean).join(' ') || undefined,
     onMouseEnter: mergeHandlers(childProps.onMouseEnter as ((event: ReactMouseEvent<HTMLElement>) => void) | undefined, () => show()),
     onMouseLeave: mergeHandlers(childProps.onMouseLeave as ((event: ReactMouseEvent<HTMLElement>) => void) | undefined, hide),
-    onFocus: mergeHandlers(childProps.onFocus as ((event: FocusEvent<HTMLElement>) => void) | undefined, () => show(true)),
+    onFocus: mergeHandlers(childProps.onFocus as ((event: FocusEvent<HTMLElement>) => void) | undefined, event => {
+      if (!event.currentTarget.hasAttribute('data-dialog-initial')) show(true);
+    }),
     onBlur: mergeHandlers(childProps.onBlur as ((event: FocusEvent<HTMLElement>) => void) | undefined, hide),
     onClick: mergeHandlers((disabledChild ? undefined : childProps.onClick) as
       ((event: ReactMouseEvent<HTMLElement>) => void) | undefined, hide),

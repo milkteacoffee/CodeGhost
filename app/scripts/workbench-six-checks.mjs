@@ -39,6 +39,7 @@ export async function checkWorkbenchSix(page, out) {
     await page.evaluate(()=>{window.__interactionBackend.manyFiles=false;});
     await button('inside.md').waitFor();
     await page.waitForFunction(() => document.querySelector('.workspace-file-tree').clientWidth >= 180);
+    await page.waitForFunction(()=>document.querySelector('.cg-file-dialog')?.textContent.includes('localPreview'));
     await shot('workspace-dark');
     await button('src/main.ts').click();
     await page.mouse.move(0,0);
@@ -67,6 +68,7 @@ export async function checkWorkbenchSix(page, out) {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth+1), false);
     await page.evaluate(()=>window.__workbenchPC.showApproval(true));
     await page.waitForFunction(()=>document.activeElement?.textContent === '拒绝');
+    assert.equal(await page.getByRole('tooltip').count(),0);
     await shot('approval-light');
     await page.mouse.move(0,0);
     await page.getByRole('tooltip').waitFor({state:'hidden',timeout:1000}).catch(()=>{});

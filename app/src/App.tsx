@@ -2,6 +2,7 @@ import { isConversationSidebarAvailable, isFirstConversation } from './api/first
 import { resolveAppearance, resolveThemeMode } from './api/appearance';
 import './components/appearance-settings.css';
 import './styles/workspace-six.css';
+import './styles/desktop.css';
 import { useSystemAppearance } from './components/useSystemAppearance';
 // ══════════════════════════════════════════════════
 // CodeGhost · 根组件

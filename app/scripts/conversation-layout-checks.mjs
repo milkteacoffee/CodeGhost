@@ -103,4 +103,79 @@ export async function checkConversationLayout(page, out) {
     await search.waitFor({state:'hidden'});
     await button('收起工作面板').click();
   }
+  await checkDesktopViews(page, out);
+}
+
+async function checkDesktopViews(page, out) {
+  const set = payload => page.evaluate(p=>window.__workbenchPC.set(p),payload);
+  const button = name=>page.getByRole('button',{name,exact:true});
+  const shot = async name=>{
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
+    await page.screenshot({path:path.join(out,name+'.png')});
+    console.log(name,await page.evaluate(()=>Array.from(document.querySelectorAll('button, [role="tab"], .settings-content, .cg-composer-toolbar, .chat-head, .sidebar, .chat-body'))
+      .filter(el=>el.clientWidth>0 && el.scrollWidth>el.clientWidth+3)
+      .map(el=>[el.className,el.scrollWidth-el.clientWidth]).slice(0,6)));
+  };
+  await page.setViewportSize({width:1280,height:820});
+  await set({themeMode:'light',sidebarCollapsed:false,reviewCollapsed:true});
+  const folder=page.locator('[data-project-path] .session-folder-toggle').first();
+  await folder.click();
+  assert.equal(await folder.getAttribute('aria-expanded'),'false');
+  await button('搜索会话').click();
+  const search=page.getByRole('searchbox',{name:'搜索会话、任务或历史'});
+  await search.fill('文件');
+  assert.equal(await folder.getAttribute('aria-expanded'),'true');
+  await shot('search');
+  await search.press('Escape');
+  assert.equal(await folder.getAttribute('aria-expanded'),'false');
+  await folder.click();
+  await button('新建对话').click();
+  await page.locator('.new-conversation-heading').waitFor();
+  await shot('start');
+  await set({themeMode:'dark'});
+  await shot('start-dark');
+  await button('打开命令面板').click();
+  const command = page.getByRole('combobox',{name:'搜索命令'});
+  await command.waitFor();
+  await command.press('ArrowDown');
+  assert.equal(await command.getAttribute('aria-activedescendant'),'command-option-1');
+  await command.fill('主题');
+  await command.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+  assert.ok(await command.isVisible());
+  await shot('commands');
+  await command.press('Escape');
+  await command.waitFor({state:'hidden'});
+  await set({sideTab:'tasks'});
+  await page.locator('#automation-workspace[aria-busy="false"]').waitFor();
+  await shot('automation');
+  await page.getByRole('button',{name:/运行记录/}).first().click();
+  const history=page.getByRole('searchbox',{name:'搜索运行记录'});
+  await history.fill('示例');
+  await button('清除任务搜索').click();
+  assert.equal(await history.inputValue(),'');
+  await set({sideTab:'sessions',themeMode:'light',sidebarCollapsed:true});
+  const settings=page.locator('#compact-account-slot .account-settings');
+  await settings.click();
+  assert.ok((await settings.boundingBox()).y<40);
+  await page.locator('.settings-workspace').waitFor();
+  await page.locator('.settings-content').getByText('正在加载设置…').waitFor({state:'hidden'});
+  await page.locator('.settings-content .settings-disclosure-trigger').first().waitFor();
+  await shot('settings');
+  await page.setViewportSize({width:960,height:650});
+  await set({themeMode:'dark'});
+  await shot('settings-dark');
+  const tabs=page.locator('.settings-tabs [role="tab"]');
+  const names=await tabs.evaluateAll(nodes=>nodes.map(node=>node.dataset.section));
+  for(const id of names) {
+    const tab=page.locator('#settings-tab-'+id);
+    await tab.click();
+    await page.waitForFunction(id=>document.querySelector('#settings-tab-'+id)?.getAttribute('aria-selected')==='true',id);
+    await page.locator('.settings-content').getByText('正在加载设置…').waitFor({state:'hidden'});
+    await shot('settings-'+id);
+    assert.ok(await page.locator('.settings-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),id);
+  }
+  console.log('settings tabs',names.length);
+  await page.locator('.settings-back').click();
+  await page.locator('.settings-workspace').waitFor({state:'hidden'});
 }
