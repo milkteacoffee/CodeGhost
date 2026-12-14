@@ -55,7 +55,8 @@ let commandEdits = false;
 let incompleteScan = false;
 let remainingScriptFailures = 1;
 let codeRevision = 0;
-const fixtureVersion = () => ({ runtimeId: 'a'.repeat(64), environmentFingerprint: 'b'.repeat(64), fingerprint: codeRevision.toString(16).padStart(64, '0'), files: 1, capturedAt: 1, scope: 'non-ignored-workspace' });
+const fixtureVersion = () => ({ runtimeId: 'a'.repeat(64), environmentFingerprint: 'b'.repeat(64), mutationRevision: 'c'.repeat(64),
+  fingerprint: codeRevision.toString(16).padStart(64, '0'), files: 1, capturedAt: 1, scope: 'non-ignored-workspace' });
 const invocations: Array<Record<string, any>> = [];
 const isolationCalls: string[] = [];
 const invoke = async (name: string, args?: Record<string, any>) => {

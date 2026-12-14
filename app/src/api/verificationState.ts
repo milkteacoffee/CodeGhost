@@ -2,6 +2,7 @@ import type { VerificationCheck, VerificationRecord } from '../data/types';
 import type { ToolCall } from './tools';
 import { redactCredentialText } from './credentialRedaction';
 import { verificationIdentity } from './verificationIdentity';
+import { mergeReceipt, receiptIdentity } from './verificationReceipts';
 import { commandRecoveryIdentity } from './commandOutcome';
 import { verificationVersionStatus } from './workspaceVersion';
 
@@ -17,9 +18,8 @@ export function createVerificationState(workspace = '', seed?: VerificationRecor
   for (const item of seed?.checks?.length ? seed.checks : seed ? [seed] : []) {
     if (!item.cmd && !item.command && !/^[a-f0-9]{64}$/.test(item.identityDigest || '') && item.status === 'not-run') continue;
     // 旧记录只有展示文本时不能猜测 argv，更不能被任意成功命令销账。
-    const key = item.cmd ? verificationIdentity(item.cmd, item.args || [], item.cwd, workspace)
-      : /^[a-f0-9]{64}$/.test(item.identityDigest || '') ? item.identityDigest! : `legacy:${checks.size}`;
-    checks.set(key, structuredClone(item));
+    const key = receiptIdentity(item, workspace) ?? `legacy:${checks.size}`;
+    checks.set(key, mergeReceipt(checks.get(key), structuredClone(item)));
     if (seed?.platformChecks) required.add(key);
   }
   const snapshot = (repairRounds: number): VerificationRecord | undefined => {

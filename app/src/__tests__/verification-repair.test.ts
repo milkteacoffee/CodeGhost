@@ -25,6 +25,7 @@ let fixtureRevision = 0;
 const fixtureVersion = () => {
   const files = realWorkspace ? [...observeFiles(realWorkspace)].sort() : [['synthetic', String(fixtureRevision)]];
   return { fingerprint: createHash('sha256').update(JSON.stringify(files)).digest('hex'), files: files.length,
+    runtimeId: 'a'.repeat(64), environmentFingerprint: 'b'.repeat(64), mutationRevision: 'c'.repeat(64),
     scope: 'non-ignored-workspace', capturedAt: Date.now() };
 };
 const invoke = async (command: string, args: any = {}) => {

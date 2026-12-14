@@ -16,6 +16,7 @@ const tool = (name: string, args: Record<string, unknown>) => '```tool\n' + JSON
 
 let revision = 0;
 let discoverCount = 0;
+let removeLintAfter = Infinity;
 const discoveryRevisions: number[] = [];
 let staleReceipt = false;
 let editCalls = 0;
@@ -33,7 +34,7 @@ const invoke = createPersistentKvFixture(async (command, args) => {
   if (command === 'discover_project_check_report') {
     discoverCount += 1;
     discoveryRevisions.push(revision);
-    return { checks, unavailable: [] };
+    return { checks: discoverCount > removeLintAfter ? checks.slice(0, 1) : checks, unavailable: [] };
   }
   if (command === 'workspace_code_version') return fingerprint(revision);
   if (command === 'mcp_call_tool' && args?.toolName === 'boundary_write') {
@@ -58,6 +59,7 @@ function arrange(replies: string[], onReply?: (index: number, body: string) => v
   let cursor = 0;
   revision = 0;
   discoverCount = 0;
+  removeLintAfter = Infinity;
   discoveryRevisions.length = 0;
   staleReceipt = false;
   editCalls = 0;
@@ -95,6 +97,23 @@ test('平台运行完整验收组，将失败回灌并在修复后原样复验',
   const quality=restoreCacheTaskState(await readPersistentItem(CACHE_TASK_QUALITY_KEY)).receipts.at(-1)!;
   assert.equal(quality.outcome,'passed');assert(quality.requests>0);assert.equal(quality.contractDigest?.length,64);
   assert(!JSON.stringify(quality).includes(workspacePath));assert(!JSON.stringify(quality).includes('npm'));
+});
+
+test('收尾时删除检查不会让旧命令集合继续通过，续办须实际复验', async () => {
+  arrange([write, '已改代码。', fix, '已修复。', '已通过。']);
+  removeLintAfter = 2;
+  const sessionId = 'discovery-drift';
+  const first = await runAgent('修改代码并验证', { ...options, sessionId });
+  assert.equal(discoverCount, 3);
+  assert.equal(first.verification?.status, 'not-run');
+  assert.match(first.verification!.diagnosticPreview![0], /检查命令/);
+  assert.deepEqual(first.continuationState?.verification?.checks?.map(row => row.status), ['not-run', 'not-run']);
+  arrange(['准备复验。', '检查完成。']);
+  revision = 2;
+  removeLintAfter = 0;
+  const resumed = await runAgent('继续复验', { ...options, sessionId, continuationState: first.continuationState });
+  assert.deepEqual(executions, [['npm', 'test'], ['npm', 'run', 'lint']]);
+  assert.equal(resumed.verification?.status, 'passed');
 });
 
 test('同一验收组的过期回执维持待验证', async () => {

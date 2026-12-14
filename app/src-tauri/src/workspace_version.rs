@@ -38,10 +38,13 @@ fn version(root: PathBuf) -> Result<WorkspaceCodeVersion, String> {
     let before = entry.revision.load(Ordering::SeqCst);
     if entry.captured_revision == before {
         if let Some(value) = &entry.version {
-            let mut current = value.clone();
-            current.environment_fingerprint = crate::verification_environment::fingerprint();
-            current.mutation_revision = crate::verification_watch::stamp(&root)?;
-            return Ok(current);
+            // Never pair the old file fingerprint with a new branch or dependency stamp.
+            if value.mutation_revision == crate::verification_watch::stamp(&root)?
+                && entry.revision.load(Ordering::SeqCst) == before {
+                let mut current = value.clone();
+                current.environment_fingerprint = crate::verification_environment::fingerprint();
+                return Ok(current);
+            }
         }
     }
     let value = WorkspaceSnapshot::capture(&root).code_version().ok_or("代码范围读取不完整；验证版本待核对")?;

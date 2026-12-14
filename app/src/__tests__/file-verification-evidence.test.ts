@@ -17,6 +17,10 @@ test('逐文件验证拒绝非零退出、缺失运行凭据和互相矛盾的�
 });
 
 test('旧记录与当前版本同时缺环境或宿主信息也不能互相证明有效', () => {
+  const linked = { ...version, branchUnverified: true };
+  const result = fileVerificationEvidence('src/a.ts', { ...record, codeVersion: linked }, linked);
+  assert.equal(result.status, 'stale');
+  assert.match(result.detail, /分支/);
   for (const field of ['runtimeId', 'environmentFingerprint', 'mutationRevision'] as const) {
     const partial = { ...version, [field]: undefined };
     assert.equal(fileVerificationStatus('src/a.ts', { ...record, codeVersion: partial }, partial), 'stale');

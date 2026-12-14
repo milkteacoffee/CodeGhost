@@ -6,6 +6,6 @@ export function fixtureVersion(files: ReadonlyMap<string, string>) {
   return {
     fingerprint: createHash('sha256').update(JSON.stringify(sorted)).digest('hex'),
     files: sorted.length, scope: 'non-ignored-workspace', capturedAt: 1,
-    runtimeId: 'a'.repeat(64), environmentFingerprint: 'b'.repeat(64),
+    runtimeId: 'a'.repeat(64), environmentFingerprint: 'b'.repeat(64), mutationRevision: 'c'.repeat(64),
   };
 }

@@ -1,6 +1,7 @@
 import type {VerificationRecord} from '../data/types';
 import {restoreWorkspaceCodeVersion,verificationVersionStatus,type WorkspaceCodeVersion} from './workspaceVersion';
 import {verificationDigest,verificationIdentity} from './verificationIdentity';
+import { trustedPlatformSnapshot } from './projectFactChecks';
 
 const HASH=/^[a-f0-9]{64}$/,UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 export const CACHE_TASK_QUALITY_KEY='codeghost.cache-task-quality.v1';
@@ -56,7 +57,7 @@ export function cacheTaskVerification(record:VerificationRecord|undefined,curren
   if(checks.some(c=>!c.cmd||!Array.isArray(c.args)||verificationVersionStatus(c.codeVersion,current)!=='valid'))return {outcome:'unverified'};
   const identities=checks.map(c=>verificationIdentity(c.cmd!,c.args!,c.cwd,workspace)).sort();
   const contractDigest=verificationDigest(JSON.stringify(identities));
-  if(record.status==='passed'&&record.exitCode===0&&checks.every(c=>c.status==='passed'&&c.exitCode===0))return {outcome:'passed',contractDigest};
+  if(record.status==='passed'&&trustedPlatformSnapshot(record,workspace,current))return {outcome:'passed',contractDigest};
   if(record.status==='failed'&&checks.some(c=>c.status==='failed'&&Number.isInteger(c.exitCode)&&c.exitCode!==0))return {outcome:'failed',contractDigest};
   return {outcome:'unverified'};
 }

@@ -44,6 +44,8 @@ pub struct WorkspaceSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceCodeVersion {
+    #[serde(default)]
+    pub branch_unverified: bool,
     pub mutation_revision: String,
     pub runtime_id: String,
     pub environment_fingerprint: String,
@@ -156,6 +158,7 @@ impl WorkspaceSnapshot {
             hash.update(value.as_bytes());
         }
         Some(WorkspaceCodeVersion { mutation_revision:self.mutation_revision.clone()?,runtime_id: crate::verification_environment::runtime_id().into(),
+            branch_unverified: self.files.contains_key(".git") || Path::new(&self.workspace).join(".git").is_file(),
             environment_fingerprint: self.environment_fingerprint.clone(),
             fingerprint: format!("{:x}", hash.finalize()), files: self.files.len(),
             scope: "non-ignored-workspace".into(), captured_at: std::time::SystemTime::now()

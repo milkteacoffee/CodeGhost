@@ -99,7 +99,8 @@ import { batchPlanChecks, changedPlanPaths, verifyFileBatch } from './planAccept
 import { createVerificationState, pendingVerificationCommands } from './verificationState';
 import { discoverProjectCheckReport, verificationDiscoverySummary } from './verification';
 import { automaticVerificationCalls } from './automaticVerification';
-import { pendingChecks } from './projectFactChecks';
+import { pendingChecks, sameDiscovery } from './projectFactChecks';
+import { discoveryDigest } from './verificationReceipts';
 import { projectFactContext } from './projectFacts';
 import { verificationDigest } from './verificationIdentity';
 import { enforceVerificationGate, mayWriteWorkspace, pendingProjectChecks } from './mandatoryVerification';
@@ -506,6 +507,7 @@ async function runAdmittedAgent(initialUserMessage: string, input: AgentOptions)
         catch (error) { if (getStopUnconfirmed(error)) throw error; options.signal?.throwIfAborted(); }
         const expected = automaticVerificationCalls(taskVerificationRoot, report, raw.verification);
         const record = enforceVerificationGate(taskVerificationRoot, expected, raw.verification, current, { runId: options.runId || input.sessionId || 'task-boundary', paths: ['.'],
+          discovered: automaticVerificationCalls(taskVerificationRoot, report),
           reason: unavailable ? '任务Hook前后工作区观察不完整；改动保持未验证。' : undefined });
         options.onPlatformVerification?.(record);
         raw = { ...raw, verification: record, text: record.status === 'passed' ? raw.text : '任务生命周期发生改动，仍需基于当前版本验证。\n\n' + raw.text };
@@ -1336,6 +1338,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   let frozenVerificationCalls = args.workspacePath && args.verificationSeed
     ? automaticVerificationCalls(verificationRoot!, { checks: [], unavailable: [] }, args.verificationSeed) : [];
   let verificationContractDirty = true;
+  let scheduledDiscovery: string | undefined;
   let verificationRepairBasis: WorkspaceCodeVersion | undefined;
   const blockedVerificationCommands = new Set<string>();
   const editFailures = createEditFailureGuard();
@@ -1368,6 +1371,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
     publishPlatformVerification();
     verificationRequested = false;
     verificationContractDirty = true;
+    scheduledDiscovery = undefined;
   };
   const publishPlatformVerification = () => {
     if (verification?.platformChecks) args.onPlatformVerification?.(verification);
@@ -1855,7 +1859,10 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             if (scheduledVerificationVersion) {
               frozenVerificationCalls = discovered;
               verificationContractDirty = false;
-              toolCalls = discovered;
+              const projectChecks = automaticVerificationCalls(verificationRoot!, report);
+              scheduledDiscovery = discoveryDigest(projectChecks, verificationRoot!);
+              toolCalls = args.verificationSeed && verification === args.verificationSeed
+                ? pendingChecks(discovered, verification, verificationRoot!, scheduledVerificationVersion, projectChecks) : discovered;
               break completeWithoutTools;
             }
           }
@@ -1922,9 +1929,12 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             const version = await readWorkspaceCodeVersion(verificationRoot).catch(() => undefined);
             signal?.throwIfAborted();
             if (version && verificationVersionStatus(verification.codeVersion, version) === 'valid') {
+              scheduledDiscovery = discoveryDigest(discovered, verificationRoot);
               const checked = enforceVerificationGate(verificationRoot, discovered, verification, version, {
                 runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: changedFiles.size ? [...changedFiles] : ['.'] });
-              const missing = pendingProjectChecks(discovered, checked, verificationRoot);
+              const missing = args.verificationSeed && verification === args.verificationSeed
+                && !sameDiscovery(discovered, verification, verificationRoot)
+                ? discovered : pendingProjectChecks(discovered, checked, verificationRoot);
               if (missing.length) {
                 scheduledVerificationVersion = version;
                 frozenVerificationCalls = discovered;
@@ -1943,9 +1953,6 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
 
     awaitingFinalAnswer = true;
     if (scheduledVerificationVersion) {
-      if (args.verificationSeed && verification === args.verificationSeed) {
-        toolCalls = pendingChecks(toolCalls, verification, verificationRoot!, scheduledVerificationVersion);
-      }
       verification = verificationState.expect(toolCalls, verificationRepairPrompts);
       publishPlatformVerification();
     }
@@ -2804,11 +2811,15 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       }
       const discovered = automaticVerificationCalls(verificationRoot, report);
       const expected = discovered.length ? [...frozenVerificationCalls, ...discovered] : [];
+      const changedDiscovery = scheduledDiscovery !== undefined
+        ? scheduledDiscovery !== discoveryDigest(discovered, verificationRoot)
+        : verification && verification === args.verificationSeed && !sameDiscovery(discovered, verification, verificationRoot);
       const finalVersion = await readWorkspaceCodeVersion(verificationRoot).catch(() => undefined);
       signal?.throwIfAborted();
       verification = enforceVerificationGate(verificationRoot, expected, verification, finalVersion,
-        { runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: changedFiles.size ? [...changedFiles] : ['.'],
-          ...(!discovered.length ? { reason: '宿主未发现完整可执行的验证合同，或存在缺失的环境；改动保持未验证。' } : {}) });
+        { runId: args.planRecord?.runId || args.sessionId || 'runtime', paths: changedFiles.size ? [...changedFiles] : ['.'], discovered,
+          reason: !discovered.length ? '宿主未发现完整可执行的验证合同，或存在缺失的环境；改动保持未验证。'
+            : changedDiscovery ? '项目检查命令已变化或缺少历史清单，需要重新验证。' : undefined });
       needsVerification = verification.status !== 'passed';
       args.onPlatformVerification?.(verification);
     }

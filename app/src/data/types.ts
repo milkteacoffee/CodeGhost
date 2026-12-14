@@ -126,6 +126,8 @@ export interface VerificationRecord extends VerificationCheck {
   checks?: VerificationCheck[];
   /** Local platform-selected check set carried with the same task across runs. */
   platformChecks?: true;
+  /** 宿主发现的命令集合，不包含任务单独追加的检查。 */
+  discoveryDigest?: string;
 }
 
 export interface Message {

@@ -11,7 +11,7 @@ import { ContinuationCheckpoints } from '../api/continuationCheckpoint';
 
 const root = 'D:/demo';
 const version = { fingerprint: 'a'.repeat(64), files: 1, scope: 'non-ignored-workspace' as const, capturedAt: 10,
-  runtimeId: 'b'.repeat(64), environmentFingerprint: 'c'.repeat(64) };
+  runtimeId: 'b'.repeat(64), environmentFingerprint: 'c'.repeat(64), mutationRevision: 'd'.repeat(64) };
 const calls = automaticVerificationCalls(root, { checks: ['test','typecheck'].map(name => ({
   cmd: 'npm', args: ['run',name], cwd: root })), unavailable: [] });
 const scope = { runId: 'r1', paths: ['src/main.ts'] };
@@ -73,6 +73,43 @@ test('停用只撤销对应回执，重新绑定同时覆盖新旧目标', () =>
   assert.deepEqual(statuses([]),['not-run','passed']);
   assert.deepEqual(statuses([fact(2,1)]),['not-run','not-run']);
   assert.deepEqual(statuses([fact(2,5)]),['not-run','not-run']);
+});
+
+test('约定未变也不能复用缺少依赖记录、运行身份或包含失败的回执', () => {
+  for (const patch of [
+    { testFailureCount: 1 }, { failedTests: ['broken'] }, { failureKind: 'environment' as const },
+    { identityDigest: 'e'.repeat(64) }, { codeVersion: { ...version, files: 2 } },
+    { evidenceScope: undefined }, { evidenceScope: { ...passed().evidenceScope!, runId: ' ' } },
+    { evidenceScope: { ...passed().evidenceScope!, recordedAt: 'invalid' } },
+    { evidenceScope: { ...passed().evidenceScope!, paths: ['../outside'] } },
+  ]) {
+    const verification = passed();
+    verification.checks = verification.checks!.map(row => ({ ...row, ...patch }));
+    assert.deepEqual(availableFactChecks(verification, root), []);
+    for (const digest of [seed.projectFactDigest, undefined]) {
+      const next = reconcileContinuationVersion({ ...seed, verification }, version, digest, indexProjectFacts([fact(2)]));
+      assert.equal(next.verification?.status, 'not-run');
+      assert.deepEqual(next.verification?.checks?.map(row => row.status), ['not-run', 'not-run']);
+    }
+  }
+  const old = { ...version, mutationRevision: undefined };
+  const verification = { ...passed(), codeVersion: old, checks: passed().checks!.map(row => ({ ...row, codeVersion: old })) };
+  assert.deepEqual(availableFactChecks(verification, root), []);
+  assert.equal(reconcileContinuationVersion({ ...seed, verification }, old, seed.projectFactDigest).verification?.status, 'not-run');
+});
+
+test('增删、替换、重复检查时完整复验，顺序变化保留未受影响的回执', () => {
+  const partial = reconcileContinuationVersion(seed, version, undefined, indexProjectFacts([fact(2)])).verification!;
+  const extra = { ...calls[0], arguments: { ...calls[0].arguments, args: ['run', 'lint'] } };
+  for (const list of [[...calls, extra], [calls[1], extra], [calls[1], calls[1]], [calls[1], extra, calls[1]]]) {
+    assert.deepEqual(pendingChecks(list, partial, root, version), list);
+  }
+  assert.deepEqual(pendingChecks([...calls].reverse(), partial, root, version), [calls[0]]);
+  assert.deepEqual(pendingChecks(calls, partial, root, version, [calls[1]]), calls);
+  assert.deepEqual(pendingChecks(calls, { ...partial, discoveryDigest: undefined }, root, version), calls);
+  assert.deepEqual(pendingChecks(calls, partial, root, version, [calls[1], calls[1]]), calls);
+  const duplicate = { ...partial, checks: [...partial.checks!, partial.checks![1]] };
+  assert.deepEqual(pendingChecks(calls, duplicate, root, version), calls);
 });
 
 test('环境、代码、来源或快照缺失时退回完整复验', () => {

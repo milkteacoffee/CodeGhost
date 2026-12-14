@@ -11,7 +11,8 @@ const app=fileURLToPath(new URL('../',import.meta.url));
 const out=path.resolve(app,'../.dgb-local/project-fact-browser/browser');await mkdir(out,{recursive:true});
 const entry=path.join(app,'.dgb-local/project-fact-browser/index.html');await mkdir(path.dirname(entry),{recursive:true});
 await writeFile(entry,`<!doctype html><meta charset="utf-8"><div id="app"></div><script type="module" >import {createRoot} from "react-dom/client";import {createElement} from "react";import {ProjectHistorySettings} from "/src/components/ProjectHistorySettings.tsx";
-const ver={fingerprint:"a".repeat(64),scope:"non-ignored-workspace",files:1,capturedAt:1,runtimeId:"b".repeat(64),environmentFingerprint:"c".repeat(64)};
+const ver={fingerprint:"a".repeat(64),scope:"non-ignored-workspace",files:1,capturedAt:1,runtimeId:"b".repeat(64),environmentFingerprint:"c".repeat(64),mutationRevision:"d".repeat(64)};
+const evidenceScope={runId:"browser",recordedAt:new Date().toISOString(),basis:"platform-discovery",paths:["src/app.ts","src/other.ts"]};
 window.items=[];
 window.__TAURI_INTERNALS__={invoke:async (name,{operation,args})=>{
 if(name!=="history_request")throw Error(name);
@@ -29,7 +30,7 @@ const editor=document.createElement('div');document.body.append(editor);
 const root=createRoot(editor);
 function update(contract){window.draft=contract;root.render(createElement(ColumnRecipe,{contract,disabled:false,onChange:update}));}
 update(initialLocalToolContract());
-createRoot(document.getElementById("app")).render(createElement(ProjectHistorySettings,{workspacePath:"D:/demo",session:{id:"session",lastVerification:{platformChecks:true,status:"passed",codeVersion:ver,checks:[{cmd:"npm",args:["test"],command:"npm test",codeVersion:ver,exitCode:0,status:"passed",evidenceScope:{basis:"platform-discovery",paths:["src/app.ts","src/other.ts"]}}]}}}))</script>`);
+createRoot(document.getElementById("app")).render(createElement(ProjectHistorySettings,{workspacePath:"D:/demo",session:{id:"session",lastVerification:{platformChecks:true,status:"passed",exitCode:0,evidenceScope,codeVersion:ver,checks:[{cmd:"npm",args:["test"],command:"npm test",codeVersion:ver,exitCode:0,status:"passed",evidenceScope}]}}}))</script>`);
 const result=await build({root:app,envDir:false,publicDir:false,configFile:false,plugins:[react(),tailwindcss()],
  resolve:{alias:{'decode-named-character-reference':fileURLToPath(import.meta.resolve('decode-named-character-reference')),'@generated/version-history':path.join(app,'src/data/versionHistory.generated.ts')}},
  build:{write:false,sourcemap:true,rollupOptions:{input:entry}}});

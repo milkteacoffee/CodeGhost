@@ -8,7 +8,7 @@ import type {WorkspaceCodeVersion} from '../api/workspaceVersion';
 import type {VerificationRecord} from '../data/types';
 const now=Date.now(),hash='a'.repeat(64),cycle=crypto.randomUUID();
 const route={routeDigest:hash,recipeDigest:'b'.repeat(64),pricingDigest:'c'.repeat(64),inputDigest:'d'.repeat(64),applied:true,cycleId:cycle};
-const version:WorkspaceCodeVersion={fingerprint:hash,files:1,scope:'non-ignored-workspace',capturedAt:now,runtimeId:'e'.repeat(64),environmentFingerprint:'1'.repeat(64)};
+const version:WorkspaceCodeVersion={fingerprint:hash,files:1,scope:'non-ignored-workspace',capturedAt:now,runtimeId:'e'.repeat(64),environmentFingerprint:'1'.repeat(64),mutationRevision:'2'.repeat(64)};
 const receipt=(applied=true,index=0):CacheTaskReceipt=>({id:crypto.randomUUID(),startedAt:now-(applied?10000:20000)-index,endedAt:now-1000,initialDigest:hash,
   route:{...route,applied,...(!applied?{cycleId:undefined}:{})},mixed:false,requests:1,outcome:'passed',contractDigest:'f'.repeat(64)});
 const state=():CacheTaskState=>({revision:1,receipts:[...Array.from({length:8},(_,i)=>receipt(false,i)),...Array.from({length:8},(_,i)=>receipt(true,i))]});
@@ -45,8 +45,12 @@ test('取消和混合路由不冒充失败，崩溃在途经过10分钟只记缺
   assert.throws(()=>restoreCacheTaskState(JSON.stringify({revision:1,receipts:[{...excluded,route:{...excluded.route,excluded:'yes'}}]})));
 });
 test('平台发现、当前版本和零退出码共同证明通过；模型文字或旧验证不能自证',()=>{
-  const check={cmd:'node',args:['test.mjs'],cwd:'D:/fixture',status:'passed' as const,exitCode:0,codeVersion:version};
-  const record:VerificationRecord={...check,checks:[check],platformChecks:true,writeGateRequired:true,evidenceScope:{runId:'fixture',paths:['a.ts'],basis:'platform-discovery',recordedAt:new Date(now).toISOString()}};
+  const check={cmd:'node',args:['test.mjs'],cwd:'D:/fixture',status:'passed' as const,exitCode:0,codeVersion:version,
+    evidenceScope:{runId:'fixture',paths:['a.ts'],basis:'platform-discovery' as const,recordedAt:new Date(now).toISOString()}};
+  const record:VerificationRecord={...check,checks:[check],platformChecks:true,writeGateRequired:true};
+  for (const checks of [[check,check],[{...check,testFailureCount:1}],[{...check,evidenceScope:undefined}]]) {
+    assert.equal(cacheTaskVerification({...record,checks},version,'D:/fixture').outcome,'unverified');
+  }
   assert.equal(cacheTaskVerification(record,version,'D:/fixture').outcome,'passed');
   for(const patch of [{platformChecks:false},{writeGateRequired:false},{exitCode:1},{codeVersion:{...version,fingerprint:'0'.repeat(64)}}])
     assert.equal(cacheTaskVerification({...record,...patch},version,'D:/fixture').outcome,'unverified');

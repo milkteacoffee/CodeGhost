@@ -1,6 +1,8 @@
 import type { VerificationCheck, VerificationRecord } from '../data/types';
 import type { FactSource, FactVersion } from './historyTypes';
 import { verificationDigest, verificationIdentity } from './verificationIdentity';
+import { discoveryDigest, receiptIdentity, reusablePlatformReceipt } from './verificationReceipts';
+import { checkReason, validCheckPath } from './verificationScope';
 import { verificationVersionStatus, type WorkspaceCodeVersion } from './workspaceVersion';
 
 import type { NativeToolCall } from './chat';
@@ -9,25 +11,37 @@ import { redactCredentialText } from './credentialRedaction';
 export interface FactCheck { identity: string; label: string; paths: string[] }
 export interface FactIndex { global: string; checks: Record<string, string> }
 const digest = /^[a-f0-9]{64}$/;
-function key(check: VerificationCheck, root: string) {
-  if (check.cmd && Array.isArray(check.args)) return verificationIdentity(check.cmd, check.args, check.cwd, root);
-  return check.identityDigest || '';
+function uniqueKeys(record: VerificationRecord, root: string) {
+  if (!root.trim() || !Array.isArray(record.checks) || !record.checks.length) return;
+  const ids = new Set<string>();
+  for (const check of record.checks) {
+    const id = check && receiptIdentity(check, root);
+    if (!id || ids.has(id)) return;
+    ids.add(id);
+  }
+  return ids;
+}
+
+export function trustedPlatformSnapshot(record: VerificationRecord, root: string, current?: WorkspaceCodeVersion) {
+  if (!record.platformChecks) return true;
+  if (!uniqueKeys(record, root)) return false;
+  if (record.status === 'passed' && (checkReason(record, current) || record.checks!.some(c => c.status !== 'passed'))) return false;
+  return record.checks!.every(c => c.status !== 'passed' || !!reusablePlatformReceipt(c, root, current));
 }
 export function validFactCheck(value?: FactCheck): value is FactCheck {
   return !!value && digest.test(value.identity) && typeof value.label === 'string'
     && value.label.length > 0 && value.label.length <= 120 && Array.isArray(value.paths)
     && value.paths.length > 0 && value.paths.length <= 12 && value.paths.every(path =>
-      typeof path === 'string' && path.length > 0 && path.length <= 180 && !/[:\\\r\n]|^\/|(?:^|\/)\.\.(?:\/|$)/.test(path));
+      validCheckPath(path) && path.length <= 180 && !path.includes('\\'));
 }
 
 // UI metadata only. Never reconstruct a command or grant file access from this record.
 export function availableFactChecks(record: VerificationRecord | undefined, root: string): FactCheck[] {
-  if (!record?.platformChecks || !root || !record.codeVersion?.runtimeId || !record.codeVersion.environmentFingerprint) return [];
+  if (!record?.platformChecks || !trustedPlatformSnapshot(record, root, record.codeVersion)) return [];
   const result = new Map<string, FactCheck>();
   for (const check of record.checks ?? []) {
-    if (check.status !== 'passed' || check.exitCode !== 0 || check.evidenceScope?.basis !== 'platform-discovery'
-      || !check.codeVersion || verificationVersionStatus(check.codeVersion, record.codeVersion) !== 'valid') continue;
-    const identity = key(check, root);
+    const identity = reusablePlatformReceipt(check, root, record.codeVersion);
+    if (!identity || !check.evidenceScope) continue;
     const binding = { identity, label: redactCredentialText(check.command || check.cmd || '项目检查').slice(0,120),
       paths: check.evidenceScope.paths.map(path => path.replaceAll('\\', '/')) };
     if (validFactCheck(binding)) result.set(identity, binding);
@@ -45,10 +59,23 @@ export function factExport(fact: FactVersion) {
     version: fact.version, state: fact.state, ...(check ? { check: check.label, paths: check.paths } : {}) }, null, 2);
 }
 
-// Keep the complete frozen contract for final validation.
+export function sameDiscovery(calls: NativeToolCall[], record: VerificationRecord, root: string) {
+  return !!record.discoveryDigest && record.discoveryDigest === discoveryDigest(calls, root);
+}
+
+function sameProjectChecks(calls: NativeToolCall[], record: VerificationRecord, root: string) {
+  const keys = uniqueKeys(record, root);
+  if (!keys || keys.size !== calls.length) return false;
+  return calls.every(({ name, arguments: { cmd, args, cwd } }) => name === 'exec_command' && typeof cmd === 'string'
+    && Array.isArray(args) && args.every(arg => typeof arg === 'string') && (cwd === undefined || typeof cwd === 'string')
+    && keys.delete(verificationIdentity(cmd, args, cwd, root)));
+}
+
+// Compare discovery separately: merging the frozen commands can hide removed checks.
 export function pendingChecks(calls: NativeToolCall[], record: VerificationRecord | undefined,
-  root: string, current: WorkspaceCodeVersion) {
+  root: string, current: WorkspaceCodeVersion, discovered = calls) {
   if (!record?.platformChecks || record.status !== 'not-run' || !record.checks?.some(c => c.status === 'not-run')
+    || !sameDiscovery(discovered, record, root) || !sameProjectChecks(calls, record, root)
     || verificationVersionStatus(record.codeVersion, current) !== 'valid') return calls;
   const valid = new Set(availableFactChecks(record, root).map(c => c.identity));
   const remaining = calls.filter(({ arguments: { cmd, args, cwd } }) => typeof cmd !== 'string' ||
@@ -74,16 +101,18 @@ export function indexProjectFacts(facts: FactVersion[]): FactIndex {
 export function affectedChecks(before: FactIndex | undefined, after: FactIndex | undefined,
   record: VerificationRecord, root: string, version?: WorkspaceCodeVersion) {
   if (!version?.runtimeId || !version.environmentFingerprint || !before?.checks || !after?.checks || !digest.test(before.global) || before.global !== after.global
-    || !record.platformChecks || !record.checks?.length || verificationVersionStatus(record.codeVersion, version) !== 'valid') return;
+    || !record.platformChecks || !trustedPlatformSnapshot(record, root, version)
+    || verificationVersionStatus(record.codeVersion, version) !== 'valid') return;
   const ids = new Set([...Object.keys(before.checks), ...Object.keys(after.checks)]);
   if ([...ids].some(id => !digest.test(id) || [before.checks[id], after.checks[id]].some(value => value !== undefined && !digest.test(value)))) return;
   const changed = [...ids].filter(id => before.checks[id] !== after.checks[id]);
-  const keys = record.checks.map(check => key(check, root));
-  if (!changed.length || keys.some(id => !digest.test(id)) || !changed.every(id => keys.includes(id))) return;
+  const keys = uniqueKeys(record, root);
+  if (!changed.length || !keys || !changed.every(id => keys.has(id))) return;
   return new Set(changed);
 }
 
 export function preserveFactCheck(check: VerificationCheck, affected: Set<string> | undefined, root: string, current?: WorkspaceCodeVersion) {
-  return !!affected && !affected.has(key(check, root)) && check.exitCode === 0 &&
-    check.evidenceScope?.basis === 'platform-discovery' && verificationVersionStatus(check.codeVersion, current) === 'valid';
+  if (!affected) return false;
+  const id = reusablePlatformReceipt(check, root, current);
+  return !!id && !affected.has(id);
 }
