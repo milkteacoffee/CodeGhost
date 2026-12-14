@@ -1,4 +1,5 @@
 import { HelpDetails } from './HelpDetails';
+import { ReuseStudy } from './ReuseStudy';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { BoundedSelect } from './BoundedSelect';
@@ -89,5 +90,6 @@ export function FeedbackSettings({ appVersion }: { appVersion: string }) {
         <span id="feedback-submit-hint" className={account?.loggedIn ? "feedback-next-step" : "sr-only"}>{!busy && submitHint}</span>
       </div>
     </form>}
+    <ReuseStudy />
   </section>;
 }

@@ -302,8 +302,12 @@ try {
     assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
   });
   await check('全部设置分类切页、帮助、反馈和关于可交互', async () => {
-    await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { modalSettings: true } }));
-    await page.locator('#settings-tab-general').waitFor();
+    const openedAt = await page.evaluate(() => {
+      window.__interaction.dispatch({ type: 'SET', payload: { modalSettings: true } });
+      return performance.now();
+    });
+    await page.getByRole('region', { name: '常用设置', exact: true }).waitFor();
+    report.metrics.settingsStartup = { elapsedMs: await page.evaluate(start => performance.now() - start, openedAt) };
     const tabs = await page.locator('.settings-tabs [role="tab"]').evaluateAll(nodes => nodes.map(node => node.dataset.section));
     for (const id of ['general', 'models', 'usage', 'diagnostics', 'feedback', 'about', 'agent', 'skills', 'search', 'developer']) {
       assert.ok(tabs.includes(id), '缺少设置分类 ' + id);
@@ -312,17 +316,25 @@ try {
     const durations = [];
     const samples = [];
     for (const tab of [...tabs, ...tabs]) {
-      durations.push(await page.evaluate(async tab => {
+      const target = page.locator('#settings-tab-' + tab);
+      await target.evaluate(button => button.addEventListener('click', () => {
         const start = performance.now();
-        const button = document.querySelector('#settings-tab-' + tab);
-        button.click();
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        while (button.getAttribute('aria-selected') !== 'true') {
-          if (performance.now() - start > 3000) throw new Error('设置分类未激活 ' + tab);
-          await new Promise(resolve => requestAnimationFrame(resolve));
-        }
-        return performance.now() - start;
-      }, tab));
+        const tab = button.dataset.section;
+        window.__settingsTiming = new Promise(resolve => {
+          const sample = () => {
+            const elapsed = performance.now() - start;
+            if (document.getElementById('settings-tab-' + tab)?.getAttribute('aria-selected') === 'true'
+              && document.getElementById('settings-panel')?.getAttribute('aria-labelledby') === 'settings-tab-' + tab) resolve(elapsed);
+            else if (elapsed > 3000) resolve(null);
+            else requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(() => requestAnimationFrame(sample));
+        });
+      }, { once: true, capture: true }));
+      await target.click();
+      const duration = await page.evaluate(() => window.__settingsTiming);
+      assert.ok(Number.isFinite(duration), '设置分类未激活 ' + tab);
+      durations.push(duration);
       samples.push({ tab, duration: durations.at(-1) });
       assert.equal(await page.locator('#settings-tab-' + tab).getAttribute('aria-selected'), 'true');
     }
@@ -331,6 +343,53 @@ try {
     if (!baseline && !coverage) assert.equal(report.metrics['settings-pages'].chatRenders, 0);
     if (!baseline && report.metrics['settings-pages'].p95Ms > P95_FRAME_BUDGET_MS) timingFailures.push('settings-pages P95 ' + report.metrics['settings-pages'].p95Ms + 'ms');
     if (!baseline) {
+      await page.locator('#settings-tab-feedback').click();
+      const storage = () => page.evaluate(() => window.__interactionBackend.disk.get('codeghost.reuse-study.v1') ?? null);
+      await page.getByRole('button', { name: /复用回访/ }).click();
+      const saveStudy = page.getByRole('button', { name: '保存回访' });
+      await saveStudy.waitFor();
+      assert.equal(await saveStudy.isDisabled(), true);
+      const studyMark = page.locator('.reuse-study .feedback-consent-check svg');
+      assert.equal(await studyMark.count(), 0);
+      assert.equal(await storage(), null);
+      const channel = page.getByRole('combobox', { name: '获知渠道' });
+      await channel.scrollIntoViewIfNeeded();
+      await channel.focus();
+      await channel.press('Home');
+      await channel.press('Enter');
+      assert.ok((await channel.textContent()).includes('GitHub'));
+      await page.locator('.reuse-study .feedback-consent').click();
+      assert.equal(await studyMark.isVisible(), true);
+      await saveStudy.click();
+      await page.getByText('已保存到本机。', { exact: true }).waitFor();
+      assert.equal(await studyMark.count(), 0);
+      assert.equal(JSON.parse(await storage())[0].source, 'github');
+      await page.getByRole('button', { name: '预览已存汇总' }).click();
+      const summary = await page.locator('.reuse-study-preview').textContent();
+      assert.equal(JSON.parse(summary)[0].来源, 'GitHub');
+      assert.doesNotMatch(summary, /since|fixture|合成会话|草稿/);
+      await page.screenshot({ path: path.join(output, 'reuse.png') });
+      await page.evaluate(() => {
+        const disk = window.__interactionBackend.disk;
+        const key = 'codeghost.reuse-study.v1';
+        const [first] = JSON.parse(disk.get(key));
+        disk.set(key, JSON.stringify([{ ...first, failure: 'check' }]));
+      });
+      await page.locator('.reuse-study .feedback-consent').click();
+      await saveStudy.click();
+      await page.getByText('记录已由其他窗口修改，请重新读取。', { exact: true }).waitFor();
+      assert.equal(JSON.parse(await storage())[0].failure, 'check');
+      await page.locator('.reuse-study').getByRole('button', { name: '重新读取' }).click();
+      await page.locator('.reuse-study:not(:disabled)').waitFor();
+      const studyPicker = page.getByRole('combobox', { name: '选择回访记录' });
+      await studyPicker.scrollIntoViewIfNeeded();
+      await studyPicker.click();
+      await page.getByRole('option', { name: /#1/ }).click();
+      page.once('dialog', dialog => dialog.accept());
+      await page.getByRole('button', { name: '删除本机记录' }).click();
+      await page.getByText('本机记录已删除。', { exact: true }).waitFor();
+      assert.equal(await storage(), null);
+      assert.equal(await page.evaluate(() => window.__interactionBackend.calls.includes('submit_feedback')), false);
       await page.locator('#settings-tab-about').click();
       const history = page.getByRole('list', { name: 'CodeGhost 历史版本更新记录' });
       const latest = await history.locator('li strong').first().textContent();
