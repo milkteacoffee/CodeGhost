@@ -42,3 +42,6 @@
 *.ps1   text eol=crlf
 
 app/scripts/licenses/webview2-fixed-version.html text eol=lf -whitespace
+
+# Tauri 在构建时使用 LF 重写清单，保持隔离快照与工作区的字节一致。
+app/src-tauri/Cargo.toml text eol=lf
