@@ -3,7 +3,11 @@ import { MAX_BUDGET_RECEIPTS, validBudgetAmount, validBudgetDay, validBudgetIden
 
 export const USAGE_RESERVATIONS_KEY = 'codeghost.usage-reservations.v1';
 export type ReservationStatus = 'reserved' | 'sent' | 'settled' | 'uncertain' | 'reconciled' | 'released';
-export interface BudgetAudit { at: number; cost: number; reference: string }
+export interface BillRevision { sequence: number; kind: 'bill' | 'refund' }
+export interface BudgetAudit {
+  at: number; cost: number; reference: string;
+  sequence?: number; kind?: BillRevision['kind']; previousCost?: number; recordedCost?: number;
+}
 export interface UsageReservation {
   id: string; taskId?: string; day: string; providerId: string; model: string;
   createdAt: number; updatedAt: number; reserved: number; cost: number;
@@ -37,10 +41,25 @@ export function parseUsageReservations(raw: string | null): UsageReservations {
       || (row.fingerprint !== undefined && (typeof row.fingerprint !== 'string' || row.fingerprint.length > 512))
       || !Array.isArray(row.audits) || row.audits.length > 64) throw new Error('共享预约记录损坏');
     seen.add(row.id);
+    let lastSequence = 0;
+    const references = new Set<string>();
     const audits = row.audits.map(audit => {
       if (!audit || !validTime(audit.at) || !validBudgetAmount(audit.cost) || !validReference(audit.reference)) throw new Error('结算审计记录损坏');
+      if (audit.kind !== undefined || audit.sequence !== undefined || audit.previousCost !== undefined || audit.recordedCost !== undefined) {
+        if (!Number.isSafeInteger(audit.sequence) || audit.sequence! <= lastSequence || references.has(audit.reference)
+          || !validBudgetAmount(audit.previousCost) || !validBudgetAmount(audit.recordedCost)
+          || (audit.kind !== 'refund' && audit.kind !== 'bill')
+          || (audit.kind === 'refund' ? audit.cost >= audit.previousCost : audit.cost < audit.recordedCost)) throw new Error('账单修订记录损坏');
+        lastSequence = audit.sequence!;
+        references.add(audit.reference);
+        return { at: audit.at, cost: audit.cost, reference: audit.reference, kind: audit.kind,
+          sequence: audit.sequence, previousCost: audit.previousCost, recordedCost: audit.recordedCost };
+      }
+      if (lastSequence) throw new Error('账单修订缺失序号');
+      references.add(audit.reference);
       return { at: audit.at, cost: audit.cost, reference: audit.reference };
     });
+    if (lastSequence && row.status === 'reconciled' && row.cost !== audits.at(-1)?.cost) throw new Error('账单修订与结算金额不符');
     return { id: row.id, ...(row.taskId ? { taskId: row.taskId } : {}), day: row.day, providerId: row.providerId, model: row.model,
       createdAt: row.createdAt, updatedAt: row.updatedAt, reserved: row.reserved, cost: row.cost, status: row.status,
       pricing: { ...Object.fromEntries(PRICING_FIELDS.filter(key => row.pricing[key] !== undefined).map(key => [key, row.pricing[key]])),
@@ -64,6 +83,13 @@ export function parseUsageReservations(raw: string | null): UsageReservations {
 
 export function reservationCharge(row: UsageReservation): number {
   return ['reserved', 'sent', 'uncertain'].includes(row.status) ? Math.max(row.reserved, row.cost) : row.cost;
+}
+
+/** A refund adjusts only the receipt that was present when the user confirmed it. */
+export function confirmedRefund(row: UsageReservation, receipt?: { day: string; cost: number }) {
+  const last = row.audits.at(-1);
+  return row.status === 'reconciled' && last?.kind === 'refund' && last.cost === row.cost
+    && receipt?.day === row.day && last.recordedCost === receipt.cost ? Math.max(0, receipt.cost - row.cost) : 0;
 }
 
 export function settleReservation(row: UsageReservation, cost: number | undefined, fingerprint: string, now: number): void {

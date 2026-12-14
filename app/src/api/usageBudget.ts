@@ -2,7 +2,7 @@ import { flushPersistentKv, PersistentKvFlushError, persistentStorage, readPersi
 import { parseUsageLedger, readUsageLedger, USAGE_LEDGER_KEY, type UsageLedger } from './usageLedger';
 import { endpointStatsDay } from './providerStats';
 import { abortable } from './requestDeadline';
-import { USAGE_RESERVATIONS_KEY } from './usageReservationState';
+import { confirmedRefund, parseUsageReservations, USAGE_RESERVATIONS_KEY, type UsageReservations } from './usageReservationState';
 
 export const USAGE_BUDGET_KEY = 'codeghost.usage-budget.v1';
 export const USAGE_BUDGET_STORAGE_KEYS = [USAGE_BUDGET_KEY, USAGE_LEDGER_KEY, USAGE_RESERVATIONS_KEY, 'codeghost.provider-config.v1'] as const;
@@ -49,7 +49,7 @@ export function parseUsageBudget(raw: string | null): UsageBudget {
 }
 
 /** 按本地自然日/月汇总，不使用滚动 30 天代替自然月；未知单价明确保留。 */
-export function evaluateUsageBudget(budget: UsageBudget, ledger: UsageLedger, now = Date.now()) {
+export function evaluateUsageBudget(budget: UsageBudget, ledger: UsageLedger, now = Date.now(), reservations?: UsageReservations) {
   const checked = parseUsageBudget(JSON.stringify(budget));
   const data = parseUsageLedger(JSON.stringify(ledger));
   const today = endpointStatsDay(now);
@@ -62,6 +62,19 @@ export function evaluateUsageBudget(budget: UsageBudget, ledger: UsageLedger, no
       totals[scope].cost += row.cost;
       totals[scope].unpriced += row.unpricedRequests;
       if (!Number.isFinite(totals[scope].cost) || !Number.isSafeInteger(totals[scope].unpriced)) throw new Error('预算汇总超出安全范围');
+    }
+  }
+  if (reservations) {
+    const receipts = new Map(data.budgetReceipts?.map(item => [item.requestId, item]));
+    for (const row of reservations.requests) {
+      const credit = confirmedRefund(row, receipts.get(row.id));
+      if (!credit || row.day > today || row.day.slice(0, 7) !== today.slice(0, 7)) continue;
+      totals.monthly.cost -= credit;
+      if (row.day === today) totals.daily.cost -= credit;
+    }
+    for (const total of Object.values(totals)) {
+      if (total.cost < -1e-8) throw new Error('退款金额与台账不符');
+      total.cost = Math.max(0, total.cost);
     }
   }
   const incomplete = (data.budgetCarry?.unknownRequests ?? data.omittedRequests) > 0;
@@ -79,7 +92,8 @@ export function evaluateUsageBudget(budget: UsageBudget, ledger: UsageLedger, no
 export function assertGlobalUsageBudget(): void {
   const budget = parseUsageBudget(persistentStorage.getItem(USAGE_BUDGET_KEY));
   if (budget.daily === undefined && budget.monthly === undefined) return;
-  assertEvaluatedUsageBudget(evaluateUsageBudget(budget, readUsageLedger()));
+  assertEvaluatedUsageBudget(evaluateUsageBudget(budget, readUsageLedger(), Date.now(),
+    parseUsageReservations(persistentStorage.getItem(USAGE_RESERVATIONS_KEY))));
 }
 
 export class UsageBudgetUnavailable extends Error {
@@ -106,7 +120,8 @@ export async function assertFreshGlobalUsageBudget(signal?: AbortSignal, now?: n
     if (budget.daily === undefined && budget.monthly === undefined) return;
     const ledger = parseUsageLedger(await abortable(readPersistentItem(USAGE_LEDGER_KEY), signal));
     signal?.throwIfAborted();
-    assertEvaluatedUsageBudget(evaluateUsageBudget(budget, ledger, now));
+    const reservations = parseUsageReservations(await abortable(readPersistentItem(USAGE_RESERVATIONS_KEY), signal));
+    assertEvaluatedUsageBudget(evaluateUsageBudget(budget, ledger, now, reservations));
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof UsageBudgetExceeded || error instanceof UsageBudgetUnavailable) throw error;

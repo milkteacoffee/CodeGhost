@@ -102,10 +102,12 @@ async function scenario(name, body, viewport = { width: 1280, height: 900 }, the
     await page.goto(origin, { waitUntil: 'networkidle' });
     await page.locator('#app').evaluate((element, theme) => { element.dataset.theme = theme; }, theme);
     assert.equal(await page.locator('#app').evaluate(element => getComputedStyle(element).getPropertyValue('--canvas').trim()),
-      { dark: '#181818', light: '#f4f7fb', minimal: '#050607' }[theme], '使用产品实际主题选择器与颜色变量');
+      { dark: '#09090b', light: '#fafafa', minimal: '#09090b' }[theme], '使用产品实际主题选择器与颜色变量');
     assert.ok(await page.locator('#app').evaluate(element =>
       element.getBoundingClientRect().height >= element.querySelector('main').getBoundingClientRect().height), '夹具主题背景覆盖完整实际内容');
-    await page.getByRole('heading', { name: '语言支持与项目识别' }).waitFor();
+    await page.getByRole('region', { name: '语言支持与项目识别' }).waitFor();
+    await page.getByText('共享预约与对账', { exact: true }).click();
+    await page.getByRole('heading', { name: '预约记录' }).waitFor();
     await body(page);
     assert.deepEqual(errors, [], '没有未处理页面异常');
     assert.deepEqual(await page.evaluate(() => window.__helpIpc.unknown), [], '没有越界原生调用');
@@ -173,7 +175,7 @@ try {
   await scenario('刷新只识别一次、忙态不可重入、切换项目丢弃旧结果', async page => {
     await page.evaluate(() => { window.__helpIpc.holdIndex = true; window.__helpView.setWorkspace('D:/fixture/one'); });
     const refresh = button(page, '刷新语言与验证命令');
-    await help(page, refresh, /不运行测试或安装工具链/, true);
+    await help(page, refresh, /不执行测试或安装工具链/, true);
     await refresh.press('Enter');
     await page.waitForFunction(() => window.__helpIpc.pendingIndex.length === 1);
     const proxy = await help(page, refresh, /正在识别/);
@@ -184,7 +186,8 @@ try {
     await page.waitForTimeout(80);
     assert.equal(await page.getByText('识别 D:/fixture/one', { exact: true }).count(), 0);
     await refresh.click();
-    await page.getByText('项目语言：TypeScript', { exact: true }).waitFor();
+    await page.getByText('项目语言与验证命令', { exact: true }).click();
+    await page.getByRole('region', { name: /^项目语言与验证命令/ }).getByText('项目语言：TypeScript', { exact: true }).waitFor();
     await page.getByText('识别 D:/fixture/two', { exact: true }).waitFor();
     await refresh.focus(); await page.getByRole('tooltip').waitFor();
     await page.getByLabel('外部焦点', { exact: true }).click();
@@ -201,6 +204,7 @@ try {
     await button(page, '下一页').focus(); await page.getByRole('tooltip').waitFor();
     await button(page, '下一页').press('Enter');
     await page.getByRole('tooltip').waitFor({ state: 'hidden' });
+    await button(page, '额度与对账说明').click();
     await page.getByText('共 21 条，当前展示 21–21 条', { exact: false }).waitFor();
     assert.equal(await page.locator('tbody tr').count(), 1);
     await help(page, button(page, '下一页'), /下一页/);
@@ -248,6 +252,27 @@ try {
     assert.equal(state.requests[0].status, 'reconciled'); assert.equal(state.requests[0].cost, 0);
     assert.equal(state.requests[0].audits.length, 2); assert.equal(state.requests.length, 21);
     assert.equal(await writes(page), 1); assert.equal(await page.locator('fieldset').count(), 0);
+  });
+  await scenario('账单修订与退款重新确认后保留原审计', async page => {
+    await form(page);
+    await fill(page, '2');
+    await button(page, '保存核对结果').click();
+    await page.getByRole('status').filter({ hasText: '核对已保存' }).waitFor();
+    const request = await page.evaluate(() => JSON.parse(window.__helpIpc.disk.get('codeghost.usage-reservations.v1')).requests[0]);
+    await button(page, '下一页').click();
+    await page.locator('tr').filter({ has: page.locator('span[title="' + request.id + '"]') }).getByRole('button', { name: '核对此请求' }).click();
+    await page.getByLabel('凭证类型').selectOption('refund');
+    await page.getByLabel('脱敏凭证编号').fill('fixture-refund');
+    await page.getByRole('checkbox').check();
+    await page.getByLabel('退款后净额（元）').fill('0.75');
+    assert.equal(await button(page, '保存核对结果').isDisabled(), true);
+    await page.getByRole('checkbox').check();
+    await button(page, '保存核对结果').click();
+    await page.getByRole('status').filter({ hasText: '核对已保存' }).waitFor();
+    const revised = await page.evaluate(() => JSON.parse(window.__helpIpc.disk.get('codeghost.usage-reservations.v1')).requests[0]);
+    assert.equal(revised.cost, 0.75);
+    assert.deepEqual(revised.audits.slice(0, -1), request.audits);
+    assert.equal(revised.audits.at(-1).kind, 'refund');
   });
   await scenario('错误金额保留表单及原记录、历史补记走原预算接口', async page => {
     await form(page);
@@ -353,7 +378,7 @@ try {
   console.log('证据：' + output);
 }
 assert.equal(external.length, 0, '禁止页面外联');
-assert.equal(results.length, 23);
+assert.equal(results.length, 24);
 assert.equal(results.filter(result => result.status === 'failed').length, 0, '全部交互帮助回归必须通过');
 assert.equal(cleanup.contextsClosed, cleanup.contextsCreated);
 assert.equal(cleanup.browserClosed, true);

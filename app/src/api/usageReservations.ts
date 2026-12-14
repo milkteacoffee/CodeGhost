@@ -13,6 +13,7 @@ import type { ChatMessage } from './chat';
 import type { ToolDefinition } from './toolSchemas';
 import type { RequestObservation } from './requestObservation';
 import type { TokenPricing } from './modelPricing';
+import type { BillRevision } from './usageReservationState';
 
 export interface SharedTaskBudget { id: string; limit?: number }
 export interface UsageReservationTicket { requestId: string; requestDay: string; maxOutputTokens: number; budgetPricing: TokenPricing; sent?: boolean }
@@ -41,7 +42,9 @@ export function readCachedSharedUsageBudget() {
   return { budget, ledger, state };
 }
 async function commit(current: BudgetSnapshot): Promise<boolean> {
-  return (await compareExchangePersistentSnapshot(USAGE_RESERVATIONS_KEY, current.stateRaw, JSON.stringify(current.state), [
+  const next = JSON.stringify(current.state);
+  if (next.length > 8 * 1024 * 1024) throw new UsageBudgetUnavailable('storage', '共享预约簿容量不足，原记录保留。');
+  return (await compareExchangePersistentSnapshot(USAGE_RESERVATIONS_KEY, current.stateRaw, next, [
     { key: USAGE_BUDGET_KEY, expected: current.budgetRaw }, { key: USAGE_LEDGER_KEY, expected: current.ledgerRaw },
     { key: 'codeghost.provider-config.v1', expected: current.providerRaw },
   ])).swapped;
@@ -133,6 +136,7 @@ export async function finishUsageRequest(ticket: UsageReservationTicket | undefi
       const exact = event.outcome === 'success' && price?.cost !== undefined && !price.estimated;
       const fingerprint = JSON.stringify([event.outcome, event.usage?.inputTokens ?? null, event.usage?.outputTokens ?? null,
         event.usage?.cacheReadTokens ?? null, event.usage?.cacheWriteTokens ?? null, !!event.usage?.estimated, price?.cost ?? null]);
+      if (row.status === 'reconciled' && row.fingerprint === fingerprint) return;
       settleReservation(row, exact ? price!.cost : undefined, fingerprint, Date.now());
       if (price?.cost !== undefined) row.cost = Math.max(row.cost, price.cost);
     });
@@ -146,15 +150,31 @@ function findReservation(state: UsageReservations, id: string): UsageReservation
   if (!row) throw new Error('找不到原预算预约，禁止凭空释放金额');
   return row;
 }
-export async function reconcileUsageReservation(id: string, actualCost: number, reference: string, confirmedStopped: boolean): Promise<void> {
+export async function reconcileUsageReservation(id: string, actualCost: number, reference: string, confirmedStopped: boolean, revision?: BillRevision): Promise<void> {
   if (!confirmedStopped || !validBudgetAmount(actualCost) || !reference.trim() || reference.length > 160) throw new Error('请确认请求已终止，输入有效核对金额和不含敏感信息的凭证编号');
   await mutate(current => {
     const row = findReservation(current.state, id);
-    if (row.audits.length >= 64) throw new Error('单请求审计记录已满，原记录保留');
-    const recorded = current.ledger.budgetReceipts?.find(receipt => receipt.requestId === id)?.cost ?? 0;
-    if (actualCost < recorded) throw new UsageBudgetUnavailable('storage', '核对金额低于应用已记录金额；不能通过释放预约冲销台账，请保留差异另行对账。');
-    row.audits.push({ at: Date.now(), cost: actualCost, reference: reference.trim() });
-    row.cost = actualCost; row.status = 'reconciled'; row.updatedAt = Date.now();
+    const receipt = current.ledger.budgetReceipts?.find(item => item.requestId === id);
+    if (receipt && receipt.day !== row.day) throw new UsageBudgetUnavailable('storage', '台账与请求日期不一致。');
+    const recordedCost = receipt?.cost ?? 0;
+    const ref = reference.trim();
+    const kind = revision?.kind ?? 'bill';
+    const last = row.audits.at(-1)?.sequence ?? 0;
+    const sequence = revision?.sequence ?? last + 1;
+    const duplicate = row.audits.find(audit => audit.reference === ref);
+    if (duplicate) {
+      if (duplicate.cost === actualCost && (duplicate.kind ?? 'bill') === kind && (!revision || duplicate.sequence === sequence)) return;
+      throw new UsageBudgetUnavailable('storage', '该凭证已有不同记录，原账单已保留。');
+    }
+    if (!Number.isSafeInteger(sequence) || sequence <= last || !['bill','refund'].includes(kind))
+      throw new UsageBudgetUnavailable('storage', '账单序号必须高于已有记录。');
+    if (row.audits.length >= 64) throw new UsageBudgetUnavailable('storage', '单请求审计记录已满，原记录保留。');
+    const previousCost = row.status === 'reconciled' ? row.cost : Math.max(recordedCost, row.cost);
+    if (kind === 'refund' && actualCost >= previousCost) throw new UsageBudgetUnavailable('storage', '退款后净额必须低于原金额。');
+    if (kind === 'bill' && actualCost < recordedCost) throw new UsageBudgetUnavailable('storage', '金额低于原台账，请核实退款凭证并选择退款。');
+    const at = Math.max(Date.now(), row.updatedAt);
+    row.audits.push({ at, cost: actualCost, reference: ref, kind, sequence, previousCost, recordedCost });
+    row.cost = actualCost; row.status = 'reconciled'; row.updatedAt = at;
   });
 }
 export async function reconcileUsageHistory(day: string, addedCost: number, reference: string, confirmed: boolean): Promise<void> {
