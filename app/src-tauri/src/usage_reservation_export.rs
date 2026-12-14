@@ -8,6 +8,32 @@ fn count(value: &Value) -> bool { value.as_u64().is_some_and(|number| number <= 
 fn identity(value: &Value) -> bool { value.as_u64().is_some_and(|number| (1..=16384).contains(&number)) }
 fn array(value: &Value, limit: usize, validate: impl Fn(&Value) -> bool) -> bool { value.as_array().is_some_and(|rows| rows.len() <= limit && rows.iter().all(validate)) }
 
+fn valid_audits(row: &Value) -> bool {
+    let Some(audits) = row["audits"].as_array() else { return false };
+    if audits.len() > 64 { return false; }
+    let mut last = 0;
+    for (index, audit) in audits.iter().enumerate() {
+        if audit["audit"].as_u64() != Some(index as u64 + 1) || !count(&audit["at"]) || !amount(&audit["cost"]) {
+            return false;
+        }
+        if last == 0 && fields(audit, &["audit", "at", "cost"]) { continue; }
+        if !fields(audit, &["audit", "at", "cost", "kind", "sequence", "previousCost", "recordedCost"])
+            || !count(&audit["sequence"]) || !amount(&audit["previousCost"]) || !amount(&audit["recordedCost"]) {
+            return false;
+        }
+        let sequence = audit["sequence"].as_u64().unwrap_or(0);
+        if sequence <= last { return false; }
+        match audit["kind"].as_str() {
+            Some("bill") if audit["cost"].as_f64() >= audit["recordedCost"].as_f64() => {}
+            Some("refund") if audit["cost"].as_f64() < audit["previousCost"].as_f64() => {}
+            _ => return false,
+        }
+        last = sequence;
+    }
+    last == 0 || row["status"] != "reconciled"
+        || audits.last().is_some_and(|audit| audit["cost"].as_f64() == row["cost"].as_f64())
+}
+
 pub(super) fn valid_report(report: &Value) -> bool {
     fields(report, &["version", "identityMode", "budgetBasis", "requests", "tasks", "history"])
         && report["version"] == 1 && report["identityMode"] == "report-local-anonymous"
@@ -21,11 +47,17 @@ pub(super) fn valid_report(report: &Value) -> bool {
                 && row["status"].as_str().is_some_and(|status| ["reserved", "sent", "settled", "uncertain", "reconciled", "released"].contains(&status))
                 && row["maxOutputTokens"].as_u64().is_some_and(|number| (1..=1000000).contains(&number))
                 && row["pricing"].as_object().is_some_and(|pricing| {
-                    pricing.keys().all(|key| ["inputPerMillion", "outputPerMillion", "cacheWritePerMillion", "cacheReadPerMillion", "multiplier"].contains(&key.as_str()))
-                        && amount(&row["pricing"]["inputPerMillion"]) && amount(&row["pricing"]["outputPerMillion"])
-                        && pricing.values().all(amount) && pricing.get("multiplier").is_none_or(|value| value.as_f64().is_some_and(|number| number > 0.0))
+                    let request = row["pricing"]["billingMode"] == "request";
+                    pricing.iter().all(|(key, value)| match key.as_str() {
+                        "billingMode" => request || value == "tokens",
+                        "requestPrice" => request && amount(value),
+                        "inputPerMillion" | "outputPerMillion" | "cacheWritePerMillion" | "cacheReadPerMillion" => amount(value),
+                        "multiplier" => amount(value) && value.as_f64() > Some(0.0),
+                        _ => false,
+                    }) && if request { pricing.contains_key("requestPrice") }
+                    else { pricing.contains_key("inputPerMillion") && pricing.contains_key("outputPerMillion") }
                 })
-                && array(&row["audits"], 64, |audit| fields(audit, &["audit", "at", "cost"]) && identity(&audit["audit"]) && count(&audit["at"]) && amount(&audit["cost"]))
+                && valid_audits(row)
         })
         && array(&report["tasks"], 16384, |task| fields(task, &["task", "limit"]) && identity(&task["task"]) && amount(&task["limit"]))
         && array(&report["history"], 16384, |audit| fields(audit, &["audit", "day", "units", "addedCost", "at"])
@@ -52,6 +84,22 @@ mod tests {
         assert!(!valid_report(&injected));
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("reservations.json");
+        let mut revised = report.clone();
+        revised["requests"][0]["pricing"] = serde_json::json!({"billingMode":"request","requestPrice":1});
+        revised["requests"][0]["audits"] = serde_json::json!([
+            {"audit":1,"at":1,"cost":1},
+            {"audit":2,"at":2,"cost":1,"kind":"bill","sequence":2,"previousCost":1,"recordedCost":1},
+            {"audit":3,"at":2,"cost":0.2,"kind":"refund","sequence":3,"previousCost":1,"recordedCost":1}
+        ]);
+        super::super::write_report(&directory.path().join("refund.json"), &revised.to_string()).unwrap();
+        for (key, value) in [("reference", Value::from("private")), ("kind", Value::from("other")),
+            ("sequence", 2.into()), ("previousCost", 0.into()), ("cost", 0.1.into())] {
+            let mut bad = revised.clone();
+            bad["requests"][0]["audits"][2][key] = value;
+            assert!(!valid_report(&bad));
+        }
+        revised["requests"][0]["pricing"]["billingMode"] = "private".into();
+        assert!(!valid_report(&revised));
         super::super::write_report(&path, &report.to_string()).unwrap();
         assert!(super::super::write_report(&path, &report.to_string()).is_err());
     }
