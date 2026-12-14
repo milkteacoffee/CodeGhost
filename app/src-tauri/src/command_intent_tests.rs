@@ -22,6 +22,34 @@ fn send(store: &PersistentKvStore, ws: &WorkspaceState, ticket: &str, req: Reque
 }
 
 #[test]
+fn preparation_reports_effective_scope_without_command_or_environment_values() {
+    let (dir, store, ws) = setup();
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let mut req = request();
+    req.cwd = Some("sub".into());
+    let prepared = prepare(&store, &ws, true, req).unwrap();
+    let report = serde_json::to_value(&prepared).unwrap();
+    let scope = &report["boundary"];
+    assert_eq!(scope["kind"], "appContainer");
+    assert_eq!(scope["timeoutSecs"], 12);
+    assert_ne!(scope["root"], report["directory"]);
+    assert!(same_file::is_same_file(scope["root"].as_str().unwrap(), dir.path()).unwrap());
+    for value in ["TEST_A", "synthetic", "marker"] { assert!(!report.to_string().contains(value)); }
+    let local = prepare(&store, &ws, false, Request { timeout_secs: None, ..request() }).unwrap();
+    let local = serde_json::to_value(local).unwrap();
+    assert_eq!(local["boundary"]["kind"], "local");
+    assert_eq!(local["boundary"]["timeoutSecs"], 120);
+    let grant = ws.begin_run_access(&crate::run_access::RunAccessRequest {
+        workspace_path: dir.path().to_string_lossy().into(), run_id: "shell-scope".into(),
+        execution_mode: ExecutionMode::Fullauto, access_scope: "project".into(),
+        read_only: false, computer: false, computer_target: None,
+    }).unwrap();
+    let req = Request { execution_mode: Some(serde_json::from_value(json!({"grant":grant})).unwrap()), ..request() };
+    let granted = prepare(&store, &ws, true, req).unwrap();
+    assert_eq!(serde_json::to_value(granted).unwrap()["boundary"]["kind"], "unrestricted");
+}
+
+#[test]
 fn script_change_or_replacement_invalidates_the_ticket_even_in_a_subdirectory() {
     let (dir, store, ws) = setup();
     let cwd = dir.path().join("scripts");
@@ -162,6 +190,11 @@ fn backend_switch_never_redirects_to_host_or_another_image() {
         let prepared = prepare(&store,&ws,false,request()).unwrap();
         journal::configure(&store,&next).unwrap();
         assert!(!send(&store,&ws,&prepared.ticket,request(),false));
+        if matches!(next, ShellBackend::Container { .. }) {
+            let prepared = prepare(&store, &ws, true, request()).unwrap();
+            assert_eq!(serde_json::to_value(&prepared).unwrap()["boundary"]["kind"], "container");
+            discard(&ws, &prepared.ticket).unwrap();
+        }
     }
     assert!(!dir.path().join("marker").exists());
     assert!(journal::runs(&store).unwrap().is_empty());

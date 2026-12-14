@@ -51,6 +51,13 @@ pub async fn shell_backend_reconcile(app: tauri::AppHandle, window: tauri::Webvi
         .await.map_err(|_| "容器核对线程异常")?
 }
 
+#[tauri::command]
+pub async fn shell_backend_release_conflict(app: tauri::AppHandle, window: tauri::WebviewWindow, name: String, id: String) -> Result<(), String> {
+    let store = store(&app, &window)?;
+    tauri::async_runtime::spawn_blocking(move || crate::container_shell::release_conflict(&store, &name, &id))
+        .await.map_err(|_| "容器冲突核对线程异常")?
+}
+
 pub fn environment(store: &PersistentKvStore) -> Result<Value, String> {
     Ok(match journal::configuration(store)? {
         ShellBackend::Local {} => crate::fs_tools::get_runtime_environment(),

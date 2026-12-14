@@ -1236,6 +1236,7 @@ pub fn run() {
             shell_backend::shell_backend_save,
             shell_backend::shell_backend_status,
             shell_backend::shell_backend_reconcile,
+            shell_backend::shell_backend_release_conflict,
             shell_backend::inspect_container_operation,
             web_fetch::web_fetch,
             tool_output::persist_tool_output,

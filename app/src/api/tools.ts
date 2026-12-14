@@ -292,10 +292,6 @@ export async function prepareToolMcp(tool: ToolCall, context: ToolExecutionConte
   return { identity, intent, recovery };
 }
 
-export function commandApprovalSummary(plan: ToolCommandPlan, summary: string): string {
-  return [summary, plan.intent.environment, plan.intent.directory].join('\n');
-}
-
 export async function executeTool(tool: ToolCall, context: ToolExecutionContext = {}): Promise<ToolResult> {
   const log = beginExecutionLog('tool', tool.name, { sessionId: context.sessionId });
   let received: ToolResult | undefined;

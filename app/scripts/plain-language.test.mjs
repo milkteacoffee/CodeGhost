@@ -14,7 +14,7 @@ const root = new URL('../', import.meta.url);
 const source = name => readFileSync(new URL(name, root), 'utf8');
 const parse = name => ts.createSourceFile(name, source(name), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const modes = ['plan', 'autoedit', 'fullauto'];
-const names = ['先给我看方案', '边做边问我', '放手去做'];
+const names = ['仅预览', '智能审批', '完全控制'];
 const storage = new Map();
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,
@@ -157,8 +157,8 @@ test('执行方式名称固定，三项短说明均不超过25字并说明真实
   }
   assert.match(EXECUTION_LABELS.plan.desc, /先只读调研.*同意方案后执行.*改动默认逐次确认/);
   assert.match(EXECUTION_LABELS.autoedit.desc, /自动读取.*文件改动、命令与Git写入.*先确认/);
-  assert.match(EXECUTION_LABELS.fullauto.desc, /当前账号完整访问.*显式规则与预算仍有效/);
-  assert.match(PLAN_MODE_HINT, /先给我看方案.*同意方案后执行.*默认逐次确认改动/);
+  assert.match(EXECUTION_LABELS.fullauto.desc, /按授权自动执行.*显式规则与预算仍有效/);
+  assert.match(PLAN_MODE_HINT, /仅预览.*先给我看方案.*同意方案后执行.*默认逐次确认改动/);
 });
 
 test('共用标签模块只有ExecMode类型依赖，Chat与面板没有各自维护的名称表', () => {
@@ -176,7 +176,8 @@ test('共用标签模块只有ExecMode类型依赖，Chat与面板没有各自�
   assert.match(chat, /ComposerExecutionControl/);
   const controls = source('src/components/ComposerControls.tsx');
   assert.match(controls, /import \{ ExecutionModeMenu \} from '.\/ExecutionModeMenu'/);
-  assert.match(controls, /<ExecutionModeMenu value=\{exec\}/);
+  assert.match(controls, /<ExecutionModeMenu value=\{conversationOnly \? 'plan' : exec\}/);
+  assert.match(controls, /conversationOnly \? '此历史会话仍为纯对话/);
   assert.match(controls, /exec: value as ExecMode/);
   assert.doesNotMatch(controls, /const EXEC_NAMES|const EXEC_DESCS|先给我看方案|边做边问我|放手去做/);
   const menu = source('src/components/ExecutionModeMenu.tsx');
@@ -220,23 +221,24 @@ test('受限与普通执行环境由实际状态决定，名称和选择动作�
     const note = elements(tree).find(node => node.props.className === 'execution-environment');
     assert.equal(text(note.props.children), executionEnvironmentNote(status));
     assert.match(text(note.props.children), status.enabled ? /受限沙箱.*项目与专属临时目录可写/ : /无沙箱隔离/);
-    const fullauto = elements(tree).find(node => node.props['aria-label'] === '执行方式：放手去做');
+    const fullauto = elements(tree).find(node => node.props['aria-label'] === '执行方式：完全控制');
     fullauto.props.onClick();
     assert.equal(fixture.state().exec, 'fullauto');
     const activeNote = elements(fixture.render()).find(node => node.props.className === 'execution-environment');
-    assert.match(text(activeNote.props.children), /当前账号完整访问.*不限所选目录.*不自动提权/);
+    assert.match(text(activeNote.props.children), /本机命令按当前账号权限执行.*可访问项目外文件.*文件工具沿用设置范围.*不自动提权.*显式规则与预算仍有效/);
+    assert.doesNotMatch(text(activeNote.props.children), /当前账号完整访问|不限所选目录/);
     assert.doesNotMatch(text(activeNote.props.children), /受限沙箱/);
   }
 });
 
-test('自检保留ExecMode与写入判定，放手去做仍说明确认和禁止规则', () => {
+test('自检保留ExecMode与写入判定，完全控制仍说明确认和禁止规则', () => {
   for (const mode of modes) {
     const result = checkDevelopmentReadiness({ mode, workspacePath: 'D:/project', registeredTools: ['write_file'],
       effectiveTools: ['write_file'], isReadOnlyTool: () => false, providerConfigured: true, model: 'fixture' });
     assert.equal(result.execMode.mode, mode);
     assert.equal(result.execMode.writesAllowed, mode !== 'plan');
     assert.match(result.workspace.hint, /已选择项目文件夹/);
-    if (mode === 'fullauto') assert.match(result.approval.policy, /放手去做.*须确认.*禁止.*有效/);
+    if (mode === 'fullauto') assert.match(result.approval.policy, /完全控制.*按授权.*须确认.*禁止.*有效/);
   }
 });
 

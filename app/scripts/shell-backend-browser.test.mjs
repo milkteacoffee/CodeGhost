@@ -58,6 +58,80 @@ try {
     assert.equal((await page.evaluate(() => window.__shellFixture.state())).config.backend, 'local');
     await page.screenshot({ path: path.join(output, 'local-restored.png') });
   });
+  await check('启动冲突禁止误停，按名称和完整身份核对后保留结果未知', async () => {
+    await page.evaluate(() => window.__shellFixture.pending(true));
+    await page.getByRole('button', { name: /Shell执行环境/ }).click();
+    await page.getByText(/启动记录冲突/).waitFor();
+    assert.equal(await page.getByRole('button', { name: '停止已记录容器' }).isDisabled(), true);
+    await page.getByRole('button', { name: '核对并解除占用' }).click();
+    await page.getByText('已解除占用。原任务结果仍为未知。').waitFor();
+    const calls = await page.evaluate(() => window.__shellFixture.calls());
+    assert.deepEqual(calls.filter(item => item.command === 'shell_backend_release_conflict').map(item => item.args),
+      [{ name: 'codeghost-' + 'a'.repeat(32), id: 'c'.repeat(64) }]);
+    assert.equal((await page.evaluate(() => window.__shellFixture.state())).runs[0].state, 'unknown');
+  });
+  await check('文件树键盘菜单只选中目标，不打开文件或发起宿主请求', async () => {
+    await page.evaluate(() => window.__shellFixture.fileMenu());
+    const button = page.getByRole('button', { name: 'main.ts', exact: true });
+    await button.focus();
+    const offset = await page.evaluate(() => window.__shellFixture.calls().length);
+    await button.press('F10');
+    assert.equal(await page.evaluate(() => window.__shellFixture.calls().length), offset);
+    await button.press('Shift+F10');
+    assert.equal(await page.evaluate(() => window.__shellFixture.calls().length), offset + 1);
+    await button.press('ContextMenu');
+    assert.deepEqual(await page.evaluate(n => window.__shellFixture.calls().slice(n), offset),
+      Array.from({ length: 2 }, () => ({ command: 'fixture-menu', args: { path: 'main.ts' } })));
+  });
+  let rejected = 0;
+  for (const [kind, expected, theme, width, zoom] of [
+    ['container', /禁止直接联网.*不回退本机.*128 个进程.*512 MiB/s, 'dark', 1280, 1.25],
+    ['node', /Node 兼容模式.*不限制出站.*40 秒/s, 'light', 390, 1],
+    ['legacy', /均未核实/, 'dark', 390, 1],
+    ['process', /托管进程.*不限制出站.*可持续运行/s, 'light', 1280, 1.25],
+  ]) {
+    await check('命令审批 ' + kind + ' ' + theme + ' ' + width, async () => {
+      await page.setViewportSize({ width, height: 720 });
+      await page.evaluate(({ kind, theme, zoom }) => {
+        const app = document.getElementById('app');
+        app.style.zoom = String(zoom);
+        app.dataset.theme = theme;
+        window.__shellFixture.preview(kind);
+      }, { kind, theme, zoom });
+      const modal = page.getByRole('dialog');
+      await modal.waitFor();
+      const content = await modal.innerText();
+      assert.match(content, expected);
+      assert.doesNotMatch(content, /AppContainer|e{64}/);
+      assert.equal(await modal.locator('.approval-boundary').count(), 1);
+      assert.equal(await modal.locator('.execution-environment').count(), 0);
+      assert.equal(await modal.evaluate(el => [el, el.querySelector('.modal-body')].every(node =>
+        node.scrollWidth <= node.clientWidth + 1) && el.getBoundingClientRect().bottom <= innerHeight + 1
+        && el.getBoundingClientRect().right <= innerWidth + 1 && el.getBoundingClientRect().left >= -1), true);
+      await page.waitForFunction(() => document.activeElement?.hasAttribute('data-dialog-initial'));
+      assert.equal(await modal.getByRole('button', { name: '拒绝这一步', exact: true }).evaluate(el =>
+        el === document.activeElement && el.getBoundingClientRect().bottom <= innerHeight), true);
+      const contrast = await modal.locator('.btn-secondary').evaluate(el => {
+        const style = getComputedStyle(el);
+        function luminance(rgb) {
+          const [r, g, b] = rgb.match(/[\d.]+/g).map(value => {
+            const c = Number(value) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        }
+        const a = luminance(style.color), b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      assert.ok(contrast >= 4.5, '拒绝按钮对比度 ' + contrast);
+      await page.screenshot({ path: path.join(output, 'approval-' + kind + '.png'), animations: 'disabled' });
+      const tooltipOpen = await page.getByRole('tooltip').count() > 0;
+      await page.keyboard.press('Escape');
+      if (tooltipOpen) await page.keyboard.press('Escape');
+      await modal.waitFor({ state: 'hidden', timeout: 3000 });
+      assert.deepEqual(await page.evaluate(() => window.__shellFixture.decisions()), [0, ++rejected]);
+    });
+  }
   assert.deepEqual(report.errors, []); assert.deepEqual(report.externalRequests, []); report.status = 'passed';
 } catch (error) { report.error = String(error.stack ?? error); process.exitCode = 1; console.error(report.error); }
 finally { if (page && report.status !== 'passed') await page.screenshot({ path: path.join(output, 'failure.png') }).catch(() => {});

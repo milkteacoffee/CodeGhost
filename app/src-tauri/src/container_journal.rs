@@ -12,6 +12,7 @@ pub struct Run {
     #[serde(default)] pub operation_id: Option<String>,
     pub name: String, pub container_id: Option<String>, pub project_digest: String, pub command_digest: String,
     pub config_digest: String, pub config: ShellBackend, pub created_at: u64, pub timeout_secs: u64, pub start_requested: bool,
+    #[serde(default)] pub start_conflict: bool,
     pub state: RunState, pub exit_code: Option<i32>, pub cleanup_complete: bool,
 }
 
@@ -19,7 +20,12 @@ pub struct Run {
 #[serde(rename_all = "kebab-case")]
 pub enum RunState { Prepared, Running, Unknown, Exited, NotStarted }
 
-impl Run { pub fn pending(&self) -> bool { matches!(self.state, RunState::Prepared | RunState::Running | RunState::Unknown) } }
+impl Run {
+    pub fn pending(&self) -> bool {
+        matches!(self.state, RunState::Prepared | RunState::Running | RunState::Unknown)
+            && !(self.start_conflict && self.cleanup_complete)
+    }
+}
 
 pub fn digest(bytes: &[u8]) -> String { format!("{:x}", Sha256::digest(bytes)) }
 pub fn config_digest(config: &ShellBackend) -> Result<String, String> { Ok(digest(&serde_json::to_vec(config).map_err(|_| "容器配置序列化失败")?)) }
@@ -37,6 +43,7 @@ pub fn runs(store: &PersistentKvStore) -> Result<Vec<Run>, String> {
         || run.container_id.as_ref().is_some_and(|id| !is_digest(id))
         || !(1..=600).contains(&run.timeout_secs) || run.created_at == 0
         || run.start_requested && run.container_id.is_none() || run.pending() && (run.exit_code.is_some() || run.cleanup_complete)
+        || run.start_conflict && (run.state != RunState::Unknown || run.start_requested || run.container_id.is_none() || run.exit_code.is_some())
         || run.state == RunState::Exited && (!run.start_requested || run.exit_code.is_none())
         || run.state == RunState::NotStarted && run.exit_code.is_some()) {
         return Err("容器恢复记录身份无效；保留记录，需先核对".into());
@@ -64,7 +71,7 @@ pub fn begin(store: &PersistentKvStore, config: &ShellBackend, run: Run) -> Resu
         }
         if configuration(store)? != *config { return Err("容器配置已变化，尚未执行命令".into()); }
         while list.len() >= 128 {
-            let index = list.iter().position(|run| !run.pending() && run.cleanup_complete).ok_or("容器记录已满，请先核对并清理已停止容器")?;
+            let index = list.iter().position(|run| !run.pending() && run.cleanup_complete && !run.start_conflict).ok_or("容器记录已满，请先核对并清理已停止容器")?;
             list.remove(index);
         }
         list.push(run.clone()); Ok(())

@@ -8,11 +8,11 @@ import './execution-mode-colors.css';
 
 export interface ExecutionModeOption { id: string; name: string; desc: string; disabled?: boolean }
 export const DESKTOP_EXECUTION_OPTIONS = (['plan', 'autoedit', 'fullauto'] as ExecMode[])
-  .map(id => ({ id, ...EXECUTION_LABELS[id], name: id === 'plan' ? '仅预览' : id === 'autoedit' ? '智能审批' : '完全控制' }));
+  .map(id => ({ id, ...EXECUTION_LABELS[id] }));
 export const IDE_EXECUTION_OPTIONS: ExecutionModeOption[] = [
-  { id: 'plan', ...EXECUTION_LABELS.plan, name: '仅预览' },
-  { id: 'confirm-changes', ...EXECUTION_LABELS.autoedit, name: '智能审批' },
-  { id: 'fullauto', ...EXECUTION_LABELS.fullauto, name: '完全控制' },
+  { id: 'plan', ...EXECUTION_LABELS.plan },
+  { id: 'confirm-changes', ...EXECUTION_LABELS.autoedit },
+  { id: 'fullauto', ...EXECUTION_LABELS.fullauto },
 ];
 const LEGACY_OPTIONS: ExecutionModeOption[] = [
   { id: 'safe', name: '安全自动', desc: '在已授权范围自动执行，保留高风险确认。' },

@@ -5,6 +5,37 @@ import { commandRecoveryBlocked, commandNoMatches } from '../api/commandOutcome'
 import { inspectVerificationResult } from '../api/commandVerificationEvidence';
 import type { ToolResult } from '../api/tools';
 
+test('审批只显示本次宿主返回的限制，不包含命令凭据或伪造的额外字段', async () => {
+  const { commandApproval, processApproval } = await import('../api/commandBoundary');
+  assert.match(processApproval('启动服务').summary, /不经过命令沙箱[\s\S]+不限制出站/);
+  const ticket = 'a'.repeat(64);
+  const render = (kind: string, timeoutSecs = 9) => commandApproval({
+    ticket, environment: '测试宿主', directory: 'D:/project/tests',
+    boundary: { kind, root: 'D:/project', timeoutSecs, secret: 'synthetic-secret' },
+  } as unknown as import('../api/terminal').CommandIntent, '运行测试').summary;
+  for (const kind of ['appContainer', 'container', 'local', 'unrestricted', 'node']) {
+    const line = render(kind);
+    assert.match(line, /D:\/project\/tests/);
+    assert.match(line, /9 秒/);
+    for (const label of ['目录', '网络', '凭据', '进程']) assert.ok(line.includes(label));
+    assert.ok(!line.includes(ticket) && !line.includes('synthetic-secret'));
+    if (kind === 'container' || kind === 'appContainer') {
+      assert.match(line, /128.*512 MiB/);
+      assert.match(line, /禁止直接联网/);
+      assert.match(line, /D:\/project(?!\/tests)/);
+    } else {
+      assert.match(line, /不限制出站/);
+      assert.doesNotMatch(line, /禁止直接联网|512 MiB/);
+    }
+  }
+  assert.match(render('container'), /不回退本机/);
+  assert.match(render('unrestricted'), /本轮授权/);
+  for (const line of [render('invented'), render('container', 0), render('appContainer', 601)]) {
+    assert.match(line, /均未核实/);
+    assert.doesNotMatch(line, /禁止直接联网|512 MiB/);
+  }
+});
+
 test('容器未知结果沿用任务日志与验证债务，不自动重试或伪造通过', async () => {
   const storage = new Map<string, string>();
   (globalThis as any).localStorage = { getItem: (key: string) => storage.get(key) ?? null,

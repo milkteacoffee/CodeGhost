@@ -7,7 +7,22 @@ fn config() -> ShellBackend { ShellBackend::Container { engine: Engine::Docker,
     image: format!("sha256:{}", "a".repeat(64)), uid: 65534, gid: 65534, sha256: "b".repeat(64) } }
 fn run() -> Run { let config = config(); Run { operation_id:None, name: format!("codeghost-{}", "a".repeat(32)), container_id: None,
     project_digest: "a".repeat(64), command_digest: "b".repeat(64), config_digest: config_digest(&config).unwrap(), config,
-    created_at: 1, timeout_secs: 5, start_requested: false, state: RunState::Prepared, exit_code: None, cleanup_complete: false } }
+    created_at: 1, timeout_secs: 5, start_requested: false, start_conflict: false, state: RunState::Prepared, exit_code: None, cleanup_complete: false } }
+
+#[test]
+fn legacy_intent_is_readable_but_contradictory_start_cannot_be_final() {
+    let data = tempfile::tempdir().unwrap();
+    let store = PersistentKvStore::from_app_data(data.path()).unwrap();
+    let mut value = serde_json::json!([run()]);
+    value[0].as_object_mut().unwrap().remove("startConflict");
+    store.set(JOURNAL_KEY, &value.to_string()).unwrap();
+    assert!(!runs(&store).unwrap()[0].start_conflict);
+    value[0]["startConflict"] = true.into();
+    value[0]["containerId"] = "c".repeat(64).into();
+    value[0]["state"] = "not-started".into();
+    store.set(JOURNAL_KEY, &value.to_string()).unwrap();
+    assert!(runs(&store).is_err());
+}
 
 #[test]
 fn persistent_pending_intent_survives_reopen_and_blocks_new_commands_and_downgrade() {

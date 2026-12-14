@@ -17,8 +17,9 @@ Object.assign(globalThis, { React });
 test('文件类型区分形状和颜色，兼容大小写、点文件和未知名称', () => {
   const examples = { 'Main.TS': 'typescript', 'app.tsx': 'react', 'index.jsx': 'react', 'index.mjs': 'javascript',
     'main.py': 'python', 'data.json': 'config', 'README.md': 'text', 'index.html': 'html', 'style.scss': 'css',
-    'a.png': 'image', '.gitignore': 'settings', '.env.local': 'settings', 'deps.lock': 'settings',
-    'settings.conf': 'settings', 'settings.toml': 'config', 'main.rs': 'code', 'LICENSE': 'file', '': 'file' };
+    'a.png': 'image', '.gitignore': 'git', '.gitattributes': 'git', '.env.local': 'settings', 'deps.lock': 'settings',
+    'settings.conf': 'settings', 'settings.toml': 'config', 'main.rs': 'rust', 'main.cpp': 'code',
+    'LICENSE': 'text', 'unknown.custom': 'file', '': 'file' };
   for (const [filename, kind] of Object.entries(examples)) {
     assert.equal(fileIconKind(filename), kind);
     assert.match(renderToStaticMarkup(<FileIcon filename={filename} />), new RegExp('data-file-type="' + kind + '"'));
@@ -32,10 +33,12 @@ test('未展开目录不渲染缓存的深层内容，树项保留可访问名�
   const directory = { path: '', omitted: false, entries: [{ name: 'src', path: 'src', directory: true }] };
   const cache = { src: { path: 'src', omitted: false, entries: [{ name: 'main.ts', path: 'src/main.ts', directory: false }] } };
   const props = { directory, cache, selected: 'src/main.ts', root: 'D:/fixture', disabled: false,
-    onOpen: () => assert.fail('渲染不能读取'), onReference: () => assert.fail('渲染不能发送'), onMenu: () => undefined };
+    onOpen: () => assert.fail('渲染不能读取'), onMenu: () => assert.fail('渲染不能触发菜单') };
   assert.doesNotMatch(renderToStaticMarkup(<LocalFileTree {...props} expanded={new Set()} />), /main.ts/);
   const html = renderToStaticMarkup(<LocalFileTree {...props} expanded={new Set(['src'])} />);
   assert.match(html, /main.ts/); assert.match(html, /引用路径 main.ts/); assert.match(html, /aria-selected="true"/);
+  assert.match(html, /aria-keyshortcuts="Shift\+F10 ContextMenu"/);
+  assert.match(html, /aria-label="main.ts"/);
 });
 
 test('路径只清理展示前缀，引用完整保留空格引号和原草稿', () => {

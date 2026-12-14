@@ -13,12 +13,18 @@ interface CommandRequest {
   workspacePath?: string; trackWorkspaceChanges: boolean; executionMode?: NativeExecutionMode; operationId?: string;
 }
 
-export interface CommandIntent { ticket: string; directory: string; environment: string }
+export interface CommandIntent {
+  ticket: string;
+  directory: string;
+  environment: string;
+  boundary?: import('./commandBoundary').CommandBoundary;
+}
 export class CommandNotStarted extends Error {}
 
 export async function prepareCommand(request: CommandRequest): Promise<CommandIntent> {
   const intent = await invoke<CommandIntent>('prepare_command', { request });
-  if (!intent || !/^[a-f0-9]{64}$/.test(intent.ticket) || !intent.directory || !intent.environment) {
+  if (!intent || !/^[a-f0-9]{64}$/.test(intent.ticket) || typeof intent.directory !== 'string' ||
+      !intent.directory.trim() || typeof intent.environment !== 'string' || !intent.environment.trim()) {
     throw new CommandNotStarted('命令准备回执不完整，已阻止执行');
   }
   return intent;

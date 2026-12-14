@@ -125,6 +125,7 @@ test('普通Shell审批前固定参数，显示环境与目录，模型不能替
       },
     });
     assert.match(shown, /测试宿主/);
+    assert.match(shown, /目录权限、网络、凭据和进程限制均未核实/);
     assert(shown.includes(shellWorkspace));
     assert.equal(executions.length, change ? 0 : 1);
     if (change) assert.match(JSON.stringify(bodies), /APPROVAL_ARGUMENTS_CHANGED/);

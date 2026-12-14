@@ -27,7 +27,7 @@ export function ShellBackendSettings() {
   const retained = state?.runs.filter(run => !run.cleanupComplete) ?? [];
   return <SettingsDisclosure className="shell-backend-settings" label="Shell执行环境" summary={state?.config.backend === 'container' ? '本地容器' : state ? '本地Shell' : '未读取'}>
     <p className="hint">普通Shell使用本机环境。可选容器使用你已安装并启动的Docker Desktop或Podman，不需要云服务器；不会安装服务或下载镜像。</p>
-    {state?.config.backend === 'container' && <p>当前使用本地Linux容器，命令不继承宿主工具链、密钥或网络。环境不可用时拒绝执行。</p>}
+    {state?.config.backend === 'container' && <p>本地 Linux 容器禁止直接联网，不继承宿主环境。项目目录可写，目录内的密钥文件仍可能被读取。环境不可用时拒绝执行。</p>}
     <button type="button" className="btn" disabled={busy || !state || !!pending.length || state.config.backend === 'local'} onClick={() => void perform(async () => {
       if (!window.confirm('切换为本机Shell？后续命令使用原本机权限设置，容器隔离只适用于容器后端。')) return;
       await shellBackend.save({ backend: 'local' }); await refresh(); setPrepared(undefined); setNotice('已切换为本机Shell。');
@@ -56,11 +56,20 @@ export function ShellBackendSettings() {
     </SettingsDisclosure>
     {retained.length > 0 && <div role="status"><p>{pending.length ? `${pending.length}个容器仍在途或待核对；新命令暂时阻止。` : '有已停止容器尚待清理。'}</p>
       <button type="button" className="btn" disabled={busy} onClick={() => void perform(async () => { await shellBackend.reconcile(); await refresh(); })}>核对本机状态</button>
-      <button type="button" className="btn" disabled={busy || !pending.length} onClick={() => void perform(async () => {
+      <button type="button" className="btn" disabled={busy || !pending.some(run => !run.startConflict)} onClick={() => void perform(async () => {
         if (!window.confirm('停止CodeGhost记录的在途容器并核对退出状态？不会停止其他容器或重放命令。')) return;
         await shellBackend.reconcile(true); await refresh();
       })}>停止已记录容器</button>
-      {retained.map(run => <p className="hint" key={run.name}>{run.name} · {run.state} · {run.exitCode === null ? '退出码未知／未启动' : `退出码${run.exitCode}`}</p>)}
+      {retained.map(run => run.startConflict ? <div key={run.name}>
+        <p className="hint">启动记录冲突，结果未知。不会自动停止或删除此容器。</p>
+        <p className="hint" style={{ overflowWrap: 'anywhere' }}>{run.name} · {run.containerId}</p>
+        <button type="button" className="btn" disabled={busy || !run.containerId} onClick={() => void perform(async () => {
+          if (!run.containerId || !window.confirm('已在本机引擎核对该容器和外部改动？仅当原 ID 和名称均不存在时解除占用。原任务结果仍为未知，不会重放。')) return;
+          await shellBackend.releaseConflict(run.name, run.containerId);
+          await refresh();
+          setNotice('已解除占用。原任务结果仍为未知。');
+        })}>核对并解除占用</button>
+      </div> : <p className="hint" key={run.name}>{run.name} · {run.state} · {run.exitCode === null ? '退出码未知／未启动' : `退出码${run.exitCode}`}</p>)}
     </div>}
     {notice && <p role="status" className="hint">{notice}</p>}
   </SettingsDisclosure>;

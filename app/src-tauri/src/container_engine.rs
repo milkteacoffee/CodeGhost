@@ -70,7 +70,7 @@ impl EngineClient {
     pub fn inspect_image(&self) -> Result<(), String> {
         let ShellBackend::Container { image, .. } = &self.config else { unreachable!() };
         let output = self.run(&["image".into(), "inspect".into(), image.clone()], 15, &AtomicBool::new(false))?;
-        if output.code != Some(0) || output.interrupted { return Err("本机引擎或指定镜像不可用；不会启动服务或拉取镜像，请在本地准备后重试".into()); }
+        if output.code != Some(0) || output.interrupted || !output.complete { return Err("本机引擎或指定镜像不可用或回执不完整，不会启动服务或拉取镜像，请在本地准备后重试".into()); }
         let parsed: Value = serde_json::from_str(&output.stdout).map_err(|_| "镜像检查回执无效或超限")?;
         let list = parsed.as_array().filter(|list| list.len() == 1).ok_or("镜像检查身份不唯一")?;
         let item = &list[0];

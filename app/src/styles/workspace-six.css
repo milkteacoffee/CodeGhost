@@ -94,6 +94,23 @@
   border-inline-start: 3px solid var(--warning);
   padding-inline-start: 10px;
 }
+.approval-modal .approval-summary span { white-space: pre-line; }
+.approval-boundary {
+  margin: 12px 0;
+  padding-block: 8px;
+  border-block: 1px solid var(--hairline);
+  font-size: var(--text-caption);
+  line-height: 1.6;
+}
+.approval-boundary > div {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 3px;
+}
+.approval-boundary dt { color: var(--ink-2); }
+.approval-boundary dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.approval-boundary > div:first-child dd { font-weight: 600; }
 .approval-modal .approval-detail {
   background: var(--surface-2);
   border: 1px solid var(--hairline);
@@ -104,6 +121,12 @@
   overflow: auto;
 }
 .approval-modal .modal-foot { flex-wrap: wrap; gap: 8px; }
+#app .approval-modal .modal-foot .btn-secondary {
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+#app .approval-modal .modal-foot .btn-secondary:hover { border-color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) {
   #app :is(.quick-start-suggestions button, .cg-composer-surface, .cg-session-button, .cg-file-tree-row) {
     transition: none;

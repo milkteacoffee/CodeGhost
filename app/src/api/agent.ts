@@ -21,7 +21,8 @@ import { createLongDevelopment, longDevelopmentGitBlock, longDevelopmentInstruct
 import { waitForReadStageRecovery } from './retryWait';
 import { createToolFormatRecovery, type ToolFormatRecoveryEvent } from './toolFormatRecovery';
 import type { RequestObservation } from './requestObservation';
-import { commandApprovalSummary, prepareToolCommand, prepareToolMcp, type ToolMcpPlan, type ToolCommandPlan, describeTool, executeTool, isHighRiskTool, isMutatingCall, isReadOnlyCall, type ToolCall, type ToolResult } from './tools';
+import { prepareToolCommand, prepareToolMcp, type ToolMcpPlan, type ToolCommandPlan, describeTool, executeTool, isHighRiskTool, isMutatingCall, isReadOnlyCall, type ToolCall, type ToolResult } from './tools';
+import { commandApproval as describeCommandApproval, processApproval } from './commandBoundary';
 import { discardCommand } from './terminal';
 import { prepareProcessAction, discardProcessAction } from './processes';
 import { approveKnowledgeWrite, prepareKnowledgeWrite, type KnowledgeWritePlan } from './knowledge';
@@ -1471,7 +1472,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
               model: effectiveModel, toolName: call.name, toolArguments: call.arguments, approvalReason: describeTool(call) });
             hooks.forEach(item => args.onHook?.(item));
             if (mergeHookDecisions(hooks).permissionDecision === 'deny') stopAcceptance('hook', '权限 Hook 拒绝独立验收命令');
-            const approval = await onApprovalRequest?.({ tool: call, summary: commandApprovalSummary(commandApproval, `步骤独立验收：${describeTool(call)}`), highRisk: true, forcePrompt: true });
+            const approval = await onApprovalRequest?.({ tool: call, ...describeCommandApproval(commandApproval.intent, `步骤独立验收：${describeTool(call)}`), highRisk: true, forcePrompt: true });
             signal?.throwIfAborted();
             if (approval !== 'approve' && approval !== 'approve-all') {
               if (approval === 'timeout') stopAcceptance('timeout', '独立验收命令审批超时');
@@ -2232,10 +2233,12 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
           break;
         }
         if (mandatoryApproval || generationPlan || permissionVerdict !== 'allow' || policyAsks) {
+          const operation = [mandatoryReason, describeTool(call)].filter(Boolean).join('\n');
+          const description = commandApproval ? describeCommandApproval(commandApproval.intent, operation)
+            : processTicket ? processApproval(operation)
+            : { summary: mandatoryReason || generationPlan?.summary || describeTool(call) };
           const decision = onApprovalRequest
-            ? await onApprovalRequest({ tool: call, summary: commandApproval
-              ? commandApprovalSummary(commandApproval, [mandatoryReason, describeTool(call)].filter(Boolean).join('\n'))
-              : mandatoryReason || generationPlan?.summary || describeTool(call),
+            ? await onApprovalRequest({ tool: call, ...description,
               highRisk: mandatoryApproval || isHighRiskTool(call.name), mandatory: mandatoryApproval,
               ...(mandatoryApproval || generationPlan || knowledgePlan || policyAsks || permissionVerdict === 'ask' ? { forcePrompt: true } : {}) })
             : 'reject';

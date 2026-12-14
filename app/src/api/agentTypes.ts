@@ -39,6 +39,7 @@ export type ApprovalDecision = 'approve' | 'reject' | 'approve-all' | 'timeout';
 export interface ApprovalRequest {
   tool: ToolCall;
   summary: string;
+  execution?: import('./commandBoundary').ExecutionNotice;
   highRisk: boolean;
   /** 此调用只能逐次批准，模式、allow 规则和「全部放行」都不能覆盖。 */
   mandatory?: boolean;

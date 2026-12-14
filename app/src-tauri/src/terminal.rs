@@ -17,7 +17,9 @@ use crate::system_resources::ResourceState;
 use crate::workspace::WorkspaceState;
 use crate::workspace_changes::{WorkspaceChanges, WorkspaceSnapshot};
 
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) fn command_timeout_secs(requested: Option<u64>) -> u64 {
+    requested.unwrap_or(120).clamp(1, 600)
+}
 const MAX_COMMAND_OUTPUT_BYTES: usize = 1024 * 1024;
 /// 沙箱路径按字符截断：它拿到的是管道里读出的字符串，没有字节流可数。
 const MAX_SANDBOX_OUTPUT_CHARS: usize = 256 * 1024;
@@ -118,11 +120,7 @@ pub(crate) fn run_command(
     // 需要输入交互的命令应使用托管 PTY，而不是消费宿主协议管道。
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
-    let timeout = Duration::from_secs(
-        timeout_secs
-            .unwrap_or(COMMAND_TIMEOUT.as_secs())
-            .clamp(1, 600),
-    );
+    let timeout = Duration::from_secs(command_timeout_secs(timeout_secs));
     let tracked_root = if track_workspace_changes.unwrap_or(false) {
         Some(workspace.root_for(workspace_path.as_deref())?)
     } else { None };

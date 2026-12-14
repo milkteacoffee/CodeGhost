@@ -30,6 +30,8 @@ struct Snapshot {
     root: PathBuf,
     cwd: PathBuf,
     root_identity: same_file::Handle,
+    access_root: PathBuf,
+    access_identity: Option<same_file::Handle>,
     cwd_identity: Option<same_file::Handle>,
     entry: Option<entry::Script>,
     mode: Option<ExecutionMode>,
@@ -39,7 +41,15 @@ struct Snapshot {
 }
 
 #[derive(Serialize)]
-pub struct Prepared { ticket: String, environment: String, directory: String }
+#[serde(rename_all = "camelCase")]
+enum BoundaryKind { AppContainer, Container, Unrestricted, Local }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Boundary { kind: BoundaryKind, root: String, timeout_secs: u64 }
+
+#[derive(Serialize)]
+pub struct Prepared { ticket: String, environment: String, directory: String, boundary: Boundary }
 
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -72,20 +82,30 @@ fn snapshot(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool
         req.track_workspace_changes, &req.operation_id)).map_err(|_| "无法固定命令参数")?;
     let root_identity = same_file::Handle::from_path(&root).map_err(|_| "无法核对项目目录身份")?;
     let cwd_identity = (cwd != root).then(||same_file::Handle::from_path(&cwd)).transpose().map_err(|_| "无法核对命令工作目录身份")?;
-    let entry = match backend {
-        ShellBackend::Local {} => entry::capture(&workspace.access_root_for(&root), &cwd, req, false)?,
-        ShellBackend::Container { .. } => entry::capture(&root, &cwd, req, true)?,
-    };
-    Ok(Snapshot { root, cwd, root_identity, cwd_identity, entry, mode: req.execution_mode, backend, sandboxed: sandbox && workspace.commands_require_sandbox(),
+    let container = matches!(backend, ShellBackend::Container { .. });
+    let access_root = if container { root.clone() } else { workspace.access_root_for(&root) };
+    let access_identity = (access_root != root).then(|| same_file::Handle::from_path(&access_root))
+        .transpose().map_err(|_| "无法核对命令授权目录身份")?;
+    let entry = entry::capture(&access_root, &cwd, req, container)?;
+    Ok(Snapshot { root, cwd, root_identity, access_root, access_identity, cwd_identity, entry, mode: req.execution_mode, backend, sandboxed: sandbox && workspace.commands_require_sandbox(),
         digest: journal::digest(&bytes) })
 }
 
 pub fn prepare(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: bool, req: Request) -> Result<Prepared,String> {
-    let state = snapshot(store, &workspace.for_execution(req.execution_mode), sandbox, &req)?;
-    let mut environment = match &state.backend {
-        ShellBackend::Local {} if state.sandboxed => "本机 · AppContainer · 禁止直接联网".to_owned(),
-        ShellBackend::Local {} => "本机 · 无沙箱隔离".to_owned(),
-        ShellBackend::Container { engine, image, .. } => format!("{engine:?} · 无网络 · {image}"),
+    let ws = workspace.for_execution(req.execution_mode);
+    let state = snapshot(store, &ws, sandbox, &req)?;
+    let (mut environment, kind) = match &state.backend {
+        ShellBackend::Local {} if state.sandboxed =>
+            ("本机 · AppContainer · 禁止直接联网".to_owned(), BoundaryKind::AppContainer),
+        ShellBackend::Local {} => ("本机 · 无沙箱隔离".to_owned(),
+            if ws.commands_require_sandbox() { BoundaryKind::Local } else { BoundaryKind::Unrestricted }),
+        ShellBackend::Container { engine, image, .. } =>
+            (format!("{engine:?} · 无网络 · {image}"), BoundaryKind::Container),
+    };
+    let boundary = Boundary {
+        kind,
+        root: crate::process_command::command_working_directory(&state.access_root).to_string_lossy().into_owned(),
+        timeout_secs: crate::terminal::command_timeout_secs(req.timeout_secs),
     };
     if let Some(script) = &state.entry {
         environment.push_str(&format!(" · 入口 SHA-256 {}", &script.digest[..12]));
@@ -97,7 +117,7 @@ pub fn prepare(store: &PersistentKvStore, workspace: &WorkspaceState, sandbox: b
     let mut key = [0;32];
     getrandom::fill(&mut key).map_err(|_|"无法生成命令凭据")?;
     entries.insert(key, (Instant::now()+Duration::from_secs(600), state));
-    Ok(Prepared { ticket: key.iter().map(|b|format!("{b:02x}")).collect(), environment, directory })
+    Ok(Prepared { ticket: key.iter().map(|b|format!("{b:02x}")).collect(), environment, directory, boundary })
 }
 
 pub fn discard(workspace: &WorkspaceState, ticket: &str) -> Result<(),String> {

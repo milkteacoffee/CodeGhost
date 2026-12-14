@@ -38,7 +38,7 @@ pub(crate) fn run(store: &PersistentKvStore, config: &ShellBackend, workspace: &
     }
     let mut random = [0_u8; 16]; getrandom::fill(&mut random).map_err(|_| "无法生成容器写前身份")?;
     let name = format!("codeghost-{}", random.iter().map(|byte| format!("{byte:02x}")).collect::<String>());
-    let seconds = timeout_secs.unwrap_or(120).clamp(1, 600);
+    let seconds = crate::terminal::command_timeout_secs(timeout_secs);
     let arguments = policy::create_arguments(config, &policy::ContainerCall { name: &name, root: &root, cwd: &cwd, cmd: &cmd, args: &args, env: env.as_ref(), seconds })?;
     let engine = EngineClient::new(config, store.app_data_root())?; engine.inspect_image()?;
     if journal::runs(store)?.iter().any(Run::pending) { reconcile_locked(store, false, &lease)?; }
@@ -47,7 +47,7 @@ pub(crate) fn run(store: &PersistentKvStore, config: &ShellBackend, workspace: &
     let record = Run { operation_id, name: name.clone(), container_id: None, project_digest: journal::digest(root.to_string_lossy().as_bytes()),
         command_digest: journal::digest(&serde_json::to_vec(&(&cmd, &args, &cwd, &env)).map_err(|_| "命令身份序列化失败")?),
         config_digest: journal::config_digest(config)?, config: config.clone(), created_at: SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "系统时间无效")?.as_secs(),
-        timeout_secs: seconds, start_requested: false, state: RunState::Prepared, exit_code: None, cleanup_complete: false };
+        timeout_secs: seconds, start_requested: false, start_conflict: false, state: RunState::Prepared, exit_code: None, cleanup_complete: false };
     journal::begin(store, config, record)?;
     let execution = execute(store, &engine, &name, &arguments, seconds, cancelled);
     // 即使客户端失联或落盘失败，恢复记录仍是未完成；不能制造零退出码。
@@ -68,7 +68,7 @@ pub(crate) fn run(store: &PersistentKvStore, config: &ShellBackend, workspace: &
 
 fn execute(store: &PersistentKvStore, engine: &EngineClient, name: &str, arguments: &[String], seconds: u64, cancelled: &AtomicBool) -> Result<CommandResult, String> {
     let created = engine.run(arguments, 30, cancelled)?;
-    if created.code != Some(0) || created.interrupted {
+    if created.code != Some(0) || created.interrupted || !created.complete {
         let state = reconcile_one(store, engine, name, false)?;
         let mut output = result(false, cancelled.load(Ordering::Acquire) && !state.pending(), String::new(),
             if state.pending() { "容器创建结果未知，请先核对。" } else { "容器未启动；请检查镜像与本机引擎，未改用本地Shell。" }.into(), None);
@@ -78,7 +78,11 @@ fn execute(store: &PersistentKvStore, engine: &EngineClient, name: &str, argumen
     if !journal::is_digest(id) { return Err("容器创建没有返回准确ID".into()); }
     journal::update(store, name, |run| { run.container_id = Some(id.into()); Ok(()) })?;
     let run = journal::runs(store)?.into_iter().find(|run| run.name == name).ok_or("容器身份丢失")?;
-    inspect(engine, &run)?.ok_or("刚创建容器未找到")?;
+    let status = inspect(engine, &run)?.ok_or("刚创建容器未找到")?;
+    if status.running || status.started {
+        record_start_conflict(store, &run, &status)?;
+        return Err("容器在宿主发出启动请求前已有运行记录，已阻止再次启动".into());
+    }
     if cancelled.load(Ordering::Acquire) { let _ = reconcile_one(store, engine, name, false)?; return Ok(result(false, true, String::new(), "已取消，容器未启动。".into(), None)); }
     journal::update(store, name, |run| { run.start_requested = true; run.state = RunState::Running; Ok(()) })?;
     let started = engine.run(&["start".into(), "--attach".into(), id.into()], seconds + 5, cancelled)?;
@@ -88,21 +92,34 @@ fn execute(store: &PersistentKvStore, engine: &EngineClient, name: &str, argumen
     let mut stderr = started.stderr;
     if !confirmed { stderr.push_str("\n容器停止未确认；恢复记录保留未知，不能交付或重放。"); }
     if started.interrupted && !was_cancelled { stderr.push_str("\n容器命令已达到宿主等待时限；已请求停止并核对实际状态。"); }
-    let success = confirmed && started.complete && !started.interrupted && !was_cancelled && stopped.exit_code == Some(0);
+    let success = confirmed && started.complete && started.code == Some(0) && !started.interrupted && !was_cancelled && stopped.exit_code == Some(0);
     let mut output = result(success, was_cancelled, started.stdout, stderr, stopped.exit_code);
     output.outcome_unknown = !confirmed; Ok(output)
 }
 
 struct Inspection { id: String, running: bool, exit_code: Option<i32>, started: bool }
+
+// 未发出 start 却观察到启动，后续查无容器也不能抹去冲突或放行重放。
+fn record_start_conflict(store: &PersistentKvStore, run: &Run, status: &Inspection) -> Result<Run, String> {
+    journal::update(store, &run.name, |item| {
+        item.start_conflict = true;
+        item.container_id = Some(status.id.clone());
+        item.state = RunState::Unknown;
+        item.exit_code = None;
+        item.cleanup_complete = false;
+        Ok(())
+    })
+}
+
 fn inspect(engine: &EngineClient, run: &Run) -> Result<Option<Inspection>, String> {
     let identity = run.container_id.as_deref().unwrap_or(&run.name);
     let output = engine.run(&["container".into(), "inspect".into(), identity.into()], 10, &AtomicBool::new(false))?;
-    if output.interrupted { return Err("容器只读核对超时".into()); }
+    if output.interrupted || !output.complete { return Err("容器只读核对超时或回执不完整".into()); }
     if output.code != Some(0) {
         let filter = if run.container_id.is_some() { format!("id={identity}") } else { format!("name=^/{}$", run.name) };
         let listing = engine.run(&["container".into(), "ls".into(), "--all".into(), "--no-trunc".into(), "--filter".into(), filter,
             "--format={{.ID}}".into()], 10, &AtomicBool::new(false))?;
-        if listing.code == Some(0) && !listing.interrupted && listing.stdout.trim().is_empty() { return Ok(None); }
+        if listing.code == Some(0) && !listing.interrupted && listing.complete && listing.stdout.trim().is_empty() { return Ok(None); }
         return Err("本机容器状态不可确定；未将引擎不可达当作容器已退出".into());
     }
     let parsed: Value = serde_json::from_str(&output.stdout).map_err(|_| "容器状态回执无效或超限")?;
@@ -123,7 +140,13 @@ fn inspect(engine: &EngineClient, run: &Run) -> Result<Option<Inspection>, Strin
 
 fn reconcile_one(store: &PersistentKvStore, engine: &EngineClient, name: &str, stop: bool) -> Result<Run, String> {
     let run = journal::runs(store)?.into_iter().find(|run| run.name == name).ok_or("容器恢复身份不存在")?;
+    if run.start_conflict { return Ok(run); }
     let mut inspected = inspect(engine, &run)?;
+    if let Some(status) = &inspected {
+        if !run.start_requested && (status.started || status.running) {
+            return record_start_conflict(store, &run, status);
+        }
+    }
     if inspected.is_none() && !run.pending() {
         return journal::update(store, name, |run| { run.cleanup_complete = true; Ok(()) });
     }
@@ -163,6 +186,31 @@ pub fn reconcile(store: &PersistentKvStore, stop: bool) -> Result<Vec<Run>, Stri
     reconcile_locked(store, stop, &lease)
 }
 
+/// 人工核对只释放执行槽，保留原操作的未知结论和防重放身份。
+pub fn release_conflict(store: &PersistentKvStore, name: &str, id: &str) -> Result<(), String> {
+    let _lease = RunLock::acquire(store)?;
+    let run = journal::runs(store)?.into_iter().find(|run| run.name == name && run.start_conflict
+        && run.pending() && run.container_id.as_deref() == Some(id)).ok_or("冲突记录已变化，请刷新后重新核对")?;
+    let engine = EngineClient::new(&run.config, store.app_data_root())?;
+    if inspect(&engine, &run)?.is_some() {
+        return Err("原容器仍存在，无法解除占用。请在本机引擎中核对来源和运行情况".into());
+    }
+    let mut by_name = run.clone();
+    by_name.container_id = None;
+    if inspect(&engine, &by_name)?.is_some() {
+        return Err("发现同名容器，未解除占用".into());
+    }
+    journal::update(store, name, |item| {
+        if !item.start_conflict || !item.pending() || item.container_id != run.container_id
+            || item.config_digest != run.config_digest || item.operation_id != run.operation_id {
+            return Err("冲突记录已变化，未解除占用".into());
+        }
+        item.cleanup_complete = true;
+        Ok(())
+    })?;
+    Ok(())
+}
+
 /// 恢复任务只读取准确容器状态，不删除容器、不重放命令、不使用退出码补造验证回执。
 pub fn inspect_operation(store: &PersistentKvStore, workspace: &WorkspaceState, root: &str, operation_id: &str) -> Result<Value, String> {
     if !journal::valid_operation(operation_id) { return Err("容器恢复操作身份无效".into()); }
@@ -171,9 +219,11 @@ pub fn inspect_operation(store: &PersistentKvStore, workspace: &WorkspaceState, 
     let project = journal::digest(root.to_string_lossy().as_bytes());
     let record = journal::runs(store)?.into_iter().find(|run| run.operation_id.as_deref()==Some(operation_id)&&run.project_digest==project);
     let Some(record) = record else { return Ok(serde_json::json!({"operationId":operation_id,"state":"unknown"})); };
-    let resolved = if record.pending() {
+    let resolved = if record.pending() && !record.start_conflict {
         let engine = EngineClient::new(&record.config, store.app_data_root())?;
         match inspect(&engine, &record)? {
+            Some(status) if !record.start_requested && (status.started || status.running) =>
+                record_start_conflict(store, &record, &status)?,
             Some(status) if !status.running && status.started && record.start_requested => journal::update(store,&record.name,|run| {
                 run.state=RunState::Exited; run.exit_code=status.exit_code; run.container_id=Some(status.id.clone()); Ok(())
             })?,
@@ -185,7 +235,7 @@ pub fn inspect_operation(store: &PersistentKvStore, workspace: &WorkspaceState, 
         }
     } else {record};
     drop(lease);
-    Ok(serde_json::json!({"operationId":operation_id,"state":if resolved.pending(){"unknown"}else if resolved.state==RunState::NotStarted{"not-started"}else{"exited"},"exitCode":resolved.exit_code}))
+    Ok(serde_json::json!({"operationId":operation_id,"state":if resolved.pending() || resolved.start_conflict {"unknown"}else if resolved.state==RunState::NotStarted{"not-started"}else{"exited"},"exitCode":resolved.exit_code}))
 }
 
 fn reconcile_locked(store: &PersistentKvStore, stop: bool, _lease: &RunLock) -> Result<Vec<Run>, String> {

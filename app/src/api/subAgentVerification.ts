@@ -1,7 +1,8 @@
 import type { AgentOptions, AgentRunResult } from './agent';
 import { needsApproval } from './agentTypes';
 import { callShape, EMPTY_POLICY, evaluatePolicy, explainDecision } from './permissionPolicy';
-import { commandApprovalSummary, prepareToolCommand, executeTool, describeTool, type ToolCall, type ToolCommandPlan, type ToolResult } from './tools';
+import { prepareToolCommand, executeTool, describeTool, type ToolCall, type ToolCommandPlan, type ToolResult } from './tools';
+import { commandApproval as describeCommandApproval } from './commandBoundary';
 import { discardCommand } from './terminal';
 import { mandatoryApprovalReason } from './agentCommandPolicy';
 import { shellOperationApprovalReason } from './shellOperationRecovery';
@@ -64,7 +65,7 @@ export async function verifyIsolatedCandidate(result: AgentRunResult, options: A
       commandApproval = await prepareToolCommand(call, context);
       options.signal?.throwIfAborted();
       if (verdict.bucket === 'ask' || needsApproval(call.name, options.mode || 'autoedit')) {
-        const decision = await options.onApprovalRequest?.({ tool: call, summary: commandApprovalSummary(commandApproval, `隔离候选验证：${describeTool(call)}`), highRisk: true });
+        const decision = await options.onApprovalRequest?.({ tool: call, ...describeCommandApproval(commandApproval.intent, `隔离候选验证：${describeTool(call)}`), highRisk: true });
         rejected = decision !== 'approve' && decision !== 'approve-all';
       }
       options.signal?.throwIfAborted();

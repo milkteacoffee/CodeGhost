@@ -1602,6 +1602,8 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
   const fileIntents = new Map();
   let closed = false;
   const commandState = async (request, root) => {
+    const seconds = request.timeoutSecs ?? 120;
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error('命令超时须为 1 到 600 秒的整数');
     if (!allowWrite || request.executionMode === 'plan' || request.executionMode?.readOnly) {
       throw new Error('命令需要显式--allow-write；headless命令不启用GUI操作系统沙箱');
     }
@@ -1615,7 +1617,7 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     const { cmd, args, cwd, timeoutSecs, env, workspacePath, executionMode, trackWorkspaceChanges, operationId } = request;
     const digest = createHash('sha256').update(JSON.stringify([project, directory, identity, cmd, args, cwd, timeoutSecs, env,
       workspacePath, executionMode, trackWorkspaceChanges, operationId])).digest('hex');
-    return { directory, digest };
+    return { directory, digest, boundary: { kind: 'node', root: project, timeoutSecs: seconds } };
   };
   const leases = new Map();
   const key = path => {
@@ -1624,7 +1626,7 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     return pathApi.resolve(ordinary).toLowerCase();
   };
   const invoke = async (command, args = {}) => {
-    if (isFileAction(command) || command === 'prepare_file_action') args = structuredClone(args);
+    if (isFileAction(command) || ['prepare_file_action', 'prepare_command', 'exec_command'].includes(command)) args = structuredClone(args);
     await ensureRuntime();
     if (closed) throw new Error('Node 运行环境已关闭');
     if (!roots.size) {
@@ -1684,16 +1686,15 @@ export function installNodeRuntime(workspace, allowWrite, gitQueryOptions = {}) 
     }
     if (command === 'discard_command') { intents.delete(args.ticket); return; }
     if (command === 'prepare_command') {
-      const { directory, digest } = await commandState(structuredClone(args.request), requested);
+      const { directory, digest, boundary } = await commandState(args.request, requested);
       for (const [id, entry] of intents) if (entry.deadline <= performance.now()) intents.delete(id);
       if (intents.size >= 64) throw new Error('待确认命令过多');
       const ticket = randomBytes(32).toString('hex');
       intents.set(ticket, { target, digest, deadline: performance.now() + 600000 });
-      return { ticket, directory, environment: '本机 · Node 兼容模式 · 无沙箱隔离' };
+      return { ticket, directory, boundary, environment: '本机 · Node 兼容模式 · 无沙箱隔离' };
     }
     if (command === 'exec_command') {
       if (!allowWrite) throw new Error('命令需要显式--allow-write；headless命令不启用GUI操作系统沙箱');
-      args = structuredClone(args);
       const intent = intents.get(args.commandTicket);
       intents.delete(args.commandTicket);
       const current = intent && await commandState(args, requested).catch(() => undefined);

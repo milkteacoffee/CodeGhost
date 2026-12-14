@@ -19,7 +19,15 @@ export function LocalFileTree({ directory, cache, expanded, selected, root, disa
       <div className={'cg-file-tree-row' + (selected === entry.path ? ' is-selected' : '')}
         onContextMenu={event => onMenu(event, entry)}>
         <ActionTooltip label={fullPath}><button type="button" className="cg-file-tree-open" disabled={disabled}
-          aria-label={entry.name} onClick={() => onOpen(entry)}>
+          aria-label={entry.name} aria-keyshortcuts="Shift+F10 ContextMenu"
+          aria-description={'文件操作，引用路径 ' + entry.name} onClick={() => onOpen(entry)}
+          onKeyDown={event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || disabled) return;
+            if (!event.shiftKey || event.key !== 'F10') return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+          }}>
           <ChevronRight className={'cg-file-chevron' + (open ? ' is-open' : '')} size={12} style={{ visibility: entry.directory ? 'visible' : 'hidden' }} />
           <FileIcon filename={entry.name} isFolder={entry.directory} expanded={open} bytes={entry.bytes} /><span>{entry.name}</span>
         </button></ActionTooltip>

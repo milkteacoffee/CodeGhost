@@ -96,6 +96,64 @@ fn execute_operation(data: &Path, workspace: &Path, config: &ShellBackend) -> Co
 }
 
 #[test]
+fn refuses_unexpected_start_without_taking_ownership_even_after_restart() {
+    let (_fixture, data, workspace, config) = fixture("unexpected-start");
+    let output = execute_operation(data.path(), workspace.path(), &config);
+    assert!(output.outcome_unknown && !output.success);
+    let store = PersistentKvStore::from_app_data(data.path()).unwrap();
+    assert!(reconcile(&store, true).unwrap()[0].start_conflict);
+    let calls = fs::read_to_string(data.path().join("fixture-calls")).unwrap();
+    assert!(!calls.contains("\"start\"") && !calls.contains("\"rm\"") && !calls.contains("\"kill\""));
+}
+
+#[test]
+fn failed_attach_cannot_report_verified_success_from_an_exit_code_alone() {
+    let (_fixture, data, workspace, config) = fixture("attach-failed");
+    let output = execute_operation(data.path(), workspace.path(), &config);
+    assert_eq!(output.exit_code, Some(0));
+    assert!(!output.success);
+}
+
+#[test]
+fn contradictory_start_history_cannot_be_cleared_by_readonly_recovery_or_disappearance() {
+    let (_fixture, data, workspace, config) = fixture("unknown");
+    assert!(execute_operation(data.path(), workspace.path(), &config).outcome_unknown);
+    let store = PersistentKvStore::from_app_data(data.path()).unwrap();
+    let root = WorkspaceState::new(workspace.path().into());
+    let state = data.path().join("fixture-state");
+    let name = journal::runs(&store).unwrap()[0].name.clone();
+    journal::update(&store, &name, |run| {
+        run.start_requested = false;
+        run.state = RunState::Prepared;
+        Ok(())
+    }).unwrap();
+    fs::write(&state, format!("{name}\nexited\n0")).unwrap();
+    let inspect = || inspect_operation(&store, &root, &workspace.path().to_string_lossy(), OPERATION).unwrap();
+    assert_eq!(inspect()["state"], "unknown");
+    assert!(reconcile(&store, false).unwrap()[0].pending());
+    let id = "c".repeat(64);
+    assert!(release_conflict(&store, name.as_str(), &id).is_err());
+    fs::remove_file(state).unwrap();
+    assert_eq!(inspect()["state"], "unknown");
+    assert!(reconcile(&store, false).unwrap()[0].pending());
+    assert!(journal::configure(&store, &ShellBackend::Local {}).is_err());
+    assert!(release_conflict(&store, &name, &"a".repeat(64)).is_err());
+    let guard = RunLock::acquire(&store).unwrap();
+    assert!(release_conflict(&store, &name, &id).is_err());
+    drop(guard);
+    release_conflict(&store, &name, &id).unwrap();
+    assert!(release_conflict(&store, &name, &id).is_err());
+    assert_eq!(inspect()["state"], "unknown");
+    let entry = journal::runs(&store).unwrap().remove(0);
+    assert!(entry.start_conflict && entry.cleanup_complete && !entry.pending());
+    assert!(journal::begin(&store, &config, entry).is_err());
+    journal::configure(&store, &ShellBackend::Local {}).unwrap();
+    let calls = fs::read_to_string(data.path().join("fixture-calls")).unwrap();
+    assert!(!calls.contains("\"rm\"") && !calls.contains("\"kill\""));
+    assert_eq!(calls.lines().filter(|line| line.contains("\"start\"")).count(), 1);
+}
+
+#[test]
 fn task_operation_recovers_exact_exit_after_store_reopen_without_replay_or_cleanup() {
     let (_fixture,data,workspace,config)=fixture("unknown");
     assert!(execute_operation(data.path(),workspace.path(),&config).outcome_unknown);

@@ -14,7 +14,9 @@ fn main() {
         "image" => println!("[{{\"Id\":\"sha256:{}\",\"Os\":\"linux\",\"Config\":{{\"Env\":[],\"Volumes\":null}}}}]", "a".repeat(64)),
         "create" => {
             let name = args.iter().position(|a| a == "--name").and_then(|i| args.get(i+1)).unwrap();
-            fs::write(&state, format!("{name}\ncreated\n0")).unwrap(); println!("{id}");
+            let mode = fs::read_to_string(root.join("fixture-mode")).unwrap_or_default();
+            let status = if mode == "unexpected-start" { "running" } else { "created" };
+            fs::write(&state, format!("{name}\n{status}\n0")).unwrap(); println!("{id}");
         },
         "start" => {
             assert_eq!(args.len(), 7, "docker start只接受--attach和准确ID；不支持run/attach的--sig-proxy选项");
@@ -27,7 +29,7 @@ fn main() {
             if mode == "cancel" { thread::sleep(Duration::from_secs(15)); }
             let code = if mode == "exit7" { 7 } else { 0 };
             fs::write(&state, format!("{name}\nexited\n{code}")).unwrap();
-            println!("container-fixture-output"); process::exit(code);
+            println!("container-fixture-output"); process::exit(if mode == "attach-failed" { 1 } else { code });
         },
         "container" if args.get(5).map(String::as_str) == Some("inspect") => {
             let Ok(raw) = fs::read_to_string(&state) else { process::exit(1) }; let parts: Vec<_> = raw.lines().collect();

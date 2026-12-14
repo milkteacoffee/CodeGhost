@@ -5,8 +5,8 @@ import { probeCommandSandboxStatus, type CommandSandboxStatus } from './workspac
 /**
  * 沙箱开关是进程级状态：全应用共享一份，不需要每个组件各查一次。
  *
- * 这里做缓存而不是每次调用都打 Tauri，是因为执行环境说明会出现在审批弹窗、
- * 执行面板、进程终端等多处，逐个探测既慢又可能给出不一致的结果。
+ * 本机开关只用于执行面板等设置说明。命令审批使用本次宿主准备的快照。
+ * 多个组件共用探测结果。
  */
 let cached: CommandSandboxStatus | null = null;
 let inflight: Promise<CommandSandboxStatus> | null = null;
@@ -53,7 +53,7 @@ export function useSandboxStatus(): CommandSandboxStatus | null {
  * 这句文案是用户判断风险的依据，写错了比不写更糟。
  */
 export function executionEnvironmentNote(status: CommandSandboxStatus | null, mode?: ExecMode): string {
-  if (mode === 'fullauto') return '执行范围沿用设置中的安全与权限；不自动提权，显式规则与预算仍有效。';
+  if (mode === 'fullauto') return '本机命令按当前账号权限执行，可访问项目外文件。文件工具沿用设置范围，不自动提权，显式规则与预算仍有效。';
   if (status?.enabled && status.available) {
     return '执行环境：本机 · 受限沙箱（项目与专属临时目录可写、子进程继承限制、禁止提权、AppContainer 禁止直接联网）';
   }

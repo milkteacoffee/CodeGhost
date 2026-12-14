@@ -2029,7 +2029,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       return new Promise<ApprovalDecision>((resolve) => {
         runtime.approvalResolver = resolve;
         setPendingApprovals(previous => ({ ...previous, [executionKey]: {
-          executionMode: state.exec,
+          execution: request.execution,
           summary: request.summary,
           toolName: request.tool.name,
           highRisk: request.highRisk,
