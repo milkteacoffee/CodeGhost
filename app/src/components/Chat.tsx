@@ -502,8 +502,6 @@ export function Chat() {
   const [draggingAttachments, setDraggingAttachments] = useState(false);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
-  const [renamingSession, setRenamingSession] = useState(false);
-  const [renameDraft, setRenameDraft] = useState('');
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [worktreeBranch, setWorktreeBranch] = useState('');
   const [worktreeDestination, setWorktreeDestination] = useState('');
@@ -545,7 +543,6 @@ export function Chat() {
   useEffect(() => {
     setSessionMenuOpen(false);
     setProjectPickerOpen(false);
-    setRenamingSession(false);
     setWorkspaceMenuOpen(false);
     setWorkspaceFailure(null);
     setWorkspacePathError('');
@@ -599,15 +596,6 @@ export function Chat() {
       document.removeEventListener('keydown', closeEscape);
     };
   }, [workspaceMenuOpen]);
-
-  const renameSession = () => {
-    const title = renameDraft.trim();
-    if (!title || !hasSession) return toast('会话名称不能为空');
-    dispatch({ type: 'UPDATE_SESSION', payload: { id: s.id, patch: { title } } });
-    setRenamingSession(false);
-    setSessionMenuOpen(false);
-    toast('会话已重命名');
-  };
 
   const archiveSession = (archived: boolean) => {
     if (!hasSession) return;
@@ -2882,30 +2870,27 @@ export function Chat() {
             updateDraftText('/resume checkpoint:' + id); return true;
           }} />
         <div className="session-menu-wrap" ref={sessionMenuRef}>
-          <Tooltip label="更多会话操作" description={hasSession ? '重命名、复制、导出或归档当前会话。' : '开始会话后可使用重命名、复制、导出和归档。'} status={hasSession ? 'ready' : 'disabled'} placement="bottom">
-            <button className="icon-btn" aria-label="更多会话操作" aria-expanded={sessionMenuOpen} disabled={!hasSession} onClick={() => { setRenameDraft(s.title); setSessionMenuOpen(open => !open); }}>
+          <Tooltip label="更多会话操作" description={hasSession ? '复制、导出或归档当前会话。' : '开始会话后可使用复制、导出和归档。'} status={hasSession ? 'ready' : 'disabled'} placement="bottom">
+            <button className="icon-btn" aria-label="更多会话操作" aria-expanded={sessionMenuOpen} disabled={!hasSession} onClick={() => { setSessionMenuOpen(open => !open); }}>
               <I name="i-more" size={14} />
             </button>
           </Tooltip>
           {hasSession && sessionMenuOpen && <div className="session-menu" ref={sessionMenuPanelRef} role="menu" aria-label="会话操作">
-            {renamingSession ? <div className="session-rename">
-              <input value={renameDraft} maxLength={120} autoFocus aria-label="新的会话名称" onChange={event => setRenameDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) renameSession(); }} />
-              <Tooltip label="保存名称" description="保存新的会话标题。" placement="left"><button className="btn primary" type="button" onClick={renameSession}>保存</button></Tooltip>
-            </div> : <>
-              <Tooltip label="重命名会话" description="修改当前会话在侧栏显示的标题。" placement="left"><button className="session-menu-item" role="menuitem" onClick={() => setRenamingSession(true)}><I name="i-edit" size={14} />重命名</button></Tooltip>
-              <Tooltip label="归入项目对话" description="选择目标项目，保留全部对话记录。" placement="left"><button type="button" className="session-menu-item" role="menuitem" disabled={sessionSending || isArchived} onClick={() => { setProjectPickerOpen(true); setSessionMenuOpen(false); }}><I name="i-folder" size={14} />{s.workspaceKind === 'project' ? '更换归属项目' : '归入项目对话'}</button></Tooltip>
+              <Tooltip label={s.workspaceKind === 'project' ? '更换归属项目' : '归入项目对话'} description="选择目标项目，保留全部对话记录。" placement="left"><button type="button" className="session-menu-item" role="menuitem" disabled={sessionSending || isArchived} onClick={() => { setProjectPickerOpen(true); setSessionMenuOpen(false); }}><I name="i-folder" size={14} />{s.workspaceKind === 'project' ? '更换归属项目' : '归入项目对话'}</button></Tooltip>
               {s.workspaceKind === 'project' && <Tooltip label="移到普通对话" description="只调整侧栏分类，保留此对话和项目目录。" placement="left"><button type="button" className="session-menu-item" role="menuitem" disabled={sessionSending || isArchived} onClick={() => { dispatch({ type: 'UPDATE_SESSION', payload: { id: s.id, patch: { workspaceKind: 'default' } } }); setSessionMenuOpen(false); }}><I name="i-chat" size={14} />移到普通对话</button></Tooltip>}
               <Tooltip label="复制为新会话" description="复制完整上下文和项目文件夹绑定，创建可独立继续的会话分支。" placement="left"><button className="session-menu-item" role="menuitem" onClick={duplicateSession}><I name="i-share" size={14} />复制为新会话</button></Tooltip>
+              <div className="account-menu-separator" />
               <Tooltip label="复制到隔离 Worktree" description="从当前已提交版本创建独立 Git 分支和目录，再复制会话上下文；要求当前仓库干净、目标目录为空。" placement="left"><button className="session-menu-item" role="menuitem" onClick={openWorktreeDialog}><I name="i-branch" size={14} />复制到隔离 Worktree</button></Tooltip>
               <Tooltip label="管理 Git Worktree" description="查看当前仓库的主工作树与隔离工作树，并安全移除不再使用的干净工作树。" placement="left"><button className="session-menu-item" role="menuitem" onClick={openWorktreeManager}><I name="i-branch" size={14} />管理 Git Worktree</button></Tooltip>
               <Tooltip label="完整历史与项目事实" description="打开 Agent 与 Skills，展开完整历史与项目事实，检索原文或逐次确认事实版本。" placement="left"><button className="session-menu-item" role="menuitem" onClick={() => { setSessionMenuOpen(false); dispatch({ type: 'SET', payload: { modalSettings: true, settingsInitialTab: 'agent' } }); }}><I name="i-doc" size={14} />完整历史与项目事实</button></Tooltip>
-              <Tooltip label="导出 Markdown" description="选择保存位置并导出可读对话记录；内容可能包含代码和敏感上下文，请自行保管。" placement="left"><button className="session-menu-item" role="menuitem" onClick={exportSession}><I name="i-doc" size={14} />导出 Markdown</button></Tooltip>
+              <div className="account-menu-separator" />
+              <Tooltip label="导出完整记录（Markdown）" description="选择保存位置并导出可读对话记录；内容可能包含代码和敏感上下文，请自行保管。" placement="left"><button className="session-menu-item" role="menuitem" onClick={exportSession}><I name="i-doc" size={14} />导出完整记录（Markdown）</button></Tooltip>
               <Tooltip label="开放续办包" description="审阅需求、规则、未完成项与文件指纹，导出给其他电脑或Agent；不包含完整会话，不自动执行。" placement="left"><button className="session-menu-item" role="menuitem" onClick={() => { setSessionMenuOpen(false); setHandoffOpen(true); }}><I name="i-share" size={14} />开放续办包 / SKILL.md</button></Tooltip>
               <Tooltip label="导出便携会话" description="用版本化 JSON 保留消息类型、计划和工具活动结构；不会包含 API Key，但可能包含代码与敏感上下文。" placement="left"><button className="session-menu-item" role="menuitem" onClick={exportStructuredSession}><I name="i-share" size={14} />导出便携会话</button></Tooltip>
               <div className="account-menu-separator" />
               <Tooltip label={isArchived ? '恢复会话' : '归档会话'} description={isArchived ? '把会话移回活动会话与任务列表。' : '把会话移入历史并设为只读，不会删除内容。'} placement="left"><button className="session-menu-item" role="menuitem" disabled={activeRunInSession || s.status === 'run'} onClick={() => archiveSession(!isArchived)}><I name={isArchived ? 'i-undo' : 'i-archive'} size={14} />{isArchived ? '恢复会话' : '归档会话'}</button></Tooltip>
               <Tooltip label="删除会话" description="确认后永久删除本机对话记录，保留项目文件。" placement="left"><button type="button" className="session-menu-item danger" role="menuitem" disabled={activeRunInSession || s.status === 'run'} onClick={deleteSession}><I name="i-trash" size={14} />删除会话</button></Tooltip>
-            </>}
+
           </div>}
         </div>
       </div>

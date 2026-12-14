@@ -87,7 +87,7 @@ export function UsageOverview({ sessions = [], onOpenSession }: {
       <Tooltip label="刷新" description="重新读取本地用量记录。"><button type="button" className="btn" onClick={() => refresh(value => value + 1)}>刷新</button></Tooltip>
     </>} />
     <section className="usage-details-card" aria-label="用量明细与设置"><h3>明细与设置</h3>
-    <SettingsDisclosure label="供应商用量趋势" icon="i-chart"><UsageProviderTrend ledger={ledger} days={days} now={now} providerNames={providerNames} hideProviderFilter /></SettingsDisclosure>
+    <SettingsDisclosure label="供应商用量趋势" icon="i-chart"><UsageProviderTrend ledger={ledger} days={days} now={now} providerNames={providerNames} hideProviderFilter embedded /></SettingsDisclosure>
     <SettingsDisclosure label="筛选用量" icon="i-search" summary={filter.providerId || filter.modelType || filter.modelKey ? `已选 ${[filter.providerId, filter.modelType, filter.modelKey].filter(Boolean).length} 项` : '全部记录'} className="usage-filters">
     <div className="usage-filter-bar" role="group" aria-label="用量筛选">
       <label>供应商<BoundedSelect aria-label="用量供应商筛选" value={filter.providerId ?? ''} onChange={event => setFilter(current => ({ ...current, providerId: event.target.value || undefined, modelKey: undefined }))}><option value="">全部供应商</option>{Object.entries(providerNames).map(([key, label]) => <option key={key} value={key}>{label} · {key}</option>)}</BoundedSelect></label>

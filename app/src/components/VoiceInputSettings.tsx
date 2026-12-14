@@ -25,7 +25,7 @@ export function VoiceInputSettings({ onConfigure }: { onConfigure(): void }) {
     finally { setBusy(false); }
   };
   return <section aria-label="语音输入设置">
-    <SettingRow title="语音输入" description="点击麦克风开始听写，再次点击结束。文字直接进入草稿，无需配置模型或 API Key。">
+    <SettingRow title="识别方式">
       <BoundedSelect aria-label="语音输入方式" value={value?.mode ?? 'system'} disabled={!value || busy}
         onChange={event => void change(event.target.value as VoiceInputMode)}>
         <option value="system">内联语音输入（默认）</option><option value="custom-asr">自定义转写服务</option>

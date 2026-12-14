@@ -60,8 +60,8 @@ export function SessionShareMenu({ session, loadSession, onNotice }: {
     <DropdownMenu.Root><ActionTooltip label="分享会话">
       <DropdownMenu.Trigger asChild><button type="button" className="icon-btn" aria-label="分享会话" disabled={busy}><Share2 size={15} /></button></DropdownMenu.Trigger>
     </ActionTooltip><DropdownMenu.Portal container={portal}><DropdownMenu.Content className="cg-share-menu" align="end" sideOffset={6} collisionPadding={8} aria-label="会话导出与分享">
-      <DropdownMenu.Item onSelect={() => void prepare('copy')}><ClipboardCopy size={14} />复制为 Markdown</DropdownMenu.Item>
-      <DropdownMenu.Item onSelect={() => void prepare('file')}><Download size={14} />导出为本地文件</DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => void prepare('copy')}><ClipboardCopy size={14} />复制摘要（Markdown）</DropdownMenu.Item>
+      <DropdownMenu.Item onSelect={() => void prepare('file')}><Download size={14} />导出摘要（Markdown）</DropdownMenu.Item>
     </DropdownMenu.Content></DropdownMenu.Portal></DropdownMenu.Root>
     <Dialog.Root open={Boolean(pending)} onOpenChange={open => { if (!open && !busy) setPending(undefined); }}>
       <Dialog.Portal container={portal}><Dialog.Overlay className="cg-share-overlay" /><Dialog.Content className="cg-share-confirm" aria-labelledby={titleId} aria-describedby={descriptionId}

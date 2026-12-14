@@ -142,6 +142,7 @@ try {
   if (await evaluate('Boolean(document.querySelector(".composer-add > .cg-tooltip button, .composer-add > button"))')) {
     await click('[aria-label="添加内容"]');
   }
+  await click('[aria-label="添加内容"]');
   await click('[aria-label="引用项目文件"]');
   await pause(600);
   const candidates = await evaluate('document.querySelectorAll(".autocomplete-item").length');

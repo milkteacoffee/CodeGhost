@@ -39,15 +39,15 @@ export function SessionListToolbar({ count, query, onQueryChange, managing, onMa
         }} />
     </div> : <span className="session-list-count">{count} 个会话</span>}
     <div className="session-list-tools">
-      {onRefresh && <Tooltip label="刷新PC与插件共享历史" placement="right"><button type="button" className="icon-btn" aria-label="刷新共享历史" disabled={refreshing} onClick={onRefresh}><I name="i-refresh" size={14} /></button></Tooltip>}
+      {!managing && onRefresh && <Tooltip label="刷新PC与插件共享历史" placement="right"><button type="button" className="icon-btn" aria-label="刷新共享历史" disabled={refreshing} onClick={onRefresh}><I name="i-refresh" size={14} /></button></Tooltip>}
       <Tooltip label={expanded ? '收起搜索' : '搜索会话'} placement="right">
         <button ref={trigger} type="button" className="icon-btn" aria-label={expanded ? '收起会话搜索' : '搜索会话'} aria-expanded={expanded}
           onClick={() => expanded ? close() : setExpanded(true)}><I name={expanded ? 'i-x' : 'i-search'} size={14} /></button>
       </Tooltip>
       <Tooltip label={managing ? '退出批量管理' : '批量管理'} placement="right">
-        <button type="button" className="icon-btn" aria-label="批量管理" aria-pressed={managing} onClick={onManage}><I name="i-sliders" size={14} /></button>
+        <button type="button" className="icon-btn" aria-label={managing ? '退出批量管理' : '批量管理'} aria-pressed={managing} onClick={onManage}><I name={managing ? 'i-x' : 'i-sliders'} size={14} /></button>
       </Tooltip>
-      <Tooltip label="导入会话" placement="right"><button type="button" className="icon-btn" aria-label="导入会话" onClick={onImport}><I name="i-doc" size={14} /></button></Tooltip>
+      {!managing && <Tooltip label="导入会话" placement="right"><button type="button" className="icon-btn" aria-label="导入会话" onClick={onImport}><I name="i-doc" size={14} /></button></Tooltip>}
     </div>
   </div>;
 }

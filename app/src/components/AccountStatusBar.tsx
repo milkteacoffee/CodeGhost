@@ -180,7 +180,6 @@ export function AccountStatusBar({ compact = false }: { compact?: boolean }) {
         <button type="button" role="menuitem" className="account-menu-item" disabled={busy || checking} onClick={() => void refreshAccount(true)}><I name="i-refresh" size={15} />同步账户资料</button>
         <button type="button" role="menuitem" className="account-menu-item" onClick={() => void goToAccountHome()}><I name="i-logo" size={15} />进入官网主页</button>
         <button type="button" role="menuitem" className="account-menu-item" disabled={busy} onClick={() => void login(true)}><I name="i-user" size={15} />切换账号</button>
-        <button type="button" role="menuitem" className="account-menu-item" onClick={openSettings}><Settings size={15} strokeWidth={1.5} aria-hidden="true" />设置</button>
         <button type="button" role="menuitem" className="account-menu-item danger" disabled={busy} onClick={() => void signOut()}><I name="i-x" size={15} />退出登录</button>
       </div>}
     </div>

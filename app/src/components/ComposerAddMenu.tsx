@@ -29,7 +29,7 @@ export function ComposerAddMenu({ disabled, includeVideoAudio, onVideoAudioChang
       if (!host.current?.contains(event.target as Node)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.isComposing || !(event.target instanceof Node && host.current?.contains(event.target))) return;
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
@@ -44,7 +44,7 @@ export function ComposerAddMenu({ disabled, includeVideoAudio, onVideoAudioChang
   }, [open]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const run = (action: () => void) => { setOpen(false); action(); };
-  return <><div className="composer-add" ref={host} onBlur={event => {
+  return <div className="composer-add" ref={host} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
   }}>
     <Tooltip label="添加内容" description="添加附件、引用项目文件，或使用常用命令。" placement="top">
@@ -52,9 +52,10 @@ export function ComposerAddMenu({ disabled, includeVideoAudio, onVideoAudioChang
         aria-label="添加内容" aria-expanded={open} aria-controls={open ? panelId : undefined}
         disabled={disabled} onClick={() => setOpen(value => !value)}><I name="i-plus" size={16} /></button>
     </Tooltip>
-    {open && <div id={panelId} className="composer-add-panel" ref={panel} role="group" aria-label="添加内容选项">
+    {/* 预约与增强使用独立弹窗，收起菜单时保留弹窗状态和撤销记录。 */}
+    <div hidden={!open} id={panelId} className="composer-add-panel" ref={open ? panel : null} role="group" aria-label="添加内容选项">
       <Tooltip label="添加附件" description="选择文档、图片、音频或视频；也可直接拖放或粘贴文件。" placement="top">
-        <button type="button" className="composer-add-action" onClick={() => run(onAttach)}><I name="i-clip" /><span>添加附件</span></button>
+        <button type="button" className="composer-add-action" data-dialog-initial onClick={() => run(onAttach)}><I name="i-clip" /><span>添加附件</span></button>
       </Tooltip>
       <Tooltip label="引用项目文件" description="搜索当前项目中的文件和文件夹。" placement="top">
         <button type="button" className="composer-add-action" aria-label="引用项目文件" onClick={() => run(onReference)}><I name="i-at" /><span>引用项目文件</span><kbd>@</kbd></button>
@@ -63,9 +64,8 @@ export function ComposerAddMenu({ disabled, includeVideoAudio, onVideoAudioChang
         <button type="button" className="composer-add-action" aria-label="打开斜杠命令" onClick={() => run(onCommand)}><I name="i-slash" /><span>斜杠命令</span><kbd>/</kbd></button>
       </Tooltip>
       {agentPicker && <div className="composer-add-options">{agentPicker}</div>}
-      {extras && <div className="composer-add-options">{extras}</div>}
+      {extras && <div className="composer-add-options composer-add-tools">{extras}</div>}
       <div className="composer-add-options"><VideoAudioOption checked={includeVideoAudio} disabled={disabled} onChange={onVideoAudioChange} /></div>
-    </div>}
-  </div><button type="button" className="sel composer-shortcut" aria-label="打开斜杠命令" disabled={disabled} onClick={onCommand}>/</button>
-    <button type="button" className="sel composer-shortcut" aria-label="引用项目文件" disabled={disabled} onClick={onReference}>@</button></>;
+    </div>
+  </div>;
 }

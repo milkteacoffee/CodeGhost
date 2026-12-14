@@ -143,3 +143,41 @@
 #app .command-palette .command-item { border-radius: 6px; min-width: 0; }
 #app .command-palette .command-item > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
 #app .command-palette .command-item small { color: var(--ink-3); }
+#app .composer-add-panel .composer-add-options { padding: 6px 4px; }
+#app .composer-add-panel .composer-add-tools .ctrl-grp {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  max-width: none;
+  width: 100%;
+}
+#app .composer-add-panel .composer-add-options .agent-select,
+#app .composer-add-panel .composer-add-options .bounded-select { width: 100%; max-width: none; }
+#app .composer-add-panel .composer-add-tools button:is(.composer-enhance,.sel) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  max-width: none;
+  padding: 7px;
+  border-radius: 5px;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+}
+#app .composer-add-panel .composer-add-tools button:is(.composer-enhance,.sel):hover { background: var(--desktop-hover); }
+#app .composer-add-panel .composer-add-tools button.sel:not(:has(span))::after { content: attr(aria-label); }
+#app[data-theme] .cg-composer-toolbar .composer-add-tools .composer-enhance {
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 32px;
+  flex: none;
+  padding-inline: 7px;
+  justify-content: flex-start;
+}
+#app .composer-add-tools .composer-enhance::after { content: "增强提示词"; }
+#app .session-menu { width: min(264px, calc(100vw - 24px)); }
+#app .session-menu .session-menu-item { min-height: 32px; border-radius: 5px; }

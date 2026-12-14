@@ -181,7 +181,6 @@ export function Sidebar() {
           <Tooltip label="批量归档" description="仅归档选中的普通或项目会话，运行中的会话不受影响。" placement="right"><button type="button" className="icon-btn" aria-label="批量归档" disabled={!archiveIds.length} onClick={() => manageSessions(archiveIds, 'archive')}><I name="i-archive" size={13} /></button></Tooltip>
           {archivedExpanded && <Tooltip label="批量恢复" description="仅恢复选中的已归档会话。" placement="right"><button type="button" className="icon-btn" aria-label="批量恢复" disabled={!restoreIds.length} onClick={() => manageSessions(restoreIds, 'restore')}><I name="i-undo" size={13} /></button></Tooltip>}
           <Tooltip label="批量删除" description="确认后删除选中的对话记录，项目文件不受影响。" placement="right"><button type="button" className="icon-btn danger" aria-label="批量删除" disabled={!effectiveIds.length} onClick={() => manageSessions(effectiveIds, 'delete')}><I name="i-trash" size={13} /></button></Tooltip>
-          <Tooltip label="退出批量管理" description="取消所有选择。" placement="right"><button type="button" className="icon-btn" aria-label="退出批量管理" onClick={() => { setManaging(false); setSelectedIds([]); }}><I name="i-x" size={13} /></button></Tooltip>
       </div>}
       <div className="side-scroll">
           <SessionNavigationGroup searching={Boolean(normalizedQuery)} title="普通对话" count={conversationGroups.ordinary.length}>

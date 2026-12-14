@@ -62,9 +62,9 @@ try {
     });
     const before = await page.evaluate(() => JSON.stringify(window.__models.snapshot().sessions.work[0].messages));
     const more = page.getByRole('button', { name: '更多会话操作', exact: true });
-    await more.click(); await page.getByRole('menuitem', { name: '重命名会话', exact: true }).click();
+    await page.getByRole('button', { name: '重命名当前会话', exact: true }).click();
     await page.getByRole('textbox', { name: '新的会话名称', exact: true }).fill('重命名边界验证');
-    await page.getByRole('button', { name: '保存名称', exact: true }).click();
+    await page.getByRole('button', { name: '保存会话标题', exact: true }).click();
     await page.waitForFunction(() => window.__models.snapshot().sessions.work[0].title === '重命名边界验证');
     await more.click(); await page.getByRole('menuitem', { name: '移到普通对话', exact: true }).click();
     await page.waitForFunction(() => window.__models.snapshot().sessions.work[0].workspaceKind === 'default');

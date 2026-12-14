@@ -59,7 +59,6 @@ export function AutomationDashboard() {
       <header className="mb-8 flex flex-wrap items-center justify-between gap-5">
         <div className="min-w-0">
           <h1 id="automation-title" ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">自动化</h1>
-          <p className="mt-2 text-sm text-muted">让 Agent 按时行动，专注眼前的工作。</p>
         </div>
         {!firstTaskView && <Tooltip label={limitReached ? '最多保存 50 个定时任务' : '新建定时任务'} placement="bottom">
           <Button variant="primary" aria-label="新建定时任务" disabled={unavailable || limitReached} onClick={() => setEditing('new')} className="!px-4 !py-2.5"><I name="i-plus" size={16} />新建任务</Button>
@@ -73,9 +72,9 @@ export function AutomationDashboard() {
             <I name={kind === 'tasks' ? 'i-calendar' : 'i-history'} size={15} />{kind === 'tasks' ? '全部任务' : '运行记录'}<span className="text-xs tabular-nums text-muted">{kind === 'tasks' ? state.tasks.length : state.runs.length}</span>
           </button>)}
         </div>
-        <span className="flex items-center gap-4 text-xs text-muted"><span>{enabled} 个已启用</span>{running > 0 && <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse" />{running} 个执行中</span>}</span>
+        {state.tasks.length > 0 && <span className="flex items-center gap-4 text-xs text-muted"><span>{enabled} 个已启用</span>{running > 0 && <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-emerald-500 motion-safe:animate-pulse" />{running} 个执行中</span>}</span>}
       </div>
-      <div className="automation-search-row mb-6 flex flex-wrap items-center gap-3">
+      {!firstTaskView && <div className="automation-search-row mb-6 flex flex-wrap items-center gap-3">
         <div className="automation-search-field flex min-w-48 flex-1 items-center gap-2 rounded-xl bg-input px-3 py-2 text-muted ring-1 ring-transparent transition-shadow duration-200 focus-within:ring-[var(--focus-ring)]">
           <I name="i-search" size={15} /><input type="search" aria-label={view === 'tasks' ? '搜索自动化任务' : '搜索运行记录'} placeholder={view === 'tasks' ? '搜索任务、项目或模型' : '搜索运行记录'} value={query} onChange={event => setQuery(event.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent py-1 text-sm text-foreground outline-none placeholder:text-muted" />
@@ -84,7 +83,7 @@ export function AutomationDashboard() {
         {view === 'tasks' && <Select aria-label="任务状态" value={filter} onChange={event => setFilter(event.target.value as AutomationFilter)} className="!min-w-32 !border-transparent !bg-input !text-sm">
           <option value="all">全部状态</option><option value="enabled">已启用</option><option value="paused">已暂停</option><option value="failed">需处理</option>
         </Select>}
-      </div>
+      </div>}
       {state.error && <div role="alert" className="automation-storage-error mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] px-5 py-4 text-sm text-[var(--danger)]"><span>{state.error}</span><Button variant="secondary" disabled={pending} onClick={retry}><I name="i-refresh" size={14} />重新读取</Button></div>}
       {!state.ready && <div role="status" className="automation-loading grid gap-4 py-5"><span className="text-sm text-muted">正在读取定时任务…</span>{[0, 1, 2].map(item => <div key={item} className="h-44 rounded-2xl bg-card motion-safe:animate-pulse" />)}</div>}
       {state.ready && (view === 'tasks' ? <div className="grid gap-4">{tasks.map(task => <AutomationTaskCard key={task.id} task={task} latest={latest.get(task.id)} busy={unavailable}

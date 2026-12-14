@@ -69,8 +69,8 @@ export function formatProviderTrendValue(value: number | null, metric: ProviderT
   return value.toLocaleString('zh-CN') + (metric === 'tokens' ? ' Token' : ' 次');
 }
 
-export function UsageProviderTrend({ ledger, days, now, providerNames = {}, hideProviderFilter = false, controls }: {
-  ledger: UsageLedger; days: number; now: number; providerNames?: Readonly<Record<string, string>>; hideProviderFilter?: boolean;
+export function UsageProviderTrend({ ledger, days, now, providerNames = {}, hideProviderFilter = false, embedded = false, controls }: {
+  ledger: UsageLedger; days: number; now: number; providerNames?: Readonly<Record<string, string>>; hideProviderFilter?: boolean; embedded?: boolean;
   controls?: ReactNode;
 }) {
   const [metric, setMetric] = useState<ProviderTrendMetric>('tokens');
@@ -79,7 +79,7 @@ export function UsageProviderTrend({ ledger, days, now, providerNames = {}, hide
   const id = useId();
   let trend;
   try { trend = buildProviderUsageTrend(ledger, metric, days, providerId || undefined, now); }
-  catch { return <section className="usage-provider-trend" role="alert"><h3>供应商用量趋势</h3><p>趋势统计不可用，不能将此状态当作零消耗。请检查本地用量记录。</p></section>; }
+  catch { return <section className="usage-provider-trend" role="alert">{!embedded && <h3>供应商用量趋势</h3>}<p>趋势统计不可用，不能将此状态当作零消耗。请检查本地用量记录。</p></section>; }
   const configuredName = (key: string) => Object.hasOwn(providerNames, key) && providerNames[key] ? providerNames[key] : key;
   const labels = new Map(trend.providers.map(provider => [provider.providerId, configuredName(provider.providerId)]));
   const nameCounts = new Map<string, number>();
@@ -116,7 +116,7 @@ export function UsageProviderTrend({ ledger, days, now, providerNames = {}, hide
     setSelectedDay(trend.dates[index]);
   };
   return <section className="usage-provider-trend" aria-labelledby={id + '-heading'}>
-    <div className="usage-heading usage-trend-header"><h3 id={id + '-heading'}>供应商用量趋势</h3>
+    <div className="usage-heading usage-trend-header"><h3 className={embedded ? 'sr-only' : undefined} id={id + '-heading'}>供应商用量趋势</h3>
       <SegmentedControl className="usage-trend-metrics" label="趋势指标" value={metric} onChange={setMetric}
         options={(Object.keys(PROVIDER_TREND_METRICS) as ProviderTrendMetric[]).map(value => ({ value, label: PROVIDER_TREND_METRICS[value] }))} />
       {controls && <div className="usage-trend-controls">{controls}</div>}

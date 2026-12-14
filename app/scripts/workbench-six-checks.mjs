@@ -40,6 +40,7 @@ export async function checkWorkbenchSix(page, out) {
     await button('inside.md').waitFor();
     await page.waitForFunction(() => document.querySelector('.workspace-file-tree').clientWidth >= 180);
     await page.waitForFunction(()=>document.querySelector('.cg-file-dialog')?.textContent.includes('localPreview'));
+    assert.equal(await page.getByLabel('下一页文件',{exact:true}).count(),0);
     await shot('workspace-dark');
     await button('src/main.ts').click();
     await page.mouse.move(0,0);

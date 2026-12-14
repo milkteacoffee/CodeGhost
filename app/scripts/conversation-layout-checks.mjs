@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
@@ -109,16 +110,84 @@ export async function checkConversationLayout(page, out) {
 async function checkDesktopViews(page, out) {
   const set = payload => page.evaluate(p=>window.__workbenchPC.set(p),payload);
   const button = name=>page.getByRole('button',{name,exact:true});
+  const audit = {};
+  const record = async (name, root='body') => {
+    audit[name]=await page.locator(root).first().evaluate(el=>{
+      const controls=Array.from(el.querySelectorAll('button,input,textarea,select,summary,[role=tab],[role=menuitem]'))
+        .filter(node=>node.getClientRects().length && node.checkVisibility({checkVisibilityCSS:true,checkOpacity:true}))
+        .map(node=>(node.getAttribute('aria-label')||node.innerText||node.placeholder||node.title||node.className||node.tagName).toString().trim().slice(0,45));
+      return {controls, text:el.innerText.slice(0,1500)};
+    });
+  };
   const shot = async name=>{
     await page.mouse.move(0,0);
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))));
     await page.screenshot({path:path.join(out,name+'.png')});
+    await record(name, name.startsWith('settings')?'.settings-content':'body');
     console.log(name,await page.evaluate(()=>Array.from(document.querySelectorAll('button, [role="tab"], .settings-content, .cg-composer-toolbar, .chat-head, .sidebar, .chat-body'))
       .filter(el=>el.clientWidth>0 && el.scrollWidth>el.clientWidth+3)
       .map(el=>[el.className,el.scrollWidth-el.clientWidth]).slice(0,6)));
   };
   await page.setViewportSize({width:1280,height:820});
   await set({themeMode:'light',sidebarCollapsed:false,reviewCollapsed:true});
+  await shot('chat');
+  await button('添加内容').click();
+  await page.locator('.composer-add-panel').waitFor();
+  for(const action of ['引用项目文件','打开斜杠命令']) assert.equal(await button(action).count(),1);
+  await shot('add-menu');
+  await page.keyboard.press('Escape');
+  await page.locator('.composer-add-panel').waitFor({state:'hidden'});
+  await page.locator('#chatInput').fill('检查现有草稿');
+  for(const [label,selector,key] of [
+    ['预约执行','.scheduled-editor','schedule-chat'],
+    ['增强提示词','.cg-prompt-enhancer','enhance'],
+    ['目标与上下文','[role="dialog"]','context']
+  ]) {
+    await button('添加内容').click();
+    await button(label).click();
+    const dialog=page.locator(selector).first();
+    await dialog.waitFor({timeout:2600});
+    await shot(key);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden',timeout:2500});
+    assert.equal(await page.locator('#chatInput').inputValue(),'检查现有草稿');
+  }
+  await button('添加内容').click();
+  await button('增强提示词').click();
+  await button('使用增强版本').click({timeout:3000});
+  assert.notEqual(await page.locator('#chatInput').inputValue(),'检查现有草稿');
+  await button('添加内容').click();
+  await button('增强提示词').click();
+  await button('撤销上次增强').click();
+  assert.equal(await page.locator('#chatInput').inputValue(),'检查现有草稿');
+  await page.locator('#chatInput').fill('');
+  for(const [label,selector,key] of [
+    ['更多会话操作','.session-menu','session-menu'],
+    ['项目搜索与组件','.project-tools-panel','project-tools'],
+    ['分享会话','[role="menu"]','share'],
+  ]) {
+    await button(label).click();
+    const panel=page.locator(selector).first();
+    await panel.waitFor();
+    await shot(key);
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'hidden'});
+  }
+  await button('重命名当前会话').click();
+  const rename=page.getByRole('textbox',{name:'新的会话名称'});
+  await rename.fill('更新开发环境');
+  await rename.press('Enter');
+  await page.locator('.chat-title-button').getByText('更新开发环境').waitFor();
+  await button('重命名当前会话').click();
+  await rename.fill('取消修改');
+  await rename.press('Escape');
+  await page.locator('.chat-title-button').getByText('更新开发环境').waitFor();
+  await button('批量管理').click();
+  await shot('manage');
+  assert.equal(await button('退出批量管理').count(),1);
+  await page.getByRole('checkbox',{name:'全选当前列表'}).check();
+  assert.equal(await button('批量归档').isEnabled(),true);
+  await button('退出批量管理').click();
   const folder=page.locator('[data-project-path] .session-folder-toggle').first();
   await folder.click();
   assert.equal(await folder.getAttribute('aria-expanded'),'false');
@@ -149,6 +218,12 @@ async function checkDesktopViews(page, out) {
   await set({sideTab:'tasks'});
   await page.locator('#automation-workspace[aria-busy="false"]').waitFor();
   await shot('automation');
+  assert.equal(await page.getByRole('searchbox',{name:'搜索自动化任务'}).count(),0);
+  await button('创建第一个任务').click();
+  await page.locator('#scheduled-editor-title').waitFor();
+  await shot('schedule');
+  await button('关闭定时任务编辑').click();
+  await page.locator('#scheduled-editor-title').waitFor({state:'hidden'});
   await page.getByRole('button',{name:/运行记录/}).first().click();
   const history=page.getByRole('searchbox',{name:'搜索运行记录'});
   await history.fill('示例');
@@ -173,9 +248,18 @@ async function checkDesktopViews(page, out) {
     await page.waitForFunction(id=>document.querySelector('#settings-tab-'+id)?.getAttribute('aria-selected')==='true',id);
     await page.locator('.settings-content').getByText('正在加载设置…').waitFor({state:'hidden'});
     await shot('settings-'+id);
+    const sections=page.locator('.settings-content .settings-disclosure-trigger[aria-expanded="false"]');
+    const entries=await sections.elementHandles();
+    for (const [index,entry] of entries.entries()) {
+      if (!await entry.isVisible()) continue;
+      await entry.click({timeout:2000});
+      await record('expand-'+id+'-'+index,'.settings-content');
+      if(await entry.isVisible() && await entry.getAttribute('aria-expanded')==='true') await entry.click();
+    }
     assert.ok(await page.locator('.settings-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),id);
   }
-  console.log('settings tabs',names.length);
+  await writeFile(path.join(out,'controls.json'), JSON.stringify(audit,null,2));
+  console.log('settings tabs',names.length,'views',Object.keys(audit).length);
   await page.locator('.settings-back').click();
   await page.locator('.settings-workspace').waitFor({state:'hidden'});
 }

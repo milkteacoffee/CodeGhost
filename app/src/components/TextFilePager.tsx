@@ -37,10 +37,11 @@ function TextFilePageContent({ loadPage, path = '' }: { loadPage: TextPageLoader
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; };
   }, [offset, retry, encoding]);
+  const paginated = index > 0 || (page != null && page.next !== null);
   return <div className="cg-file-pager" data-preview-page={index + 1} data-preview-offset={page?.offset}
     data-preview-revision={page?.revision}>
     <div className="cg-file-page-tools" aria-label="文件分页">
-      <span>{page ? `第 ${index + 1} 页 · 字节 ${page.offset}–${page.next ?? page.totalBytes} / ${page.totalBytes}` : '正在读取文件片段…'}</span>
+      <span>{page && (paginated ? `第 ${index + 1} 页 · 字节 ${page.offset}–${page.next ?? page.totalBytes} / ${page.totalBytes}` : `${page.totalBytes} 字节`)}</span>
       <FileLanguageSelector path={path} value={languageOverride} detected={detectedLanguage} onChange={setLanguageOverride} />
       <select aria-label="文本编码" value={encoding} onChange={event => {
         revision.current = undefined; detectedEncoding.current = undefined; setPage(undefined); setOffsets([0]); setIndex(0); setEncoding(event.target.value);
@@ -48,11 +49,11 @@ function TextFilePageContent({ loadPage, path = '' }: { loadPage: TextPageLoader
         <option value="auto">自动{page?.encoding ? ' · ' + page.encoding : ''}</option>
         {['UTF-8', 'UTF-16LE', 'UTF-16BE', 'GB18030', 'GBK', 'Big5', 'Shift_JIS', 'windows-1252'].map(value => <option key={value} value={value}>{value}</option>)}
       </select>
-      <ActionButton aria-label="上一页文件" disabled={busy || index === 0} onClick={() => setIndex(value => value - 1)}><ChevronLeft size={14} /></ActionButton>
+      {paginated && <><ActionButton aria-label="上一页文件" disabled={busy || index === 0} onClick={() => setIndex(value => value - 1)}><ChevronLeft size={14} /></ActionButton>
       <ActionButton aria-label="下一页文件" disabled={busy || Boolean(error) || !page || page.next === null} onClick={() => {
         if (!page || page.next === null) return;
         setOffsets(old => [...old.slice(0, index + 1), page.next!]); setIndex(value => value + 1);
-      }}><ChevronRight size={14} /></ActionButton>
+      }}><ChevronRight size={14} /></ActionButton></>}
       <ActionButton aria-label="重新读取文件" disabled={busy} onClick={() => {
         revision.current = undefined; detectedEncoding.current = undefined; setPage(undefined); setOffsets([0]); setIndex(0); setRetry(value => value + 1);
       }}><RefreshCw size={14} /></ActionButton>
