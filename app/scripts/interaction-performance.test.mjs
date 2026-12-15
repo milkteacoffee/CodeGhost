@@ -14,6 +14,8 @@ const environment = browserTestEnvironment(import.meta.url);
 const { chromium } = createRequire(import.meta.url)(fileURLToPath(environment.moduleUrl));
 const baseline = process.argv.includes('--baseline');
 const panelAudit = process.argv.includes('--panel-audit');
+const sessionAudit = process.argv.includes('--session-audit');
+assert.ok(!sessionAudit || !panelAudit, '长会话与面板专项分别执行');
 const baselineRef = process.env.CODEGHOST_PERFORMANCE_BASELINE ?? 'HEAD';
 const coverage = process.env.CODEGHOST_PERFORMANCE_COVERAGE === 'true';
 const originals = new Map();
@@ -86,6 +88,110 @@ async function measure(name, action, count = CLICK_COUNT) {
   return value;
 }
 
+async function auditSessions(origin) {
+  report.scope += ' · 页面导航、流式正文、侧栏切换与合成存储恢复。仅统计采样时的 JS 堆';
+  const url = origin + '/interaction-preview';
+  const count = 20;
+  const cdp = await context.newCDPSession(page);
+  async function sample(group, index, action) {
+    const metric = report.metrics[group] ??= { samples: [] };
+    report.current = { group, index };
+    const ms = await action();
+    assert.ok(Number.isFinite(ms) && ms > 0);
+    const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize;
+    metric.samples.push({ ms, heap });
+    const durations = metric.samples.map(s => s.ms);
+    metric.p50Ms = percentile(durations, 0.5);
+    metric.p95Ms = percentile(durations, 0.95);
+    metric.peakHeapBytes = Math.max(...metric.samples.map(s => s.heap));
+    assert.deepEqual(await page.evaluate(() => window.__interactionBackend.unknown), []);
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.blocked, []);
+    delete report.current;
+  }
+  // 从导航起点计时，等到最后一条正文与可用输入框均已布局。第一轮单列 Vite 冷启动。
+  async function navigate(marker) {
+    await page.goto(marker ? url + '?restore' : url, { waitUntil: 'commit' });
+    return page.evaluate(async marker => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      do {
+        await frame();
+        const input = document.querySelector('#chatInput');
+        const last = document.querySelectorAll('.assistant-turn');
+        if (window.__interaction?.read().sessionId === 'interaction-session-0'
+          && input?.clientHeight && !input.disabled && last.length === 80
+          && last[79].textContent.includes(marker || '合成回复 79') && last[79].clientHeight) {
+          await frame();
+          return performance.now();
+        }
+      } while (performance.now() < 15000);
+      throw new Error('工作台未恢复完整正文与输入框');
+    }, marker);
+  }
+  await sample('coldNavigation', 0, () => navigate(''));
+  for (let i = 0; i < count; i++) {
+    await sample('firstView', i, () => navigate(''));
+    for (const target of [1, 0]) {
+      await sample(target ? 'switchToShort' : 'switchToLong', i, () => page.evaluate(async target => {
+        const title = [...document.querySelectorAll('.sidebar .session-item .s-title')]
+          .find(el => el.textContent === '合成会话 ' + target);
+        if (!title) throw new Error('测试会话不可见');
+        const start = performance.now();
+        title.closest('button').click();
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        do {
+          await frame();
+          const turns = document.querySelectorAll('.assistant-turn');
+          if (window.__interaction.read().sessionId === 'interaction-session-' + target
+            && turns.length === (target ? 1 : 80) && turns[turns.length - 1].textContent.includes('合成回复 ' + (target ? 0 : 79))) {
+            await frame();
+            return performance.now() - start;
+          }
+        } while (performance.now() - start < 5000);
+        throw new Error('切换会话后正文不一致');
+      }, target));
+    }
+    const marker = '本轮恢复标记第' + i + '次';
+    await sample('streamCommit', i, () => page.evaluate(async marker => {
+      const { dispatch } = window.__interaction;
+      const target = { mode: 'work', id: 'interaction-session-0' };
+      dispatch({ type: 'UPDATE_MODE_SESSION', payload: { ...target, patch: { status: 'run' } } });
+      dispatch({ type: 'SET_SESSION_STREAM_PATCH', payload: { ...target, streamText: '正在检查长会话' } });
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const waitText = async text => {
+        const start = performance.now();
+        while (!document.querySelector('.streaming.assistant-response')?.textContent.includes(text)) {
+          if (performance.now() - start > 5000) throw new Error('流式显示超时');
+          await frame();
+        }
+        await frame();
+      };
+      await waitText('正在检查长会话');
+      const start = performance.now();
+      dispatch({ type: 'SET_SESSION_STREAM_PATCH', payload: { ...target, streamText: '正在检查长会话\n\n' + marker } });
+      await waitText(marker);
+      return performance.now() - start;
+    }, marker));
+    await page.evaluate(async marker => {
+      const { dispatch, flush } = window.__interaction;
+      dispatch({ type: 'UPDATE_SESSION', payload: { id: 'interaction-session-0', patch: { status: 'done', streamText: '' } } });
+      dispatch({ type: 'UPDATE_MESSAGE', payload: { index: 159, patch: { text: marker } } });
+      const start = performance.now();
+      while (window.__interaction.read().sessions.work[0].messages[159].text !== marker) {
+        if (performance.now() - start > 5000) throw new Error('正文未写入会话');
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      await flush();
+      const saved = window.__interactionBackend.disk.get('codeghost.sessions');
+      if (!saved?.includes(marker)) throw new Error('存储缺少当前标记');
+      sessionStorage.setItem('interaction.saved', saved);
+    }, marker);
+    await sample('restore', i, () => navigate(marker));
+  }
+  await cdp.detach();
+  report.status = 'passed';
+}
+
 try {
   server = await createServer({ root: environment.appRoot, configFile: false, envDir: false,
     appType: 'custom', cacheDir: path.join(output, 'vite-cache'),
@@ -135,13 +241,17 @@ try {
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => report.errors.push(String(error)));
   if (coverage) await page.coverage.startJSCoverage({ resetOnNavigation: false });
-  await page.goto(origin + '/interaction-preview');
-  await page.locator('.assistant-turn').last().waitFor({ state: 'attached' });
-  await page.locator('.sidebar .session-item').first().waitFor();
-  await page.waitForFunction(() => window.__interaction?.read().sessionId === 'interaction-session-0');
-  await page.evaluate(() => window.__interaction.flush());
-  await page.locator('#chatInput').fill('性能回归保留的草稿');
-  if (panelAudit) {
+  if (!sessionAudit) {
+    await page.goto(origin + '/interaction-preview');
+    await page.locator('.assistant-turn').last().waitFor({ state: 'attached' });
+    await page.locator('.sidebar .session-item').first().waitFor();
+    await page.waitForFunction(() => window.__interaction?.read().sessionId === 'interaction-session-0');
+    await page.evaluate(() => window.__interaction.flush());
+    await page.locator('#chatInput').fill('性能回归保留的草稿');
+  }
+  if (sessionAudit) {
+    await auditSessions(origin);
+  } else if (panelAudit) {
     report.scope += ' · 面板与审查专项，堆占用为浏览器采样';
     const cdp = await context.newCDPSession(page);
     await cdp.send('Performance.enable');

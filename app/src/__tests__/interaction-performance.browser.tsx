@@ -36,8 +36,16 @@ const sessions: Session[] = Array.from({ length: SESSION_COUNT }, (_, index) => 
   messages: index === 0 ? messages : messages.slice(0, 2), files: [], chips: [], workspacePath: WORKSPACE,
   ...(index > 89 ? { archivedAt: '2026-11-03T01:00:00.000Z' } : {}),
 }));
+// 恢复样本只接受上一次测试页面经真实会话序列化器写出的内容。
+const recovering = new URLSearchParams(location.search).has('restore');
+if (recovering) {
+  const saved = sessionStorage.getItem('interaction.saved');
+  if (!saved) throw new Error('缺少上次会话快照');
+  const backend = (window as Window & { __interactionBackend: { disk: Map<string, string> } }).__interactionBackend;
+  backend.disk.set('codeghost.sessions', saved);
+}
 await hydratePersistentKv();
-persistentStorage.setItem('codeghost.sessions', JSON.stringify({ work: sessions }));
+if (!recovering) persistentStorage.setItem('codeghost.sessions', JSON.stringify({ work: sessions }));
 persistentStorage.setItem('codeghost.prefs.v1', JSON.stringify({ sidebarCollapsed: false, reviewCollapsed: false,
   model: 'fixture-model', providerId: 'openai', themeMode: 'dark', ctxMax: 200000 }));
 setAutoUpdateCheck(false);

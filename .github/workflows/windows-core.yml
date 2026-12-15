@@ -72,12 +72,27 @@ jobs:
   native:
     runs-on: windows-2025
     timeout-minutes: 40
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: 按锁文件安装 Tauri 图标工具
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 从受控原图生成原生构建所需的图标
+        working-directory: app
+        run: npm run icons:dev
       - name: 原生网络、凭据、操作授权与检查发现
         run: >-
           cargo test --locked --manifest-path app/src-tauri/Cargo.toml --lib --
           web_fetch:: model_broker:: file_intent:: process_intent::
+          command_intent:: child_environment:: container_policy::
+          git_tools::push_intent:: mcp::tests::
           review_security_tests:: verification::verification_ecosystems_tests::
