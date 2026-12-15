@@ -1,0 +1,83 @@
+name: Windows core checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: 离线基准、权限配置与发布检查
+        run: node --test tools/desktop-security.test.mjs tools/agent-quality-repeat.test.mjs tools/release-cadence.test.mjs review/reviewLayout.test.ts
+      - name: 独立 CSV 工具
+        run: cargo test --offline --locked
+      - name: 按锁文件安装前端依赖
+        working-directory: app
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 版本元数据
+        working-directory: app
+        run: node --test scripts/generate-version-history.test.mjs
+      - name: 生成版本信息
+        working-directory: app
+        run: npm run version:generate
+      - name: 类型检查
+        working-directory: app
+        run: npm run typecheck
+      - name: Lint
+        working-directory: app
+        run: npm run lint
+      - name: 核心行为
+        working-directory: app
+        run: npm test
+      - name: Agent 运行、恢复与验收
+        working-directory: app
+        run: npm run test:agent-runtime
+      - name: 费用与验证质量
+        working-directory: app
+        run: npm run test:cache-task-quality
+      - name: 长上下文、流式中断与检查诊断
+        working-directory: app
+        run: node --import tsx --test scripts/stream-abort-data.test.mjs src/__tests__/agent-context-rejection.test.ts src/__tests__/context-auto-compaction.test.ts src/__tests__/conversation-context-warning.test.ts src/__tests__/verification-diagnostics.test.ts
+      - name: 前端体积预算
+        working-directory: app
+        run: npm run test:frontend-budget
+      - name: 生产构建
+        working-directory: app
+        run: npm run build
+      - name: 检查构建后的启动页
+        working-directory: app
+        run: node scripts/startup-regression.test.mjs
+      - name: 八组离线任务回归与源码一致性
+        run: node tools/agent-quality.test.mjs
+
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: 原生网络、凭据、操作授权与检查发现
+        run: >-
+          cargo test --locked --manifest-path app/src-tauri/Cargo.toml --lib --
+          web_fetch:: model_broker:: file_intent:: process_intent::
+          review_security_tests:: verification::verification_ecosystems_tests::

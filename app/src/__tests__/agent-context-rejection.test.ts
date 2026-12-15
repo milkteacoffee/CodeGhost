@@ -68,7 +68,7 @@ test('实际Agent收到上下文400后先缩小历史，同模型同思考同回
     assert.ok(compactions.some(count => count > 0));
     assert.ok(snapshots.some(usage => usage.rejection));
     assert.equal(snapshots.at(-1)?.rejection, undefined);
-    assert.ok(snapshots.at(-1)?.recoveryInputBudget! > 0);
+    assert.ok((snapshots.at(-1)?.recoveryInputBudget ?? 0) > 0);
     assert.equal(snapshots.at(-1)?.reportedTotal, 500000);
     const { sessionHistory } = await import('../api/sessionHistory');
     const { isContextCheckpoint } = await import('../api/sessionContextReplay');
@@ -129,7 +129,7 @@ test('成功但供应商不回传用量时也解除拒绝状态，仍保留恢�
     assert.equal(requests, 2);
     assert.equal(snapshots.at(-1)?.rejection, undefined);
     assert.equal(snapshots.at(-1)?.reportedTotal, undefined);
-    assert.ok(snapshots.at(-1)?.recoveryInputBudget! > 0);
+    assert.ok((snapshots.at(-1)?.recoveryInputBudget ?? 0) > 0);
     const { calibratedContextRejection, contextTarget } = await import('../api/contextCalibration');
     assert.equal(calibratedContextRejection('agent-rejection-no-usage', contextTarget(target.providerId, target.model)), undefined);
   } finally { globalThis.fetch = originalFetch; }

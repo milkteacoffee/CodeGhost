@@ -77,7 +77,8 @@ test('可用输入预算不足时，自动整理可恢复且只缩小模型历�
     compact: async (_previous, records) => { assert.match(records.join(''), /LARGE_FILE_ANCHOR/); return { text: '保留文件锚点及目标', degraded: false }; },
   });
   assert.equal(prepared.folded?.count, messages.length); assert.equal(prepared.folded?.degraded, false);
-  assert.equal(prepared.messages, messages); assert.ok(prepared.memory?.beforeTokens! > 10000);
+  assert.equal(prepared.messages, messages);
+  assert.ok((prepared.memory?.beforeTokens ?? 0) > 10000);
   assert.equal(prepared.history.length, 0);
   assert.equal(prepared.memory?.windowReset, true);
   assert.equal(prepared.turnCount, 4); assert.ok(notices.some(text => text.includes('原始消息仍可查看')));

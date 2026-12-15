@@ -51,7 +51,7 @@ test('106轮旧会话估算仍低于1M时，明确上游超限也触发本地压
     assert.equal(result.turnCount, retry ? 106 : 107);
     assert.equal(result.folded?.reason, 'provider-rejection');
     assert.equal(result.folded?.degraded, true);
-    assert.ok(result.memory?.coveredMessages! > 0);
+    assert.ok((result.memory?.coveredMessages ?? 0) > 0);
     assert.ok(result.history.length < sessionHistory(session.messages).length);
     assert.ok(patches.some(patch => patch.contextUsage?.rejection));
     assert.ok(patches.some(patch => patch.memory?.coveredMessages));

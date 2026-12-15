@@ -44,7 +44,8 @@ const invoke = createPersistentKvFixture(async (command, args) => {
     return { content: [{ type: 'text', text: 'synthetic hook mutation' }] };
   }
   if (command === 'exec_command') {
-    executions.push([args?.cmd, ...args?.args]);
+    assert.ok(args && typeof args.cmd === 'string' && Array.isArray(args.args), '验证命令必须提供程序和参数数组');
+    executions.push([args.cmd, ...args.args]);
     if (args?.args[0] === 'partial.cjs') {
       revision++;
       return { success: true, exit_code: 0, stdout: '', stderr: '',

@@ -37,7 +37,10 @@ export function createPersistentKvFixture(fallback: (command: string, args?: Rec
     if (command === 'persistent_kv_migrate_secrets') return 0;
     if (command === 'persistent_kv_compare_exchange' || command === 'persistent_kv_compare_exchange_guarded') {
       const currentValue = disk.get(key) ?? null;
-      if (command === 'persistent_kv_compare_exchange_guarded' && (args?.guards as Array<{ key: string; expected: string | null }>).some(guard => (disk.get(guard.key) ?? null) !== guard.expected)) return { swapped: false, currentValue };
+      if (command === 'persistent_kv_compare_exchange_guarded') {
+        if (!Array.isArray(args?.guards)) throw new Error('条件写入缺少 guards 数组');
+        if (args.guards.some(guard => (disk.get(guard.key) ?? null) !== guard.expected)) return { swapped: false, currentValue };
+      }
       if (args?.expected !== currentValue) return { swapped: false, currentValue };
       const value = args?.value as string | null;
       if (value === null) disk.delete(key); else disk.set(key, value);

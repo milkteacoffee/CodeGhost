@@ -24,7 +24,7 @@ test('扫描资源限制保留具体原因，命令零退出不冒充已验证',
     success: true, exit_code: 0, stdout: '', stderr: '', workspace_changes: changes,
   } });
   assert.equal(result.check?.status, 'not-run');
-  assert.match(result.check?.diagnosticPreview?.[0]!, /读取量上限/);
+  assert.match(result.check?.diagnosticPreview?.[0] ?? '', /读取量上限/);
   assert.equal(inspectVerificationResult({ success: false, error: '真实断言失败', result: {
     success: false, exit_code: 1, workspace_changes: changes,
   } }).check?.status, 'failed');
