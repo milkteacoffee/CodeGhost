@@ -89,10 +89,10 @@ jobs:
       - name: 从受控原图生成原生构建所需的图标
         working-directory: app
         run: npm run icons:dev
+      - name: 生成原生构建需要的版本元数据
+        working-directory: app
+        run: npm run version:generate
+      - name: 编译原生测试
+        run: node tools/windows-native-check.mjs build
       - name: 原生网络、凭据、操作授权与检查发现
-        run: >-
-          cargo test --locked --manifest-path app/src-tauri/Cargo.toml --lib --
-          web_fetch:: model_broker:: file_intent:: process_intent::
-          command_intent:: child_environment:: container_policy::
-          git_tools::push_intent:: mcp::tests::
-          review_security_tests:: verification::verification_ecosystems_tests::
+        run: node tools/windows-native-check.mjs test
