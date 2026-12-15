@@ -8,10 +8,15 @@ Object.assign(globalThis, { localStorage: {
   setItem: (key: string, value: string) => { storage.set(key, value); },
   removeItem: (key: string) => { storage.delete(key); },
 }, window: { __CODEGHOST_TEST__: true, __TAURI_INTERNALS__: { invoke: createPersistentKvFixture(async () => null) } } });
-const { gatewayAddress, openSubscriptionGateway, subscriptionGateways } = await import('../api/subscriptionGateways');
+const { desktopGatewayPresets, gatewayAddress, openSubscriptionGateway, subscriptionGateways } = await import('../api/subscriptionGateways');
 const { getProviderOverride, saveProviderOverride, getEffectiveEndpoint, createRelayGroup } = await import('../api/providerConfig');
 const { outboundOutputLimit, resolveModelRequestBudget } = await import('../api/modelRequestBudget');
 const { streamChatDetailed } = await import('../api/chat');
+
+test('第三方固定展示三个预设，读取列表不创建空连接', () => {
+  assert.deepEqual(desktopGatewayPresets.map(entry => entry.name), ['Cockpit Tools', 'TRAE', '其他订阅网关']);
+  assert.equal(storage.size, 0);
+});
 
 test('订阅预设初始禁用，重复打开保留协议、地址和模型，密钥分组继承网关', () => {
   const ids = new Set<string>();

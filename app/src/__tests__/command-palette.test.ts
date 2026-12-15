@@ -15,7 +15,7 @@ const checks = [
   ['默认支持 Ctrl+K 与 Ctrl+Shift+P', shortcuts.includes("palette: 'Ctrl+K'") && palette.includes("chord === 'Ctrl+Shift+P'")],
   ['全局命令快捷键由用户设置驱动', palette.includes('shortcutFromKeyboardEvent') && palette.includes('shortcuts.palette') && palette.includes('commands.find')],
   ['支持搜索与键盘选择', palette.includes('filtered.map') && palette.includes("event.key === 'ArrowDown'") && palette.includes("event.key === 'Enter'")],
-  ['覆盖 Agent 高频入口', ['modalModels', 'modalSettings', 'modalCtx', "sideTab: 'tasks'", "reviewTab: 'changes'"].every(value => palette.includes(value))],
+  ['覆盖 Agent 高频入口', ['modalModels', 'modalSettings', 'modalCtx', "sideTab: 'tasks'", "reviewTab: 'git'"].every(value => palette.includes(value))],
   ['归档命令展开统一侧栏而不切换当前会话', palette.includes('SHOW_ARCHIVED_CONVERSATIONS_EVENT') && palette.includes('查看归档对话') && !palette.includes("sideTab: 'history'")],
   ['顶栏提供可发现入口', topbar.includes('codeghost:command-palette') && topbar.includes('shortcuts.palette')],
   ['输入框响应聚焦与斜杠命令', chat.includes('codeghost:focus-composer') && chat.includes('codeghost:open-slash-commands')],

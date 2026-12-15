@@ -130,7 +130,7 @@ try {
   assert.equal(await nav.count(), 2);
   const styles = await nav.evaluateAll(nodes => nodes.map(node => { const s = getComputedStyle(node); return [s.backgroundColor, s.padding, s.borderWidth, node.getBoundingClientRect().height]; }));
   assert.deepEqual(styles[0], styles[1]); report.checks.push('PC新建与自动化同款无底板导航');
-  await page.getByRole('tab', { name: '变更审查', exact: true }).waitFor();
+  assert.equal(await page.getByRole('tab', { name: '变更审查', exact: true }).count(), 0);
   const review = page.locator('#right-changes-view');
   await review.locator('.task-change-file summary').first().click();
   await review.locator('.task-diff-row.add').waitFor();
@@ -201,7 +201,7 @@ try {
   await page.getByRole('button', { name: '取消', exact: true }).click(); await page.keyboard.press('Escape');
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('codeghost:local-file-reference', { detail: { sessionId: 'other-session', path: 'D:/fixture/never-sent' } })));
   assert.ok(!(await input.inputValue()).includes('never-sent')); report.checks.push('空目录/省略说明/非Error失败/根目录菜单和跨会话引用保护');
-  await page.getByRole('tab', { name: '变更审查', exact: true }).click();
+  await page.getByRole('tab', { name: '工作区文件', exact: true }).click();
   await input.fill('修复任务'); await page.getByRole('button', { name: '增强提示词', exact: true }).click();
   await page.locator('.cg-prompt-enhancer summary').click(); await page.getByLabel('提示词增强模板').fill('自定义目标：{{prompt}}');
   await page.getByRole('button', { name: '保存模板', exact: true }).click(); await page.getByText('模板已保存，双端共用', { exact: true }).waitFor();

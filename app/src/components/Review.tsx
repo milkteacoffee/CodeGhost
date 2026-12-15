@@ -1,7 +1,6 @@
 // ══════════════════════════════════════════════════
-// 右栏：真实 Git 变更审查与提交历史
+// 命令面板中的 Git 工作区。任务快照只在对应回复中展示。
 // ══════════════════════════════════════════════════
-import { ReviewTextSelect } from './ReviewTextSelect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppDispatch, useAppState, useToast } from '../store/store';
 import {
@@ -28,9 +27,7 @@ import { createCoalescedTask } from '../api/coalescedTask';
 import { RefactorRecovery } from './RefactorRecovery';
 import { GitDiffPane } from './GitDiffPane';
 import { GitCommitView } from './GitCommitView';
-import { TaskChanges } from './TaskChanges';
 import { ReviewFileWindow } from './ReviewFileWindow';
-import { normalizeWorkspacePath } from '../api/runScheduler';
 import { sessionWorkspaceKey } from '../api/sessionWorkspace';
 import { loadGitReviewDiff } from '../api/gitReviewDiff';
 import { ReviewVerification } from './ReviewVerification';
@@ -55,9 +52,6 @@ function WorkspaceReview({ active }: { active: boolean }) {
   const continuation = session?.continuationState;
   const reviewVerification = workspaceKey && (!continuation || sessionWorkspaceKey(continuation.workspace) === workspaceKey)
     ? continuation?.verification ?? session?.lastVerification : undefined;
-  const messages = session?.messages || [];
-  const checkpointRunId = messages.findLast(message => message.checkpointRunId
-    && normalizeWorkspacePath(message.taskWorkspacePath || session?.workspacePath || '') === normalizeWorkspacePath(repoPath || ''))?.checkpointRunId;
   const [liveGit, setLiveGit] = useState<GitStatus | null>(null);
   const [gitError, setGitError] = useState('');
   const [commitsError, setCommitsError] = useState('');
@@ -103,14 +97,6 @@ function WorkspaceReview({ active }: { active: boolean }) {
   const stagedFiles = useMemo(() => files.filter(file => file.staged), [files]);
   const activeFile = files.find(file => file.path === selectedPath);
   const stagedDiff = Boolean(activeFile?.staged && (!activeFile.unstaged || diffScope === 'staged'));
-  const initialComparison = useRef(false);
-  const previousComparison = useRef<'changes' | 'git'>(state.reviewTab === 'git' ? 'git' : 'changes');
-  if (state.reviewTab !== 'commits') { previousComparison.current = state.reviewTab; }
-  useEffect(() => {
-    if (initialComparison.current || !active || state.reviewTab === 'commits' || (!liveGit && !gitError)) { return; }
-    const comparison = checkpointRunId || !liveGit ? 'changes' : 'git';
-    if (state.reviewTab !== comparison) { dispatch({ type: 'SET', payload: { reviewTab: comparison } }); }
-  }, [active, checkpointRunId, liveGit, gitError, state.reviewTab, dispatch]);
 
   const refreshStatus = useCallback(() => statusRefresh.current.run(async () => {
     const isCurrent = statusRequests.current.begin();
@@ -343,34 +329,24 @@ function WorkspaceReview({ active }: { active: boolean }) {
   return (
     <aside className="review dark:bg-[#0c0c0d]!">
       <div className="review-head">
-        <span className="review-title">变更审查</span>
+        <span className="review-title">Git 暂存与提交历史</span>
         <div className="flex-sp" />
-        {state.reviewTab !== 'changes' && <Tooltip label={`${files.length} 个改动文件，${pendingFiles.length} 个未暂存，${stagedFiles.length} 个已暂存`} description="部分暂存的文件只计一次。" placement="bottom">
+        <Tooltip label={`${files.length} 个改动文件，${pendingFiles.length} 个未暂存，${stagedFiles.length} 个已暂存`} description="部分暂存的文件只计一次。" placement="bottom">
           <span className="pill">文件 {files.length}</span>
-        </Tooltip>}
-        {state.reviewTab !== 'changes' && <Tooltip label="立即刷新" description="重新读取当前会话项目文件夹的 Git 状态、变更和提交历史。" placement="bottom">
+        </Tooltip>
+        <Tooltip label="立即刷新" description="重新读取当前会话项目文件夹的 Git 状态、变更和提交历史。" placement="bottom">
           <button className="icon-btn" aria-label="立即刷新 Git 审查" onClick={() => void refreshAll()}>
             <I name="i-refresh" size={13} className={refreshing || loadingCommits ? 'spin' : undefined} />
           </button>
-        </Tooltip>}
+        </Tooltip>
       </div>
       <ReviewVerification workspacePath={active ? repoPath : undefined} verification={reviewVerification} />
-      <div className="review-tabs" role="tablist" aria-label="变更审查视图">
-        <Tooltip label="文件变更" description="选择比较基准，点击文件在对话旁审查。" placement="bottom"><button className={`review-tab ${state.reviewTab !== 'commits' ? 'active' : ''}`} aria-selected={state.reviewTab !== 'commits'} role="tab" onClick={() => dispatch({ type: 'SET', payload: { reviewTab: previousComparison.current } })}>文件变更</button></Tooltip>
+      <div className="review-tabs" role="tablist" aria-label="Git 视图">
+        <Tooltip label="文件变更" description="查看当前项目的 Git 差异。" placement="bottom"><button className={`review-tab ${state.reviewTab !== 'commits' ? 'active' : ''}`} aria-selected={state.reviewTab !== 'commits'} role="tab" onClick={() => dispatch({ type: 'SET', payload: { reviewTab: 'git' } })}>文件变更</button></Tooltip>
         <Tooltip label="提交历史" description="查看当前仓库所有本地分支的真实提交记录，并提交或推送已暂存内容。" placement="bottom"><button className={`review-tab ${state.reviewTab === 'commits' ? 'active' : ''}`} aria-selected={state.reviewTab === 'commits'} role="tab" onClick={() => dispatch({ type: 'SET', payload: { reviewTab: 'commits' } })}>提交历史</button></Tooltip>
       </div>
       <div className="hairline" />
-      {state.reviewTab !== 'commits' && <div className="review-comparison flex-row! items-center! px-4! py-1!">
-        <label className="shrink-0" htmlFor="review-comparison-base">比较基准</label>
-        <ReviewTextSelect id="review-comparison-base" aria-label="文件比较基准" value={state.reviewTab} onChange={event => {
-        initialComparison.current = true; setSelectedPath('');
-        dispatch({ type: 'SET', payload: { reviewTab: event.target.value === 'git' ? 'git' : 'changes' } });
-      }}><option value="changes">任务 · 修改前快照</option><option value="git">Git · 全部改动</option></ReviewTextSelect></div>}
-      {state.reviewTab === 'changes' && <TaskChanges key={JSON.stringify([state.sessionId, repoPath])} workspacePath={repoPath || ''}
-        verification={session?.lastVerification}
-        checkpointRunId={checkpointRunId} revision={state.workspaceRevision + workspaceReadyRevision} focusPath={state.focusPath} running={session?.status === 'run'}
-        docked previewActive={active} readOnly={Boolean(session?.archivedAt)} onReviewed={() => dispatch({ type: 'BUMP_WORKSPACE' })} />}
-      {state.reviewTab !== 'changes' && <RefactorRecovery key={repoPath || ''} workspacePath={repoPath || ''} onChanged={refreshAll} />}
+      <RefactorRecovery key={repoPath || ''} workspacePath={repoPath || ''} onChanged={refreshAll} />
 
       {state.reviewTab === 'git' && <>
         <div className="review-batch-actions">

@@ -34,14 +34,12 @@ export async function checkDesktopLayout({ page, check, output }) {
     assert.equal(new Set(icons).size, 3);
   });
   await check('新主题层不被旧样式覆盖：下划线Tabs、自定义下拉与弱化资源监控', async () => {
-    const tab = page.getByRole('tab', { name: '变更审查', exact: true });
+    const tab = page.getByRole('tab', { name: '工作区文件', exact: true });
     assert.equal(await tab.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
     assert.equal(await tab.evaluate(node => getComputedStyle(node).borderRadius), '0px');
     assert.equal(await page.locator('.cg-tab-indicator').isVisible(), true);
-    const select = page.getByRole('combobox', { name: '文件比较基准', exact: true });
-    assert.equal(await select.evaluate(node => node.tagName), 'BUTTON');
-    assert.equal(await select.evaluate(node => getComputedStyle(node).borderTopWidth), '1px');
-    assert.ok(await select.evaluate(node => parseFloat(getComputedStyle(node).paddingLeft)) >= 12);
+    assert.equal(await page.getByRole('tab', { name: '变更审查', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('combobox', { name: '文件比较基准', exact: true }).count(), 0);
     assert.equal(await page.locator('.resource-strip').evaluate(node => getComputedStyle(node).opacity), '0.65');
   });
   await check('左右侧栏连续拖动到边界，始终保留可用工作区且可复位', async () => {

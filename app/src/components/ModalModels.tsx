@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSnapshot, useAppState, useAppDispatch, useToast } from '../store/store';
 import { PROVIDERS, providerById } from '../data/providers';
 import { getApiKey, getBailianPlanBaseUrl, getBailianPlanKind, isBailianPlanApiKey, setApiKey } from '../api/keyring';
-import { gatewayAddress, openSubscriptionGateway, type SubscriptionGateway } from '../api/subscriptionGateways';
+import { desktopGatewayPresets, gatewayAddress, openSubscriptionGateway, type SubscriptionGateway } from '../api/subscriptionGateways';
 import { createCustomRelay, getConfiguredModels, getModelHealth, getModelRoutingConfig, getProviderOverride, listCustomRelayIds, removeCustomRelay, saveModelRoutingConfig, saveProviderOverride, getFailureCount, resetProviderFailure, buildModelEndpoint, normalizeModelBaseUrl, getEffectiveProtocol, createRelayGroup, listRelayGroupIds, type ModelProtocol, type ModelPricing, type ModelRouteTarget, type ModelRoutingConfig } from '../api/providerConfig';
 import { I } from './Icons';
 import { SettingTip, TipText, Tooltip } from './Tooltip';
@@ -74,6 +74,10 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   const [localTab, setLocalTab] = useState(isLocalModelProvider(state.mmProvider));
   const [localBusy, setLocalBusy] = useState(false);
   const [standaloneId, setStandaloneId] = useState('');
+  const retiredGateway = getProviderOverride(getProviderRootId(state.mmProvider)).subscriptionGateway === 'zcode';
+  useEffect(() => {
+    if (retiredGateway) dispatch({ type: 'SET', payload: { mmProvider: 'oneapi' } });
+  }, [retiredGateway, dispatch]);
   const cloudProviderId = isLocalModelProvider(state.mmProvider) ? 'oneapi' : state.mmProvider;
   const [generationDrafts, setGenerationDrafts] = useState<Record<string, ModelGenerationDraft>>({});
   const [keyInput, setKeyInput] = useState('');
@@ -261,7 +265,9 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   });
 
   const official = PROVIDERS.filter((p) => p.type === 'official');
-  const relay = allProviders.filter((p) => p.type === 'relay' && getProviderRootId(p.id) === p.id);
+  const thirdParty = allProviders.filter(provider => provider.type === 'relay'
+    && getProviderOverride(getProviderRootId(provider.id)).subscriptionGateway !== 'zcode');
+  const relay = thirdParty.filter(provider => getProviderRootId(provider.id) === provider.id);
   const cur = providerById(cloudProviderId);
   const focusReasoning = initialFocus.providerId === cur.id && typeof initialFocus.field === 'object';
   const generationEndpoints = readModelGenerationEndpoints();
@@ -697,7 +703,11 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
   // 只读最近几次真正发生过降级的调用，正常一次成功不写记录，所以这里通常为空。
   const failoverTraces = listFailoverTraces();
   const source = cliTab ? 'cli' : localTab ? 'local' : cur.type === 'official' ? 'official' : 'third-party';
-  const sourceProviders = source === 'official' ? official : allProviders.filter(provider => provider.type === 'relay');
+  const fixedGateways = source === 'third-party' ? desktopGatewayPresets.map(preset => ({
+    ...preset, connection: relay.find(provider => getProviderOverride(provider.id).subscriptionGateway === preset.id),
+  })) : [];
+  const sourceProviders = source === 'official' ? official
+    : thirdParty.filter(provider => !fixedGateways.some(item => item.connection?.id === provider.id));
   useEffect(() => {
     const list = providerListRef.current, active = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!list || !active) return;
@@ -732,6 +742,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     options={([['official', '官方渠道', Cloud], ['third-party', '第三方供应商', Network], ['local', '本地直连', HardDrive], ['cli', '原生订阅 / CLI', Cloud]] as const)
       .map(([value, label, Icon]) => ({ value, label: <><Icon size={16} strokeWidth={1.5} />{label}</> }))} />;
 
+  if (retiredGateway) return null;
   return (
     <PromptEnhancementSettingsBoundary onBeforeLeave={guard => autoSave.register('enhancement', guard)}>
     <section className="settings-models" aria-label="模型配置">
@@ -745,9 +756,22 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
         </div>
         {cliTab ? <ExternalAgentSettings key={state.workspacePath || state.draftWorkspacePath} workspacePath={state.workspacePath || state.draftWorkspacePath}
           sessionId={state.sessionId || undefined}
-          configuredGateways={customRelayIds.map(id => getProviderOverride(id).subscriptionGateway)} gatewayBusy={saving || testing} onGateway={kind => void addRelay(kind)}
           onBeforeLeave={guard => autoSave.register('cli', guard)} /> : <div className="mm-workspace">
           <nav ref={providerListRef} className="mm-provider-list" aria-label="模型供应商列表">
+            {fixedGateways.map(({ id, name, connection }) => {
+              const selected = !standalone && connection?.id === cur.id;
+              const health = connection && getEndpointHealth(connection.id);
+              const ready = Boolean(connection && configured[connection.id]);
+              const status = health?.consecutiveFailures ? 'warning' : ready && health?.samples.length ? 'connected' : 'unverified';
+              const label = status === 'warning' ? '最近请求失败' : status === 'connected' ? '最近连接成功' : ready ? '已配置，尚未验证连接' : '未配置';
+              return <button key={'gateway-' + id} type="button" disabled={busy} aria-label={name}
+                aria-current={selected ? 'page' : undefined}
+                onClick={() => connection ? void selectProvider(connection.id) : void addRelay(id)}>
+                <ProviderMark provider={connection ?? providerById('oneapi')} name={name} />
+                <span title={name}>{name}</span>
+                <i className="mm-provider-dot" data-status={status} role="img" aria-label={label} title={label} />
+              </button>;
+            })}
             {uniqueModelProviders(source === 'local' ? LOCAL_MODEL_SERVICES.map(service => providerById(service.id)) : sourceProviders).map(provider => {
               const selected = !standalone && (source === 'local'
                 ? (isLocalModelProvider(state.mmProvider) ? state.mmProvider : LOCAL_MODEL_SERVICES[0].id) === provider.id : cur.id === provider.id);
@@ -776,7 +800,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
           <div className="mm-detail">
             <header className="mm-detail-heading"><ProviderMark provider={cur} name={getProviderName(cur.id)} />
               <div><h3>{getProviderConnectionName(cur.id)}</h3><small>{gatewayKind ? '订阅网关 · 主对话' : cur.type === 'official' ? '官方渠道' : '第三方供应商'}</small></div>
-              {cur.id.startsWith('oneapi-') && <ActionButton aria-label={rootId === cur.id ? '删除供应商' : '删除密钥分组'}
+              {cur.id.startsWith('oneapi-') && <ActionButton aria-label={rootId === cur.id ? (gatewayKind ? '清除网关配置' : '删除供应商') : '删除密钥分组'}
                 disabled={busy} onClick={() => void deleteRelay()}><Trash2 size={16} /></ActionButton>}
             </header>
             {rootId !== cur.id && <p className="mm-current-group">密钥分组 · {groupName}</p>}

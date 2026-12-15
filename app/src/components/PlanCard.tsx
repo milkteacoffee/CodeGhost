@@ -142,7 +142,7 @@ export function PlanCard({ plan, onApprove, onReject, messageId, sessionId = '',
           <p>开始：{attempt.startedAt || '未记录'} · 结束：{attempt.endedAt || '未结束'}</p>
         </li>)}</ol>
       </details>}
-      {done && <p className="plan-note">计划已执行完毕，可在右侧「变更审查」查看完整 Diff。</p>}
+      {done && <p className="plan-note">计划已执行完毕，文件改动见本轮回复下方。</p>}
     </div>
   );
 }

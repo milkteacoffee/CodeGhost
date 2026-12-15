@@ -1,15 +1,14 @@
 import { useAppDispatch } from '../store/store';
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import { BrowserPanel } from './BrowserPanel';
 import { LocalFileBrowser } from './LocalFileBrowser';
 import { ConversationSummary, type SummaryTargetRef } from './ConversationSummary';
-import { ListTree, FolderOpen, Globe, FileCode2, PanelLeftOpen, GitCompare } from 'lucide-react';
+import { ListTree, FolderOpen, Globe, FileCode2, PanelLeftOpen } from 'lucide-react';
 import { ActionButton } from './ActionTooltip';
 import './right-panel.css';
 
-const Review = lazy(() => import('./Review').then(module => ({ default: module.Review })));
-const panelTabs = [['files', '工作区文件', FolderOpen], ['review', '变更审查', GitCompare], ['summary', '对话摘要', ListTree], ['browser', '网页预览', Globe]] as const;
+const panelTabs = [['files', '工作区文件', FolderOpen], ['summary', '对话摘要', ListTree], ['browser', '网页预览', Globe]] as const;
 type Tab = typeof panelTabs[number][0];
 export function RightPanel({ active, summaryTargetRef }: { active: boolean; summaryTargetRef?: SummaryTargetRef }) {
   const tabs = summaryTargetRef ? panelTabs : panelTabs.filter(([id]) => id !== 'summary');
@@ -24,14 +23,6 @@ export function RightPanel({ active, summaryTargetRef }: { active: boolean; summ
   }, [dispatch]);
   const [opened, setOpened] = useState<Set<Tab>>(() => new Set(['files']));
   const select = (value: Tab) => { setTab(value); setOpened(previous => new Set([...previous, value])); };
-  useEffect(() => {
-    const review = () => {
-      setOpened(previous => new Set([...previous, 'review' as const]));
-      setTab('review');
-    };
-    window.addEventListener('codeghost:open-review', review);
-    return () => window.removeEventListener('codeghost:open-review', review);
-  }, []);
   const selectTab = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { return; }
     event.preventDefault();
@@ -63,12 +54,6 @@ export function RightPanel({ active, summaryTargetRef }: { active: boolean; summ
       </div>
         </Panel>
       </PanelGroup>
-    </div>}
-    {opened.has('review') && <div id="right-review-view" className="right-review-view" role="tabpanel"
-      aria-labelledby="right-review-tab" hidden={tab !== 'review'}>
-      <Suspense fallback={<span role="status">正在加载变更审查…</span>}>
-        <Review active={active && tab === 'review'} />
-      </Suspense>
     </div>}
     <div id="right-summary-view" role="tabpanel" aria-labelledby="right-summary-tab" hidden={tab !== 'summary'}>
       {active && summaryTargetRef && tab === 'summary' && <ConversationSummary targetRef={summaryTargetRef} />}

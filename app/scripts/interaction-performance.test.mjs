@@ -88,6 +88,15 @@ async function measure(name, action, count = CLICK_COUNT) {
   return value;
 }
 
+async function openGit() {
+  assert.equal(await page.getByRole('tab', { name: '变更审查', exact: true }).count(), 0);
+  await page.keyboard.press('Control+Shift+p');
+  await page.getByRole('combobox', { name: '搜索命令' }).fill('Git 暂存与提交历史');
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog', { name: 'Git 暂存与提交历史' }).waitFor();
+  await page.getByRole('tab', { name: '文件变更', selected: true }).waitFor();
+}
+
 async function auditSessions(origin) {
   report.scope += ' · 页面导航、流式正文、侧栏切换与合成存储恢复。仅统计采样时的 JS 堆';
   const url = origin + '/interaction-preview';
@@ -266,27 +275,102 @@ try {
     }
     await cdp.detach();
     assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
-    if (!baseline) await check('审查入口可达，提交草稿和搜索可恢复', async () => {
+    if (!baseline) await check('右侧无审查，Git 命令可达，提交草稿和搜索可恢复', async () => {
       page.setDefaultTimeout(6500);
       await page.getByRole('button', { name: '搜索会话', exact: true }).click();
       const search = page.getByRole('searchbox', { name: '搜索会话、任务或历史' });
       await search.fill('合成会话 1');
       for (let i = 0; i < 2; i++) await page.locator('[aria-controls="sidebar-panel"]').click();
       assert.equal(await search.inputValue(), '合成会话 1');
-      await page.getByRole('tab', { name: '变更审查', exact: true }).click();
+      await openGit();
       await page.getByRole('tab', { name: '提交历史', exact: true }).click();
       const commit = page.getByRole('textbox', { name: 'Git 提交说明' });
       await commit.fill('合成说明不提交');
-      await page.getByRole('tab', { name: '工作区文件' }).click();
+      await page.getByRole('button', { name: '关闭 Git 窗口' }).click();
       await page.locator('[aria-controls="review-panel"]').click();
-      await page.keyboard.press('Control+Shift+p');
-      await page.getByRole('combobox', { name: '搜索命令' }).fill('审查项目文件夹变更');
-      await page.keyboard.press('Enter');
-      await page.getByRole('tab', { name: '文件变更', selected: true }).waitFor();
+      await openGit();
       await page.getByRole('tab', { name: '提交历史', exact: true }).click();
       assert.equal(await commit.inputValue(), '合成说明不提交');
       assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
       await page.screenshot({ path: path.join(output, 'review.png') });
+      await page.getByRole('button', { name: '关闭 Git 窗口' }).click();
+    });
+    if (!baseline) await check('结论下方按轮展示文件、悬停预览、取消审查无写入', async () => {
+      const collapsed = await page.evaluate(() => window.__interaction.read().reviewCollapsed);
+      await page.evaluate(() => {
+        const original = window.__TAURI_INTERNALS__.invoke;
+        const calls = window.__reviewCalls = [];
+        window.__TAURI__.core.invoke = window.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+          if (cmd === 'get_task_changes') {
+            calls.push(args);
+            const path = args.runId === 'turn-new' ? 'src/main.ts' : 'src/old.ts';
+            if (args.runId === 'turn-large') {
+              return { runId: args.runId, comparison: 'checkpoint-to-current', baselineStatus: 'available',
+                files: [{ path: 'long.md', status: 'unavailable', before: null, after: null, truncated: true, reason: '比较预算不足' }],
+                recordedFiles: 1, comparedFiles: 0, unchangedFiles: 0, countsExact: false,
+                truncated: true, coverage: 'recorded-paths-only', limitation: '仅比较记录路径', reviewTargets: [] };
+            }
+            return { runId: args.runId, comparison: 'checkpoint-to-current', baselineStatus: 'available',
+              files: [{ path, status: 'modified', before: 'const title = "before";\n', after: 'const title = "updated";\n',
+                additions: 1, deletions: 1, truncated: false, reason: null }],
+              recordedFiles: 1, comparedFiles: 1, unchangedFiles: 0, additions: 1, deletions: 1, countsExact: true,
+              truncated: false, coverage: 'recorded-paths-only', limitation: '仅比较记录路径', reason: null,
+              reviewTargets: [{ path, beforeFingerprint: 'sha256:' + 'a'.repeat(64), currentFingerprint: 'sha256:' + 'b'.repeat(64) }] };
+          }
+          if (cmd === 'read_task_file_page' && args.request.path === 'long.md') {
+            calls.push({ workspacePath: args.workspacePath, ...args.request });
+            return { offset: 0, text: 'large-page', totalBytes: 1800000, next: 10, revision: 'b'.repeat(64) };
+          }
+          if (cmd === 'read_file_page' && args.path === 'notes.md') {
+            calls.push(args);
+            return { offset: 0, text: 'current-page', totalBytes: 12, next: null, revision: 'a'.repeat(64) };
+          }
+          return original(cmd, args);
+        };
+        const add = payload => window.__interaction.dispatch({ type: 'APPEND_MESSAGE', payload });
+        for (const run of ['turn-old', 'turn-large', 'recorded', 'turn-new']) {
+          add({ t: 'user', text: '修改文件 ' + run });
+          add({ t: 'text', text: '已更新 ' + run, taskWorkspacePath: 'D:/fixture/interaction-project',
+            ...run === 'recorded' ? { artifacts: [{ id: 'notes', path: 'notes.md', title: 'notes.md', kind: 'change', status: 'ok' }] }
+              : { checkpointRunId: run } });
+        }
+      });
+      const scroll = page.locator('.chat-scroll');
+      await page.getByText('已更新 turn-new', { exact: true }).scrollIntoViewIfNeeded();
+      await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      const card = id => page.locator('.turn-changes [data-checkpoint-run="' + id + '"]');
+      const current = card('turn-new');
+      const file = current.getByRole('button', { name: 'src/main.ts', exact: true });
+      await file.hover();
+      const preview = page.locator('.cg-change-hover');
+      await preview.getByText(/updated/).first().waitFor();
+      assert.equal(await page.evaluate(() => window.__interaction.read().reviewCollapsed), collapsed);
+      await page.screenshot({ path: path.join(output, 'turn-preview.png') });
+      for (const action of ['保留', '撤销']) {
+        await current.getByRole('button', { name: '全部' + action }).click();
+        const dialog = current.getByRole('dialog', { name: '确认' + action + '改动' });
+        assert.equal(await dialog.locator('li').innerText(), 'src/main.ts');
+        await dialog.getByRole('button', { name: '取消' }).click();
+      }
+      await page.locator('.turn-changes').filter({ hasText: '无修改前快照' }).getByRole('button', { name: 'notes.md' }).hover();
+      await preview.getByText('current-page').waitFor();
+      await card('turn-large').scrollIntoViewIfNeeded();
+      await card('turn-large').getByRole('button', { name: 'long.md' }).hover();
+      await preview.getByText('large-page').waitFor();
+      assert.ok(await card('turn-large').getByRole('button', { name: '全部撤销' }).isDisabled());
+      await card('turn-old').scrollIntoViewIfNeeded();
+      await card('turn-old').getByRole('button', { name: 'src/old.ts' }).waitFor();
+      await file.click();
+      const pane = page.locator('[aria-label="所选任务文件差异"]');
+      await pane.getByRole('button', { name: '撤销此文件' }).click();
+      await pane.getByRole('button', { name: '取消' }).click();
+      await page.getByRole('button', { name: '关闭文件预览' }).click();
+      assert.equal(await card('turn-old').getByText('src/main.ts').count(), 0);
+      assert.ok(await page.evaluate(() => window.__reviewCalls.every(call =>
+        call.workspacePath === 'D:/fixture/interaction-project' && (call.runId === 'turn-old' || call.runId === 'turn-new'
+          || call.runId === 'turn-large' && (!call.path || call.path === 'long.md' && call.side === 'current' && call.maxLines === 35)
+          || call.path === 'notes.md' && call.request.maxCharacters === 2400))));
+      assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
     });
     assert.deepEqual(await page.evaluate(() => window.__interactionBackend.unknown), []);
     assert.deepEqual(report.errors, []);
@@ -394,21 +478,20 @@ try {
     await page.locator('[aria-controls="sidebar-panel"]').click();
     if (!baseline) { assert.equal(await search.inputValue(), '合成会话 1'); assert.equal(await searchNode.evaluate(node => node.isConnected), true); }
     await search.fill('');
-    await page.getByRole('tab', { name: '变更审查', exact: true }).click();
-    for (const name of ['文件变更', '提交历史']) await page.getByRole('tab', { name, exact: true }).click();
+    await openGit();
+    await page.getByRole('tab', { name: '提交历史', exact: true }).click();
     await page.getByRole('textbox', { name: 'Git 提交说明' }).fill('合成说明不提交');
-    await page.locator('[aria-controls="review-panel"]').click();
-    await page.locator('[aria-controls="review-panel"]').click();
-    if (!baseline) assert.equal(await page.getByRole('textbox', { name: 'Git 提交说明' }).inputValue(), '合成说明不提交');
-    await page.getByRole('tab', { name: '文件变更', exact: true }).click();
-    await page.getByRole('combobox', { name: '文件比较基准', exact: true }).click();
-    await page.getByRole('option', { name: '任务 · 修改前快照', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await openGit();
+    await page.getByRole('tab', { name: '提交历史', exact: true }).click();
+    assert.equal(await page.getByRole('textbox', { name: 'Git 提交说明' }).inputValue(), '合成说明不提交');
+    await page.getByRole('button', { name: '关闭 Git 窗口' }).click();
     await page.getByRole('tab', { name: '网页预览', exact: true }).click();
     await page.getByRole('textbox', { name: '网站地址' }).fill('localhost:3000');
     await page.locator('[aria-controls="review-panel"]').click();
     await page.locator('[aria-controls="review-panel"]').click();
     assert.equal(await page.getByRole('textbox', { name: '网站地址' }).inputValue(), 'localhost:3000');
-    await page.getByRole('tab', { name: '变更审查', exact: true }).click();
+    await page.getByRole('tab', { name: '工作区文件', exact: true }).click();
     assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
   });
   await check('全部设置分类切页、帮助、反馈和关于可交互', async () => {

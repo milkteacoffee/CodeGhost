@@ -21,7 +21,7 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   { id: 'context', label: '设置上下文上限', description: '调整当前模型的上下文容量' },
   { id: 'tasks', label: '查看当前会话计划', description: '打开当前对话中的计划列表' },
   { id: 'history', label: '查看归档对话', description: '展开侧栏归档分组，保留当前会话与草稿' },
-  { id: 'changes', label: '审查工作区变更', description: '打开文件变更与 Diff 列表' },
+  { id: 'changes', label: 'Git 暂存与提交历史', description: '查看 Git 工作区、暂存与提交记录' },
 ];
 
 export const DEFAULT_SHORTCUTS: ShortcutMap = {

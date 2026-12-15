@@ -90,7 +90,7 @@ export const initialState: AppState = {
   draftRevision: 0,
   draftWorkspacePath: '',
   sideTab: 'sessions',
-  reviewTab: 'changes',
+  reviewTab: 'git',
   reviewCollapsed: true,
   sidebarCollapsed: true,
   activeFile: 0,

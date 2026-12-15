@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.3",
-  "sourceDate": "2026-12-14",
-  "sourceTitle": "CodeGhost 文件读取恢复与任务回执核对"
+  "sourceVersion": "0.0.6.4",
+  "sourceDate": "2026-12-15",
+  "sourceTitle": "对话内审查文件改动，第三方订阅网关固定展示"
 }

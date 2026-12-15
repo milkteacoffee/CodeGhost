@@ -27,7 +27,7 @@ try {
   });
   await server.listen(); const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
   browser = await chromium.launch({ executablePath: environment.browser, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
-  for (const ide of [false, true]) {
+  for (const ide of process.argv.includes('--pc') ? [false] : [false, true]) {
     const context = await browser.newContext({ viewport: { width: ide ? 1100 : 1440, height: 960 }, reducedMotion: 'reduce' });
     await context.addInitScript(interactionBackendFixture);
     await context.addInitScript(() => {
@@ -103,19 +103,28 @@ try {
     await page.getByRole('button', { name: '重试保存', exact: true }).click();
     await page.getByRole('button', { name: 'Gemini CLI', exact: true }).click();
     report.checks.push((ide ? 'IDEA' : 'PC') + ' Kimi 授权边界、跨端保存冲突保留草稿并阻止切页');
-    await page.getByRole('button', { name: 'ZCode CLI', exact: true }).click();
-    assert.equal(await page.getByRole('textbox', { name: 'CLI 模型 ID' }).count(), 0);
+    if (ide) {
+      await page.getByRole('button', { name: 'ZCode CLI', exact: true }).click();
+      assert.equal(await page.getByRole('textbox', { name: 'CLI 模型 ID' }).count(), 0);
+    } else {
+      assert.equal(await page.locator('.mm-provider-list').getByText(/TRAE|ZCode|Cockpit Tools|其他订阅网关|兼容网关/).count(), 0);
+    }
     await page.getByRole('button', { name: 'GitHub Copilot', exact: true }).click();
     await page.getByRole('textbox', { name: 'CLI 模型 ID' }).waitFor();
-    for (const name of ['TRAE', 'ZCode', '其他订阅网关', 'Cockpit Tools']) {
-      await page.getByRole('button', { name: name + ' 订阅网关', exact: true }).waitFor();
+    if (!ide) await page.getByRole('button', { name: '第三方供应商', exact: true }).click();
+    for (const name of ['TRAE', '其他订阅网关', 'Cockpit Tools']) {
+      await page.getByRole('button', { name: ide ? name + ' 订阅网关' : name, exact: true }).waitFor();
+    }
+    if (!ide) {
+      assert.equal(await page.locator('.mm-provider-list').getByText(/ZCode/).count(), 0);
+      assert.deepEqual(await page.evaluate(() => window.__externalFixture.catalogs), []);
     }
     for (const theme of ['dark', 'light']) {
       await page.locator('#app').evaluate((element, next) => { element.dataset.theme = next; }, theme);
       await page.screenshot({ path: path.join(output, `${ide ? 'idea' : 'pc'}-${theme}.png`) });
       assert.equal(await page.locator('#app').evaluate(element => element.scrollWidth > element.clientWidth + 2), false);
     }
-    const cockpit = page.getByRole('button', { name: 'Cockpit Tools 订阅网关', exact: true });
+    const cockpit = page.getByRole('button', { name: ide ? 'Cockpit Tools 订阅网关' : 'Cockpit Tools', exact: true });
     await cockpit.click();
     const address = page.locator(ide ? '.provider-editor input:not([type])' : '#model-base-url').first();
     await address.waitFor({ timeout: 6000 });
@@ -140,6 +149,11 @@ try {
     }
     await native.click();
     await page.getByRole('button', { name: '原生订阅 / CLI', exact: true }).click();
+    if (!ide) {
+      await page.getByRole('button', { name: 'Codex CLI', exact: true }).waitFor();
+      assert.equal(await cockpit.count(), 0);
+      await page.getByRole('button', { name: '第三方供应商', exact: true }).click();
+    }
     await cockpit.click({ timeout: 6000 });
     await address.waitFor({ timeout: 6000 });
     assert.equal(await address.inputValue(), 'http://127.0.0.1:9000/v1');
@@ -150,7 +164,7 @@ try {
     }
     assert.equal(await page.locator('.mm-provider-list button').filter({ hasText: 'Cockpit Tools' }).count(), 1);
     await page.screenshot({ path: path.join(output, (ide ? 'idea' : 'pc') + '-gateway.png') });
-    report.checks.push((ide ? 'IDEA' : 'PC') + ' ZCode 账号模型、Copilot 模型选择、订阅网关复用');
+    report.checks.push((ide ? 'IDEA' : 'PC') + ' 分类隔离、Copilot 模型选择、订阅网关复用');
     await context.close();
   }
   assert.deepEqual(report.errors, []);

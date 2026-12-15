@@ -47,6 +47,23 @@
 #app[data-theme] .cg-result-review .task-changes-toolbar { margin-bottom: 4px; }
 #app[data-theme] .cg-result-review .task-review-actions, #app[data-theme] .cg-result-review .task-change-note { margin-block: 4px; }
 #app[data-theme] .cg-result-review .task-change-files { margin-top: 6px; }
+
+.turn-changes { margin: 4px 0; border: 1px solid var(--hairline); border-radius: var(--r-md, 10px); min-width: 0; overflow: hidden; background: color-mix(in srgb, var(--surface-2) 42%, transparent); }
+#app[data-theme] .turn-changes .task-changes { border: 0; margin: 0; padding: 0; overflow: visible; }
+.turn-changes-head { display: flex; align-items: center; gap: 9px; padding: 8px 12px; flex-wrap: wrap; color: var(--ink-3); font-size: var(--text-caption); min-width: 0; }
+.turn-changes-head strong { color: var(--ink); font-weight: 550; }
+#app[data-theme] .turn-changes .task-changes-toolbar { margin: 0; padding-right: 6px; gap: 2px; }
+.turn-changes .task-changes-toolbar .turn-changes-head { flex: 1; }
+#app[data-theme] .turn-changes .task-change-files { gap: 0; margin: 0; max-height: 244px; overflow-y: auto; }
+#app[data-theme] .turn-changes .task-change-file { border: 0; background: transparent; border-radius: 0; }
+#app[data-theme] .turn-changes .task-change-open { display: flex; gap: 8px; min-height: 34px; padding: 6px 12px; text-align: left; align-items: center; font-size: var(--text-caption); border-top: 1px solid var(--hairline); }
+.turn-changes .task-change-open:hover, .turn-changes .task-change-open:focus-visible { background: var(--surface-3); }
+.turn-changes .cg-result-file-delta b { color: var(--success); font-weight: 500; }
+.turn-changes .cg-result-file-delta em { color: var(--danger); font-style: normal; }
+#app .turn-changes .task-changes > .task-review-actions { padding: 5px 9px; margin: 0; border-top: 1px solid var(--hairline); }
+.turn-changes .task-changes > :is(p, .task-review-confirm, .task-comparison-details, .empty-review) { margin: 4px 12px 8px; font-size: var(--text-caption); }
+.cg-change-hover .turn-file-excerpt { font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cg-change-hover { max-height: min(340px, var(--radix-hover-card-content-available-height, 340px)); }
 .cg-result-file-delta b { color: var(--success); font-weight: 400; }
 .cg-result-file-delta em { color: var(--danger); font-style: normal; }
 .cg-file-page-tools { display: flex; align-items: center; gap: 5px; padding: 6px; border-bottom: 1px solid var(--hairline); }

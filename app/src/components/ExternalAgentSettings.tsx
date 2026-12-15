@@ -116,7 +116,7 @@ export function ExternalAgentSettings({ workspacePath, sessionId, transport = ex
           <Cable size={16}/><span>{item.name}</span><ChevronRight size={13} aria-hidden="true"/>
         </button>)}</>}
       <div className="external-agent-group">官方 CLI · 独立任务</div>
-      {EXTERNAL_AGENTS.map(item =>
+      {EXTERNAL_AGENTS.filter(item => item.kind !== 'zcode' || onGateway).map(item =>
       <button type="button" key={item.kind} aria-label={item.name} aria-current={kind === item.kind ? 'page' : undefined} disabled={!loaded || busy}
         onClick={() => void select(item.kind)}><ProviderBrandIcon providerId={item.providerId} name={item.name} /><span>{item.name}</span>
         <i className="mm-provider-dot" data-status="unverified" title={configs.some(config => config.kind === item.kind) ? '已保存配置，账号由官方 CLI 判断' : '尚未配置'} /></button>)}</nav>

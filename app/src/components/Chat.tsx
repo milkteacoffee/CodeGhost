@@ -3,7 +3,7 @@ import { getExecutionPreferences, executionPreferenceOptions } from '../api/exec
 // 中栏：Agent 对话区 + 输入控制区
 // ══════════════════════════════════════════════════
 import type { SummaryTargetRef } from './ConversationSummary';
-import { useImperativeHandle, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useImperativeHandle, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useAppState, useAppDispatch, useAppSnapshot, useToast, formatSessionTime } from '../store/store';
 import { isFirstConversation, newConversationSetupIssue } from '../api/firstConversation';
@@ -39,7 +39,7 @@ import { recentFileReferences } from '../api/referenceCandidates';
 import { formatFailoverEvent } from '../api/providerFailover';
 import { TaskArtifacts } from './TaskArtifacts';
 import { TaskResultDetails } from './TaskResultDetails';
-import { ResultTaskChanges } from './ResultTaskChanges';
+import { TurnChanges } from './TurnChanges';
 import { VerificationEvidence } from './VerificationEvidence';
 import { DraftRecoveryNotice } from './DraftRecoveryNotice';
 import { useComposerDraft } from './useComposerDraft';
@@ -2387,6 +2387,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         checkpointRunId: latestCheckpoint?.runId, time: nowStr(),
       });
       if (partialResponse) {
+        partialResponse.checkpointWorkspacePath = executionProjectRoot;
         partialResponse.requestCosts = errorRequestCosts(e);
         dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode: runMode, id: runSessionId, message: partialResponse } });
       }
@@ -2409,6 +2410,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               stopRecord,
               runId: `${runSessionId}:${requestStartedAt}`,
               checkpointRunId: latestCheckpoint?.runId,
+              checkpointWorkspacePath: executionProjectRoot,
               taskWorkspacePath: executionWorkspacePath,
               time: nowStr(),
             },
@@ -2629,7 +2631,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   };
 
   // 消息类型渲染（定义在组件内，以便计划卡片直接驱动审批回调）
-  const renderMessage = (msg: Message, key: number, thinking = '', thinkingLive = false, processOwnsThinking = false) => {
+  const renderMessage = (msg: Message, key: number, thinking = '', thinkingLive = false, processOwnsThinking = false, review?: ReactNode) => {
     if (msg.actionPrompt) {
       const pending = currentRuntime?.actionPrompt;
       const live = !isArchived && !workspaceSelecting && pending?.record.id === msg.actionPrompt.id
@@ -2728,6 +2730,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             before={msg.partialResponse ? <InterruptedReplyLabel /> : deliveryLabel !== '最终结果' && <div className="task-result-heading">
               <span className="content-source-label">{deliveryLabel}</span>
             </div>}>
+            {review}
             <TaskResultDetails key={`${state.mode}:${s.id}:${msg.id ?? key}`} message={msg} workspacePath={msg.taskWorkspacePath ?? s.workspacePath}
               onPrepare={kind => prepareTaskFollowup(msg, key, kind)} followupReason={kind => followupReason(key, kind)}>
             {(artifacts, hasExecution) => hasExecution ? <TaskArtifacts artifacts={artifacts} inlineGenerated workspacePath={msg.taskWorkspacePath ?? s.workspacePath} hasVerificationEvidence={Boolean(msg.verification)}
@@ -2767,9 +2770,6 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                 {renderMetrics(msg)}
               </>}
             </TaskResultDetails>
-            {msg.checkpointRunId && (msg.taskWorkspacePath ?? s.workspacePath) && <ResultTaskChanges
-              workspacePath={(msg.checkpointWorkspacePath ?? msg.taskWorkspacePath ?? s.workspacePath)!} checkpointRunId={msg.checkpointRunId}
-              revision={state.workspaceRevision} running={sessionSending} readOnly={isArchived} verification={msg.verification} />}
             {messageActions(msg, key)}
           </AssistantConclusion>
         );
@@ -2939,6 +2939,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                 const activity = block.items.findLast(item => item.message.activity)?.message.activity;
                 const result = block.items.findLast(item => ['text', 'agent', 'done', 'error'].includes(item.message.t))?.message;
                 const historyReference = turnHistoryReference(block, turnHistory.continuation);
+                const review = !(block === lastBlock && sessionSending) && <TurnChanges key={s.id + ':' + block.key}
+                  block={block} result={result} workspace={s.workspacePath} revision={state.workspaceRevision}
+                  running={sessionSending} readOnly={isArchived} onReviewed={() => dispatch({ type: 'BUMP_WORKSPACE' })} />;
+                const inConclusion = result?.t === 'agent' || result?.t === 'text';
                 return <AIMessage key={block.key} live={block === lastBlock && sessionSending}
                   tail={<TurnStatus activity={activity} result={result} live={block === lastBlock && sessionSending} pendingReply={block === lastBlock && currentRuntime?.awaitingChoiceReply} />}>
                 {historyReference && <div className="development-note">
@@ -2956,7 +2960,8 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                       <summary className="assistant-process-summary"><I name="i-zap" size={12} /><span>{message.t === 'tools' ? '工具调用记录' : '执行计划'}</span></summary>
                       <div className="assistant-process-content">{renderMessage(message, index)}</div>
                     </details>
-                    : renderMessage(message, index, thinking, block === lastBlock && sessionSending && Boolean(sessionStreamThinking) && !currentRuntime?.awaitingChoiceReply, hasProcess);
+                    : renderMessage(message, index, thinking, block === lastBlock && sessionSending && Boolean(sessionStreamThinking) && !currentRuntime?.awaitingChoiceReply, hasProcess,
+                      inConclusion && message === result ? review : undefined);
                   if (!reasoning && !content) return null;
                   return <div key={message.id || index}
                     data-chat-message-index={message.historyRef || message.t === 'user' ? undefined : index} tabIndex={-1}>
@@ -2964,6 +2969,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                   </div>;
                 })}
                 {block === lastBlock && hasStream && renderStream()}
+                {!inConclusion && review}
               </AIMessage>;
               })())}
           </>

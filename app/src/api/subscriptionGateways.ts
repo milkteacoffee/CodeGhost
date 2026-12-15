@@ -9,6 +9,9 @@ export const subscriptionGateways = [
 ] as const satisfies readonly { id: string; name: string; protocol: ModelProtocol }[];
 export type SubscriptionGateway = typeof subscriptionGateways[number]['id'];
 
+// 保留旧连接的类型信息。桌面只投影预设，切换分类不创建连接。
+export const desktopGatewayPresets = subscriptionGateways.filter(entry => entry.id !== 'zcode');
+
 export function findSubscriptionGateway(kind: SubscriptionGateway) {
   return listCustomRelayIds().find(id => {
     const saved = getProviderOverride(id);

@@ -32,9 +32,10 @@ try {
   browser('click', '[aria-label="收起审查与精灵"]');
   check(`if(document.querySelector('.review-column'))return 'FAIL: collapse';if(!JSON.parse(localStorage.getItem('codeghost.prefs.v1')).reviewCollapsed)return 'FAIL: preference';return 'PASS: collapse and preference';`);
   browser('click', '[aria-label="打开命令面板"]');
-  browser('fill', '[aria-label="搜索命令"]', '审查项目文件夹变更');
+  browser('fill', '[aria-label="搜索命令"]', 'Git 暂存与提交历史');
   browser('click', '.command-item');
-  check(`if(!document.querySelector('.review-column'))return 'FAIL: restore';return 'PASS: palette restores review';`);
+  check(`if(!document.querySelector('.git-workspace-dialog')||document.querySelector('#right-review-tab'))return 'FAIL: git';return 'PASS: separate git dialog';`);
+  browser('click', '[aria-label="关闭 Git 窗口"]');
   browser('click', '[aria-label="打开命令面板"]');
   browser('fill', '[aria-label="搜索命令"]', '切换到浅色主题');
   browser('click', '.command-item');

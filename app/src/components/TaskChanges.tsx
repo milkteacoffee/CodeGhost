@@ -16,6 +16,7 @@ import { canReviewEntireCheckpoint, reviewCheckpoint, stopCheckpointReviewWork, 
 import { CheckpointRunNotice } from './CheckpointRunNotice';
 import { ReviewFileWindow } from './ReviewFileWindow';
 import { ResourceFilePreview } from './ResourceFilePreview';
+import { PreviewExcerpt } from './PreviewExcerpt';
 import { readTaskFilePage } from '../api/textFilePage';
 import { FileDifference } from './TaskFileDifference';
 import { fileIconColor } from './FileIcon';
@@ -28,9 +29,9 @@ import { performArtifactFileAction } from '../api/artifactOpen';
 const statusLabels: Record<TaskFileChange['status'], string> = { added: '新增', modified: '修改', deleted: '删除', unavailable: '未能比较' };
 
 export function TaskChanges({ workspacePath, checkpointRunId, revision, focusPath, running = false, readOnly = false, docked = false, previewActive = true, onReviewed, verification,
-  inline = false, panel = false, loadReport = getTaskChanges, reviewChanges = reviewCheckpoint, loadPage = readTaskFilePage, loadDifference, onOpenFile }: {
+  inline = false, compact = false, panel = false, loadReport = getTaskChanges, reviewChanges = reviewCheckpoint, loadPage = readTaskFilePage, loadDifference, onOpenFile }: {
   workspacePath: string; checkpointRunId?: string; revision: number; focusPath?: string; running?: boolean; readOnly?: boolean; docked?: boolean; previewActive?: boolean; onReviewed?: () => void; verification?:VerificationRecord;
-  inline?: boolean; panel?: boolean; loadReport?: typeof getTaskChanges; reviewChanges?: typeof reviewCheckpoint;
+  inline?: boolean; compact?: boolean; panel?: boolean; loadReport?: typeof getTaskChanges; reviewChanges?: typeof reviewCheckpoint;
   loadPage?: typeof readTaskFilePage; loadDifference?: (path: string) => Promise<TaskFileChange>;
   onOpenFile?: (path: string) => Promise<unknown>;
 }) {
@@ -73,11 +74,12 @@ export function TaskChanges({ workspacePath, checkpointRunId, revision, focusPat
     setLoading(true);
     try {
       const result = await loadReport(workspacePath, selected);
+      if (compact && result.runId !== selected && result.baselineStatus !== 'missing') throw new Error('任务快照不匹配');
       if (requests.current === token) setReport(result);
     } catch {
       if (requests.current === token) setError('无法比较已记录文件。快照可能已清理，或文件当前无法读取。');
     } finally { if (requests.current === token) setLoading(false); }
-  }, [workspacePath, selected, loadReport]);
+  }, [workspacePath, selected, loadReport, compact]);
   useEffect(() => { void refresh(); return () => { requests.current++; }; }, [refresh, revision, localRevision, blocked]);
   const performReview = async () => {
     if (!confirmation || operation.current || blocked || readOnly) return;
@@ -126,7 +128,12 @@ export function TaskChanges({ workspacePath, checkpointRunId, revision, focusPat
   </div>;
   return <section className={'task-changes' + (inline ? ' cg-result-changes' : '')} data-checkpoint-run={checkpointRunId} aria-label="任务文件变更">
     <div className="task-changes-toolbar">
-      {inline || panel ? <strong>{panel ? '当前任务变更' : '本轮文件变更'}</strong> : <><label htmlFor="task-change-snapshot">比较任务</label>
+      {compact ? <div className="turn-changes-head">
+        <strong>变更与审查</strong>
+        {report?.baselineStatus === 'available' && <span>{report.files.length} 个文件</span>}
+        {report?.countsExact && report.files.length > 0 && <small className="cg-result-file-delta">
+          <b>+{report.additions}</b> <em>−{report.deletions}</em></small>}
+      </div> : inline || panel ? <strong>{panel ? '当前任务变更' : '本轮文件变更'}</strong> : <><label htmlFor="task-change-snapshot">比较任务</label>
       <ReviewTextSelect id="task-change-snapshot" value={selected} disabled={reviewing} onChange={event => setSelected(event.target.value)}>
         <option value="">选择任务</option>
         {candidates.map(item => {
@@ -137,7 +144,7 @@ export function TaskChanges({ workspacePath, checkpointRunId, revision, focusPat
       <Tooltip label="刷新任务文件差异" description="重新读取所选快照并比较当前项目文件。">
         <button type="button" className="icon-btn" aria-label="刷新任务文件差异" disabled={loading || reviewing || !selected} onClick={() => void refresh()}><I name="i-refresh" size={13} className={loading ? 'spin' : undefined} /></button>
       </Tooltip>
-      <Tooltip label="比较范围说明" description={<>比较任务快照与当前文件，无需 Git。历史任务可从上方选择；缺少快照时无法还原当时的改动。{report?.limitation && <><br />{report.limitation}</>}</>} placement="left">
+      <Tooltip label="比较范围说明" description={<>比较任务快照与当前文件，无需 Git。缺少快照时无法还原当时的改动。{report?.limitation && <><br />{report.limitation}</>}</>} placement="left">
         <button type="button" className="icon-btn" aria-label="比较范围说明"><I name="i-info" size={14} /></button>
       </Tooltip>
     </div>
@@ -152,8 +159,8 @@ export function TaskChanges({ workspacePath, checkpointRunId, revision, focusPat
     {error && <p className="task-change-note" role="alert">{error}</p>}
     {(!docked || !activeFile) && confirmationView}
     {report && <>
-      {!panel && batchActions}
-      <p className="task-change-note" role="status">{report.baselineStatus === 'missing' ? '暂时无法读取改动记录' : `${report.files.length} 个文件变化${report.countsExact ? ` · +${report.additions} / −${report.deletions}` : ' · 部分文件待检查'}`}</p>
+      {!panel && !compact && batchActions}
+      {(!compact || report.baselineStatus === 'missing') && <p className="task-change-note" role="status">{report.baselineStatus === 'missing' ? '暂时无法读取改动记录' : `${report.files.length} 个文件变化${report.countsExact ? ` · +${report.additions} / −${report.deletions}` : ' · 部分文件待检查'}`}</p>}
       {report.recordedFiles > 0 && !canReviewEntireCheckpoint(report) && <CollapsibleDetails className="task-comparison-details" collapseLabel="收起原因"
         summary="部分文件暂时无法检查">
         <p className="task-change-note">已检查 {report.comparedFiles}/{report.recordedFiles} 个文件。为保护现有文件，批量操作暂不可用。</p>
@@ -168,13 +175,20 @@ export function TaskChanges({ workspacePath, checkpointRunId, revision, focusPat
               : <ReviewFileLabel path={file.path} workspacePath={workspacePath} status={statusLabels[file.status]} additions={file.additions} deletions={file.deletions} />}
             {verification && <FileVerificationStatus path={file.path} verification={verification} current={currentVersion.version} />}<I name="i-chev-r" size={12} />
           </button></HoverCard.Trigger>
-        </div><HoverCard.Portal container={typeof document === 'undefined' ? undefined : document.getElementById('app')}><HoverCard.Content className="cg-change-hover" side="top" collisionPadding={12}><strong>{file.path}</strong><FileDifference file={file} loadFile={loadDifference} /></HoverCard.Content></HoverCard.Portal></HoverCard.Root>) : report.files.map(file => <details className="task-change-file" key={file.path} open={report.files.length === 1 ? true : undefined}>
+        </div>{!activeFile && <HoverCard.Portal container={typeof document === 'undefined' ? undefined : document.getElementById('app')}>
+          <HoverCard.Content className="cg-change-hover" side="top" collisionPadding={12}>
+            <strong>{file.path}</strong>
+            {compact && file.status === 'unavailable'
+              ? <PreviewExcerpt load={request => loadPage(workspacePath, { ...request, runId: selected, path: file.path, side: 'current' })} />
+              : <FileDifference file={file} loadFile={loadDifference} />}
+          </HoverCard.Content>
+        </HoverCard.Portal>}</HoverCard.Root>) : report.files.map(file => <details className="task-change-file" key={file.path} open={report.files.length === 1 ? true : undefined}>
           <summary><ReviewFileLabel path={file.path} workspacePath={workspacePath} status={statusLabels[file.status]} additions={file.additions} deletions={file.deletions} /></summary>
           <FileDifference file={file} loadFile={loadDifference} />
           {fileActions(file)}
         </details>)}
       </div>
-      {panel && batchActions}
+      {(panel || compact) && batchActions}
       {docked && previewActive && activeFile && <FileWindow path={activeFile.path} sourceRoot={workspacePath} baseline="任务 · 修改前"
         onOpenFile={() => onOpenFile ? onOpenFile(activeFile.path) : performArtifactFileAction({
           id: activeFile.path, kind: 'change', status: 'ok', title: activeFile.path, path: activeFile.path,

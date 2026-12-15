@@ -67,6 +67,12 @@
 }
 .right-review-view, .right-browser-view { display: flex; flex: 1 1 0; min-height: 0; overflow: hidden; }
 .right-review-view > .review { flex: 1 1 0; width: 100%; overflow: auto; min-width: 0; }
+.git-workspace-mask[hidden] { display: none; }
+.command-palette-mask.git-workspace-mask { padding: 4vh; align-items: center; }
+.git-workspace-dialog { position: relative; display: flex; width: min(94vw, 960px); height: min(86vh, 820px); overflow: hidden; border-radius: 14px; border: 1px solid var(--hairline); background: var(--surface-1); box-shadow: 0 16px 64px #0004; }
+.git-workspace-dialog .review-head, .git-workspace-dialog .review-window-head { padding-right: 50px; }
+.git-workspace-close { position: absolute; right: 10px; top: 8px; z-index: 2; }
+.git-workspace-dialog .review-file-dock:not(:empty) { flex: 1; min-width: 0; }
 .embedded-browser { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; background: var(--canvas); }
 .browser-address { display: flex; gap: 6px; padding: 10px 10px 6px; flex: none; }
 .browser-address input { width: 0; min-width: 0; flex: 1; padding: 8px 9px; border: 1px solid var(--hairline); border-radius: var(--r-sm); background: var(--surface-1); color: var(--ink); font: inherit; font-size: var(--text-control); }

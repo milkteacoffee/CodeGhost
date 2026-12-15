@@ -384,7 +384,7 @@ test('固定入口及既有浏览器脚本使用相同的精确可见名称', ()
     assert.ok(source('scripts/active-ui-native.test.mjs').includes(label));
   }
   assert.ok(source('scripts/next-ui-browser.test.mjs').includes('选择本次会话的项目文件夹'));
-  const command = '审查项目文件夹变更';
+  const command = 'Git 暂存与提交历史';
   assert.ok(source('src/components/CommandPalette.tsx').includes(`label: '${command}'`));
   assert.ok(source('scripts/clean-ui-browser.test.mjs').includes(command));
 });
