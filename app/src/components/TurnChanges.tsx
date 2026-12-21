@@ -33,7 +33,7 @@ function turnReviewSource(block: ConversationBlock, result: Message | undefined,
 function RecordedFiles({ root, files }: { root: string; files: Map<string, boolean> }) {
   const [selected, setSelected] = useState('');
   return <section className="turn-changes" aria-label="本轮变更与审查">
-    <div className="turn-changes-head"><strong>变更与审查</strong><span>{files.size} 个文件 · 无修改前快照</span></div>
+    <div className="turn-changes-head"><strong>变更与审查</strong><span>{files.size} 个文件 · 无修改前快照，无法比较前后{[...files.values()].includes(false) && '，可查看当前文件'}</span></div>
     <div className="task-change-files">
       {[...files].map(([path, deleted]) => <HoverCard.Root key={path} openDelay={180} closeDelay={100}>
         <HoverCard.Trigger asChild><button className="task-change-open" type="button" aria-label={path}

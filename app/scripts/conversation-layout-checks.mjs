@@ -310,7 +310,7 @@ async function checkDesktopViews(page, out) {
   await createInProject.focus();
   await createInProject.press('Enter');
   await page.waitForFunction(path=>window.__workbenchPC.snapshot().draftWorkspacePath===path,currentPath);
-  await page.locator('.new-conversation-modes [aria-pressed=true]').filter({hasText:'项目对话'}).waitFor();
+  await page.locator('.new-conversation-modes [aria-pressed=true]').filter({hasText:'打开已有项目'}).waitFor();
   await button('新建对话').click();
   await page.locator('.new-conversation-heading').waitFor();
   await set({toast:''});
@@ -338,9 +338,9 @@ async function checkDesktopViews(page, out) {
   assert.equal(await page.evaluate(()=>window.__workbenchPC.snapshot().draftRevision),rev);
   assert.equal(await draft.inputValue(),'请保留当前草稿');
   await button('普通对话').click();
-  await button('项目对话').click();
-  assert.equal(await button('项目对话').getAttribute('aria-pressed'),'true');
-  await page.locator('.workspace-session').getByText('选择已有项目').waitFor();
+  await button('打开已有项目').click();
+  await page.waitForFunction(()=>window.__workbenchPC.snapshot().draftKind==='project' && Boolean(window.__workbenchPC.snapshot().draftWorkspacePath));
+  assert.equal(await button('打开已有项目').getAttribute('aria-pressed'),'true');
   assert.equal(await draft.inputValue(),'请保留当前草稿');
   assert.ok(Math.abs((await draft.boundingBox()).y-position.y)<3);
   await draft.fill('');

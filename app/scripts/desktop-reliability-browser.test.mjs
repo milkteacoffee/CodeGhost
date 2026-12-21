@@ -40,6 +40,7 @@ function desktopBackend() {
       return { success: true, data: { path: args.path, bytes: bytes.length, sha256 } };
     }
     if (command === 'write_file') { if (args.workspacePath !== 'D:/fixture/interaction-project') throw Error('越界'); fixture.files.set(args.path, args.content); return { success: true, changed: true }; }
+    if (command === 'plugin:dialog|open' && args.options?.directory) return 'D:/fixture/interaction-project';
     if (command === 'plugin:dialog|save') return 'D:/fixture/usage.csv';
     if (command === 'export_usage_report') { fixture.exports.push(args.content); return null; }
     return original(command, args);
@@ -84,15 +85,21 @@ try {
   await page.evaluate(() => window.__reliability.dispatch({ type: 'START_NEW_SESSION', payload: { kind: 'default' } }));
   await page.waitForFunction(() => Boolean(window.__reliability.snapshot().workspacePath));
   await check('首屏有设置、幽灵品牌与资源，输入框居中且无历史正文', async () => {
-    await page.getByRole('button', { name: '打开设置', exact: true }).waitFor(); assert.match(await page.locator('.resource-strip').textContent(), /CPU.*GPU/s);
+    await page.getByRole('button', { name: '打开设置', exact: true }).waitFor();
+    await page.getByRole('button', { name: '系统资源', exact: true }).click();
+    assert.match(await page.locator('.resource-strip').textContent(), /CPU.*GPU.*内存/s);
+    await page.keyboard.press('Escape'); await page.locator('.resource-strip').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.new-conversation-heading img.codeghost-mark').count(), 1); assert.equal(await page.locator('.topbar-center img.codeghost-mark').count(), 1); assert.equal(await page.locator('.assistant-turn').count(), 0);
+    await page.waitForFunction(() => { const main = document.querySelector('main.chat'); const composer = document.querySelector('.composer'); return main && composer && main.getBoundingClientRect().width > 300 && composer.getBoundingClientRect().height < 300; });
     const main = await page.locator('main.chat').boundingBox(); const composer = await page.locator('.composer').boundingBox(); assert.ok(Math.abs(composer.y + composer.height / 2 - main.y - main.height / 2) < 60);
     await page.screenshot({ path: path.join(output, 'first-conversation.png') });
   });
   await check('普通自动目录，项目必须选目录，切换保留输入', async () => {
     await page.evaluate(() => window.__reliability.dispatch({ type: 'SET', payload: { draftEntryKind: undefined } }));
-    await page.locator('#chatInput').fill('切换模式保留草稿'); await page.getByRole('button', { name: '项目对话', exact: true }).click(); await settle();
-    assert.equal(await page.locator('#chatInput').inputValue(), '切换模式保留草稿'); assert.equal(await page.getByRole('button', { name: '发送任务', exact: true }).isDisabled(), true); assert.equal(await page.evaluate(() => window.__reliability.snapshot().workspacePath), '');
+    await page.locator('#chatInput').fill('切换模式保留草稿'); await page.getByRole('button', { name: '打开已有项目', exact: true }).click();
+    await page.waitForFunction(() => window.__reliability.snapshot().draftKind === 'project');
+    assert.equal(await page.locator('#chatInput').inputValue(), '切换模式保留草稿');
+    assert.equal(await page.evaluate(() => window.__reliability.snapshot().draftWorkspacePath), 'D:/fixture/interaction-project');
     await page.evaluate(() => window.__reliability.dispatch({ type: 'SET', payload: { draftEntryKind: undefined } })); await page.getByRole('button', { name: '普通对话', exact: true }).click(); await page.waitForFunction(() => Boolean(window.__reliability.snapshot().workspacePath)); assert.equal(await page.locator('#chatInput').inputValue(), '切换模式保留草稿');
   });
   await check('六轮发送停止及时响应，不丢历史且不重复同步写会话镜像', async () => {

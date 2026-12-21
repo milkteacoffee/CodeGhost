@@ -62,7 +62,8 @@ import { getReasoningCapability } from '../api/modelReasoning';
 import { PromptEnhancementSettingsBoundary, PromptEnhancementSettingsCard } from './PromptEnhancementSettings';
 import { ExternalAgentSettings } from './ExternalAgentSettings';
 
-export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard; advanced?: boolean } = {}) {
+export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeLeave?: SaveLeaveGuard; advanced?: boolean; quickConnect?: boolean } = {}) {
+  const [customAddress, setCustomAddress] = useState(false);
   const state = useAppState(['mmProvider', 'model', 'providerId', 'settingsModelFocus', 'workspacePath', 'draftWorkspacePath', 'sessionId']);
   const [cliTab, setCliTab] = useState(false);
   const providerListRef = useRef<HTMLElement>(null);
@@ -748,8 +749,8 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
     <section className="settings-models" aria-label="模型配置">
         <div className="mm-connection-toolbar">
           {modelTabs}
-          <button type="button" className="btn ghost" onClick={() => setEnhancementOpen(true)}><I name="i-gear" size={14} />提示词增强</button>
-          {!cliTab && <button type="button" className="btn ghost mm-add-provider" disabled={localBusy || saving || testing || deleting}
+          {!quickConnect && <button type="button" className="btn ghost" onClick={() => setEnhancementOpen(true)}><I name="i-gear" size={14} />提示词增强</button>}
+          {!cliTab && (!quickConnect || source === 'third-party') && <button type="button" className="btn ghost mm-add-provider" disabled={localBusy || saving || testing || deleting}
             onClick={() => setAddingProvider(true)}><Plus size={14} />添加供应商</button>
           }
           {!cliTab && <AutoSaveIndicator status={autoSave.status} error={autoSave.error} />}
@@ -814,7 +815,9 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
             {gatewayKind && <p className="hint">订阅权益和用量由网关上游决定。仅使用获授权的网关地址和密钥，勿填写账号密码或 Cookie。</p>}
             <FieldGroup>
 
-            <Field className="mm-form-field relay-required">
+            {quickConnect && cur.type === 'official' && !baseUrl && !customAddress && !workspaceKey
+              ? <button type="button" className="btn ghost" onClick={() => setCustomAddress(true)}>使用官方地址 · 自定义地址…</button>
+              : <Field className="mm-form-field relay-required">
               <FieldLabel htmlFor="model-base-url">{cur.type === 'relay' ? 'Base URL（必填）' : 'Base URL'}</FieldLabel>
               <Input id="model-base-url" ref={baseUrlRef} type="text" inputMode="url" data-help="直接粘贴供应商控制台提供的接口 URL 即可；系统会按协议规范化并预览请求地址。本机网关支持 localhost 或 127.0.0.1；官方直连可留空使用默认。更改自动保存。" value={baseUrl} aria-invalid={baseUrlTouched && Boolean(baseInput.error || (cur.type === 'relay' && !baseUrl.trim()))} aria-describedby="model-base-url-feedback" onBlur={() => {
                 setBaseUrlTouched(true);
@@ -828,9 +831,9 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
                 {baseUrlTouched && baseInput.error ? baseInput.error : baseUrlTouched && cur.type === 'relay' && !baseUrl.trim()
                   ? '请填写供应商接口地址' : ''}
               </div>
-            </Field>
+            </Field>}
 
-            {protocol !== 'anthropic' && <label className="mm-native-output" title="没有明确上限且协议允许时，由供应商决定输出长度。关闭后使用平台估算值。">
+            {!quickConnect && protocol !== 'anthropic' && <label className="mm-native-output" title="没有明确上限且协议允许时，由供应商决定输出长度。关闭后使用平台估算值。">
               <input type="checkbox" checked={nativeOutput} onChange={event => setNativeOutput(event.target.checked)} />
               回复长度跟随模型
             </label>}
@@ -944,7 +947,7 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
 
             </FieldGroup>
             </FieldSet>
-            <SettingsDisclosure className="mm-global-advanced" label="全局高级设置" icon="i-sliders">
+            {!quickConnect && <SettingsDisclosure className="mm-global-advanced" label="全局高级设置" icon="i-sliders">
               <p className="hint">请求头和账户信息仅用于当前供应商；路由策略对所有连接生效。</p>
               <div className="mm-advanced" id="mm-advanced-content">
                 {cur.type === 'relay' && <SettingsDisclosure label="供应商与多密钥" icon="i-key">
@@ -1117,11 +1120,11 @@ export function ModalModels({ onBeforeLeave }: { onBeforeLeave?: SaveLeaveGuard;
               </div>}
             </section>
             </SettingsDisclosure>
-            </SettingsDisclosure>
+            </SettingsDisclosure>}
             </FieldSet>
             <div className="mm-actions">
               {autoSave.status === 'error' && <Button variant="ghost" className="btn" onClick={() => void autoSave.retry()}>重试保存</Button>}
-              <Button variant="ghost" className="btn" onClick={() => void close()}>完成</Button>
+              {!quickConnect && <Button variant="ghost" className="btn" onClick={() => void close()}>完成</Button>}
             </div>
           </div>
         </div>}

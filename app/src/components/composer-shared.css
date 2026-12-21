@@ -46,14 +46,6 @@
 .cg-model-reasoning .mp-chip:is(.on,:hover){background:var(--surface-2);color:var(--ink)}
 .cg-model-reasoning .mp-chip:disabled{opacity:.5;cursor:not-allowed}
 .cg-model-reasoning .hint{color:var(--ink-3);font-size:11px}
-@container composer (max-width:600px){
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar .cg-execution-trigger>span{display:none}
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar .workspace-session>span{max-width:70px}
-}
-@container composer (max-width:420px){
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar .cg-execution-trigger>svg:last-child{display:none}
-}
-
 /* 同行同高；不以自动外边距在项目与模型之间制造空洞。 */
 #app[data-theme] .cg-composer-surface .cg-composer-toolbar{gap:4px;min-height:36px}
 #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-group>.ctrl-project{max-width:160px;flex:0 1 auto;gap:4px}
@@ -90,18 +82,6 @@
 .cg-voice-spinner{animation:cg-voice-spin 1s linear infinite}
 @keyframes cg-voice-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.cg-voice-spinner{animation:none}}
-@container composer (max-width:600px){
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-group>.ctrl-project{max-width:100px}
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-group>.ctrl-models{max-width:150px}
-}
-@container composer (max-width:480px){
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar{gap:2px}
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar :is(.workspace-session,.ide-project-chip)>span{display:none}
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar .workspace-session>svg:last-child{display:none}
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar :is(.cg-composer-add-trigger,.composer-shortcut,.context-meter,.ide-context-trigger,.cg-voice-trigger){width:28px;min-width:28px}
-  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-group>.ctrl-project{flex:none;max-width:40px}
-}
-
 /* 两种会话共用唯一分组结构；收缩发生在文字，不引入占位或第二套工具栏。 */
 #app[data-theme] .cg-composer-surface .cg-composer-toolbar{justify-content:space-between;gap:8px;flex-wrap:nowrap}
 #app[data-theme] .cg-composer-toolbar>.cg-composer-group{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto}
@@ -111,7 +91,24 @@
 #app[data-theme] .cg-composer-toolbar>.cg-composer-group>.ctrl-models{flex:0 1 auto;min-width:28px}
 #app[data-theme] .cg-composer-toolbar>.cg-composer-left>.ctrl-project{flex:0 1 auto;min-width:32px}
 #app[data-theme] .cg-composer-toolbar .cg-composer-right{justify-content:flex-end}
+/* 先压缩间距和图标，审批始终可读，剩余宽度给型号和项目名。 */
 @container composer (max-width:600px){
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar{gap:4px}
   #app[data-theme] .cg-composer-toolbar>.cg-composer-group{gap:2px}
-  #app[data-theme] .cg-composer-toolbar .cg-model-trigger>.maxw{max-width:100px}
+  #app[data-theme] .cg-composer-toolbar>.cg-composer-left{flex:none}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-group>.ctrl-project{max-width:clamp(92px,26cqw,140px)}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-group>.ctrl-models{max-width:150px}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar :is(.cg-execution-trigger,.cg-model-trigger)>svg:last-child{display:none}
+}
+@container composer (max-width:500px){
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar :is(.cg-model-trigger,.cg-execution-trigger,.workspace-session){padding-inline:4px}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar :is(.cg-model-trigger>.model-brand-icon,.workspace-session>svg,.cg-execution-trigger>svg,.cg-execution-name){display:none}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar :is(.cg-composer-add-trigger,.composer-shortcut,.context-meter,.ide-context-trigger,.cg-voice-trigger){width:28px;min-width:28px}
+}
+/* 极窄时按原分组折行，保留键盘入口和停止、发送按钮。 */
+@container composer (max-width:395px){
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar{flex-wrap:wrap;row-gap:0}
+  #app[data-theme] .cg-composer-toolbar>.cg-composer-right{flex:1 1 100%;flex-wrap:wrap}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-right>.ctrl-submit{margin-inline-start:auto}
+  #app[data-theme] .cg-composer-surface .cg-composer-toolbar>.cg-composer-right>.ctrl-models{flex:1 1 68px;min-width:68px}
 }

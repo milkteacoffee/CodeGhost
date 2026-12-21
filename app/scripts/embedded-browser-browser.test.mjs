@@ -45,13 +45,16 @@ try {
   page = await context.newPage(); page.on('pageerror', error => report.errors.push(String(error)));
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await page.goto(origin + '/embedded-browser-preview');
-  await check('初始不联网，文件变更与提交历史保留，键盘可切换浏览器', async () => {
-    await page.getByRole('tab', { name: '文件变更', exact: true }).waitFor();
+  await check('初始不联网，工作区文件和网页预览标签可键盘切换', async () => {
+    await page.getByRole('tab', { name: '工作区文件', exact: true }).waitFor();
     assert.equal(await actCount('navigate'), 0);
-    await page.getByRole('tab', { name: '变更审查', exact: true }).focus(); await page.keyboard.press('ArrowRight');
-    await page.getByText('网页与本地预览', { exact: true }).waitFor(); assert.equal(await actCount('navigate'), 0);
-    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('End');
-    await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Tab');
+    await page.getByRole('tab', { name: '工作区文件', exact: true }).focus(); await page.keyboard.press('ArrowRight');
+    await page.getByText('网页与本地预览', { exact: true }).waitFor(); assert.equal(await page.getByRole('tab', { name: '网页预览', exact: true }).getAttribute('aria-selected'), 'true'); assert.equal(await actCount('navigate'), 0);
+    await page.keyboard.press('ArrowLeft'); assert.equal(await page.getByRole('tab', { name: '工作区文件', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('End'); assert.equal(await page.getByRole('tab', { name: '网页预览', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('Home'); assert.equal(await page.getByRole('tab', { name: '工作区文件', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.keyboard.press('ArrowRight'); assert.equal(await page.getByRole('tab', { name: '网页预览', exact: true }).getAttribute('aria-selected'), 'true');
+    await page.getByRole('tab', { name: '网页预览', exact: true }).focus();
     await capture('browser-empty-1440-dark');
   });
   await check('非法地址本地拒绝，域名与 localhost 正确规范化', async () => {
@@ -77,15 +80,12 @@ try {
     await page.waitForTimeout(650); assert.equal(await address.inputValue(), 'unfinished.example');
     await page.keyboard.press('Escape'); assert.equal(await address.inputValue(), 'http://localhost:3000/slow');
   });
-  await check('切审查、收起、设置和菜单时隐藏，恢复后保留网页历史', async () => {
+  await check('切工作区标签、收起、设置和菜单时隐藏网页，恢复后保留网页历史', async () => {
     const count = await actCount('navigate');
-    await page.getByRole('tab', { name: '变更审查', exact: true }).click(); await visible(false);
-    await page.getByRole('tab', { name: '提交历史', exact: true }).click();
-    await page.getByLabel('Git 提交说明').fill('保留未提交说明');
-    await page.getByRole('tab', { name: '浏览器', exact: true }).click(); await visible(true);
-    await page.getByRole('tab', { name: '变更审查', exact: true }).click();
-    assert.equal(await page.getByLabel('Git 提交说明').inputValue(), '保留未提交说明');
-    await page.getByRole('tab', { name: '浏览器', exact: true }).click(); await visible(true);
+    await page.getByRole('tab', { name: '工作区文件', exact: true }).click(); await visible(false);
+    await page.getByRole('tab', { name: '网页预览', exact: true }).click(); await visible(true);
+    await page.getByRole('tab', { name: '工作区文件', exact: true }).click(); await visible(false);
+    await page.getByRole('tab', { name: '网页预览', exact: true }).click(); await visible(true);
     await fixture(() => window.__embeddedBrowserFixture.change({ active: false })); await visible(false);
     await fixture(() => window.__embeddedBrowserFixture.change({ active: true })); await visible(true);
     await button('打开设置确认').click(); await page.getByRole('dialog').waitFor(); await visible(false); await capture('settings-above-browser');
@@ -147,7 +147,7 @@ try {
   });
   await check('非桌面环境明确不可用，不使用被网站拦截的 iframe 充数', async () => {
     await page.evaluate(() => { window.isTauri = false; window.__embeddedBrowserFixture.change({ mounted: true }); });
-    await page.getByRole('tab', { name: '浏览器', exact: true }).click();
+    await page.getByRole('tab', { name: '网页预览', exact: true }).click();
     await page.getByText('内置浏览器仅在 Windows 桌面版可用。', { exact: true }).waitFor();
     await page.getByLabel('网站地址', { exact: true }).fill('example.com'); assert.equal(await button('打开').isDisabled(), true);
     assert.equal(await page.locator('iframe').count(), 0);

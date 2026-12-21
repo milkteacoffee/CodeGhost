@@ -3,10 +3,11 @@ import { getExecutionPreferences, executionPreferenceOptions } from '../api/exec
 // 中栏：Agent 对话区 + 输入控制区
 // ══════════════════════════════════════════════════
 import type { SummaryTargetRef } from './ConversationSummary';
-import { type ReactNode, useImperativeHandle, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, type ReactNode, useImperativeHandle, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useAppState, useAppDispatch, useAppSnapshot, useToast, formatSessionTime } from '../store/store';
-import { isFirstConversation, newConversationSetupIssue } from '../api/firstConversation';
+import { isFirstConversation, latestConversation, newConversationSetupIssue, workspaceDisplayName } from '../api/firstConversation';
+import { ConversationModeSwitch } from './ConversationModeSwitch';
 import { ContextMeter } from './ContextMeter';
 import { HistoryPage } from './HistoryPage';
 import { useHistoryViewport } from './useHistoryViewport';
@@ -29,7 +30,7 @@ import { prepareSessionTurn, unsubmittedTurnPatch } from '../api/sessionTurn';
 import { refreshSharedConversations } from '../api/persistentKv';
 import { synchronizeConversationContinuation } from '../api/conversationContinuation';
 import { remainingComposerInput } from '../api/composerSubmission';
-import { movePendingTask, nextPendingTask, pendingTaskLimit, restorePendingTasks, type PendingTask } from '../api/pendingTaskQueue';
+import { movePendingTask, nextPendingTask, pendingTaskLimit, restorePendingTasks, samePendingModel, type PendingModelRoute, type PendingTask } from '../api/pendingTaskQueue';
 import { normalizeTaskExecution, taskExecutionInstructions, type TaskExecutionConfig } from '../api/taskExecutionConfig';
 import { PendingTaskQueue } from './PendingTaskQueue';
 import { TaskExecutionSettings } from './TaskExecutionSettings';
@@ -54,13 +55,13 @@ import { formatProviderFailureMessage, type ChatContent, type ChatContentPart } 
 import { isMutatingTool, type ToolCall } from '../api/tools';
 import { READ_ONLY_AGENT_HINT, MISSING_WORKSPACE_HINT } from '../api/developmentReadiness';
 import { setDevelopmentSnapshot, type DevelopmentSnapshot } from '../api/developmentSnapshot';
-import { getFlagshipModel, getProviderOverride, hasModelAccess } from '../api/providerConfig';
+import { getConfiguredProviderIds, getFlagshipModel, getProviderOverride, hasModelAccess, isProviderConnectionComplete } from '../api/providerConfig';
 import { routeComposerGeneration } from '../api/generation/composerRouting';
 import { createConversationGeneration } from '../api/generation/conversation';
 import { modelOutputProfile } from '../api/modelOutput';
 import { ConversationGenerationReview } from './ConversationGenerationReview';
 import { accountTurnUsage, getTurnProviderSnapshot } from '../api/turnAccounting';
-import { getModelCredential, isTauri } from '../api/keyring';
+import { getModelCredential, isTauri, listConfiguredProviders } from '../api/keyring';
 import { providerById } from '../data/providers';
 import { I } from './Icons';
 import { CodeGhostSprite } from './CodeGhostSprite';
@@ -121,6 +122,7 @@ import { useBoundedMenu } from './useBoundedMenu';
 import { Tooltip } from './Tooltip';
 import { BoundedSelect } from './BoundedSelect';
 import { parseAllReferences, formatReferencesForContext } from '../lib/references';
+import { measureTurnPhase } from '../lib/turnTiming';
 import { authorizeWorkspace, authorizeReferenceWorkspace, revokeReferenceWorkspace, listReferenceWorkspaces, getDefaultChatWorkspace, prepareProjectWorkspace, notifyWorkspaceChanged, setWorkspaceRoot, type WorkspaceInfo } from '../api/workspace';
 import { formatProjectInstructions, readProjectInstructions } from '../api/instructions';
 import { DEFAULT_EXECUTION_ROUND_BUDGET, getAgentSettings, type CustomAgentProfile } from '../api/agentSettings';
@@ -174,6 +176,8 @@ function curSession(state: { mode: string; sessionId: string; sessions?: Record<
     badge: ['idle', '空闲'] as [string, string], meta: '尚未开始对话', chips: [], messages: [], files: [],
   };
 }
+
+const FirstModelConnection = lazy(() => import('./FirstModelConnection'));
 
 function selectedModelRoute(state: { providerId: string; model: string; modelSelectionExplicit: boolean }, profile?: CustomAgentProfile) {
   // 已有会话保留 Agent 默认配置；只有用户明确选模才覆盖它。
@@ -271,7 +275,7 @@ async function compactSession(options: {
 export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?: SummaryTargetRef; projectDraftRef?: React.RefObject<((path: string) => void) | null> }) {
   const state = useAppState(['mode', 'sessionId', 'sessions', 'draftKind', 'draftEntryKind', 'draftRevision', 'draftWorkspacePath', 'chips',
     'providerId', 'model', 'modelSelectionExplicit', 'thinking', 'power', 'exec', 'ctxUsed', 'ctxMax',
-    'defaultWorkspacePath', 'recentWorkspacePaths', 'workspaceRevision', 'draftSeed']);
+    'defaultWorkspacePath', 'recentWorkspacePaths', 'workspaceRevision', 'draftSeed', 'modalSettings', 'modelPanelOpen']);
   const firstConversation = isFirstConversation(state);
   useSyncExternalStore(subscribeLiveProcesses, liveProcessRevision, liveProcessRevision);
   const localeConfig = useLocaleEnhancement();
@@ -285,12 +289,17 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const isArchived = Boolean(s.archivedAt);
   const draftKey = `${state.mode}:${s.id || `draft-${state.draftRevision}`}`;
   const [draft, setDraft] = useState('');
-  useEffect(() => {
-    const timer = window.setTimeout(() => publishCompanionDraft(`${state.mode}:${state.sessionId}`, draft), 700);
-    return () => window.clearTimeout(timer);
-  }, [draft, state.mode, state.sessionId]);
   const draftSnippets = useMemo(() => splitFileSnippetDraft(draft), [draft]);
   const draftFiles = splitFileReferences(draftSnippets.text);
+  // 仅编辑器输入可触发提醒。切换会话、恢复草稿或填入示例会取消上次输入的计时。
+  const manualDraft = useRef<string | null>(null);
+  useEffect(() => {
+    const edited = manualDraft.current === draftKey;
+    manualDraft.current = null;
+    if (!edited || !draftFiles.text) return;
+    const timer = window.setTimeout(() => publishCompanionDraft(`${state.mode}:${state.sessionId}`, draftFiles.text), 700);
+    return () => window.clearTimeout(timer);
+  }, [draftKey, draftFiles.text, state.mode, state.sessionId]);
   const updateDraftText = (update: string | ((text: string) => string)) => setDraft(current => {
     const snippets = splitFileSnippetDraft(current), files = splitFileReferences(snippets.text);
     return joinFileSnippetDraft(joinFileReferences(typeof update === 'function' ? update(files.text) : update, files.paths), snippets.snippets);
@@ -461,7 +470,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   };
   const sendContext = { state, s, workspacePath, selectedAgentId };
   type QueuedRequest = PendingTask & {
-    context: { state: Pick<typeof state, 'mode' | 'exec'>; s: { id: string }; workspacePath: string };
+    context: { state: Pick<typeof state, 'mode' | 'exec'>; s: { id: string }; workspacePath: string; route?: PendingModelRoute; queuedAt?: number };
     starting?: boolean;
   };
   const [requestQueue, setQueueState] = useState<QueuedRequest[]>(() =>
@@ -875,13 +884,15 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     if (s.status === 'run' || runsRef.current.has(runKey(state.mode, s.id))) return toast('请先停止当前会话任务，再更换项目文件夹');
     workspaceSelectionPending.current = true;
     setWorkspaceSelecting(true);
-    const requestId = ++workspaceResolutionRef.current;
+    // 系统选择器取消时，尚在解析的默认目录仍应正常完成。
+    let requestId = workspaceResolutionRef.current;
     const selectionEpoch = sessionEpoch.current.value;
     const stillCurrent = () => requestId === workspaceResolutionRef.current && selectionEpoch === sessionEpoch.current.value
       && !curSession(latestState.current).archivedAt;
     try {
       const selected = await open({ directory: true, multiple: false, title: '选择本次会话的项目文件夹' });
       if (!selected || Array.isArray(selected) || !stillCurrent()) return;
+      requestId = ++workspaceResolutionRef.current;
       const info = await setWorkspaceRoot(selected);
       if (!stillCurrent()) return;
       setWorkspaceFailure(null);
@@ -903,6 +914,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     } finally {
       workspaceSelectionPending.current = false;
       setWorkspaceSelecting(false);
+      if (firstConversation && stillCurrent()) textareaRef.current?.focus();
     }
   };
 
@@ -932,6 +944,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       notifyWorkspaceChanged(info);
       window.dispatchEvent(new Event('codeghost:workspace-ready'));
       toast(`本次会话项目文件夹：${info.name}`);
+      if (firstConversation) textareaRef.current?.focus();
       return true;
     } catch (error) {
       if (!stillCurrent()) return false;
@@ -1170,7 +1183,8 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const sessionStreamText = s.streamText ?? '';
   const sessionStreamThinking = s.streamThinking ?? '';
 
-  const modelSelection = selectedGeneration ?? selectedModelRoute(state, agentProfiles.find(agent => agent.id === selectedAgentId));
+  const conversationRoute = selectedModelRoute(state, agentProfiles.find(agent => agent.id === selectedAgentId));
+  const modelSelection = selectedGeneration ?? conversationRoute;
   const contextOutput = modelOutputProfile(modelSelection.providerId, modelSelection.model);
   const setupWorkspacePath = hasSession ? s.workspacePath || workspacePath
     : workspaceSourceRef.current === 'explicit' || state.draftKind === 'default' && workspaceSourceRef.current === 'default' ? workspacePath : '';
@@ -1191,6 +1205,39 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     boundReasoning && boundReasoning !== 'inherit' ? boundReasoning : state.power);
   const modelBtnText = () => selectedGeneration ? `${selectedGeneration.model} · ${contextOutput.label}` : state.model || selectedAgentId
     ? [modelSelection.model, thinkingLabel].filter(Boolean).join(' · ') : '未选择模型';
+
+  const directoryName = (path: string) => workspaceDisplayName(path, [workspacePath, state.defaultWorkspacePath, ...state.recentWorkspacePaths]);
+  const [connecting, setConnecting] = useState(false);
+  const [canPickModel, setCanPickModel] = useState<boolean>();
+  const needsModel = Boolean(setupIssue && setupWorkspacePath);
+  const restoreEditor = useRef('');
+  useEffect(() => {
+    if (state.modelPanelOpen || state.modalSettings || connecting) return;
+    if (restoreEditor.current === draftKey) textareaRef.current?.focus();
+    restoreEditor.current = '';
+    if (!needsModel) return;
+    // 仅查询配置存在性。用户主动选模时再由 ModelPanel 读取和校验连接。
+    let alive = true;
+    void listConfiguredProviders(getConfiguredProviderIds()).then(ids => {
+      if (alive) setCanPickModel(ids.some(id => getProviderOverride(id).enabled !== false && isProviderConnectionComplete(id, true)));
+    }).catch(() => { if (alive) setCanPickModel(true); });
+    return () => { alive = false; };
+  }, [needsModel, draftKey, connecting, state.modelPanelOpen, state.modalSettings]);
+  const setupAction = !setupWorkspacePath ? state.draftKind === 'project' ? '打开已有项目' : '选择保存位置'
+    : canPickModel === false ? '连接模型' : '选择模型';
+  const willQueue = activeRunInSession || sessionQueue.length > 0;
+  const submitLabel = setupIssue ? setupAction : willQueue ? '加入队列' : '发送任务';
+  const lastConversation = useMemo(() => !hasSession && state.draftKind === 'default' ? latestConversation(state.sessions.work) : undefined,
+    [hasSession, state.draftKind, state.sessions.work]);
+  const submitComposer = () => {
+    if (!setupIssue) { void send(); return; }
+    if (workspaceChangeDisabled) return;
+    if (!setupWorkspacePath) { setWorkspaceMenuOpen(false); void chooseWorkspace(); return; }
+    textareaRef.current?.focus();
+    restoreEditor.current = draftKey;
+    if (canPickModel === false) setConnecting(true);
+    else dispatch({ type: 'SET', payload: { modelPanelOpen: true, execPanelOpen: false } });
+  };
 
   const scrollToLatest = () => {
     latestControl.current?.scrollToLatest();
@@ -1265,6 +1312,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   // 检测 / 命令和 @ 引用，并将候选列表锚定在输入框上方。
   const handleInputChange = (value: string) => {
     if (interceptCredential(value)) return;
+    manualDraft.current = draftKey;
     updateDraftText(value);
 
     // 检测光标位置的 @ 引用
@@ -1425,6 +1473,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   };
 
   const send = async (retry?: { plan: PlanBlock; index: number }, queued?: QueuedRequest, quickStartPrompt?: string, quickStartFolderName?: string, resend?: { source: Message; sessionId: string; text: string } & Partial<InlineMessageExtras>) => {
+    const submittedAt = performance.now();
     if (manualCompactionPending.current) return toast('正在整理上下文，请稍候；输入草稿已保留。');
     if (appUpdate.getSnapshot().status === 'installing') return toast('正在重启更新，请等待新版启动后继续');
     if (conversationGeneration.getSnapshot()?.busy) { return toast('有素材正在生成，请等待完成或在原会话停止当前任务'); }
@@ -1485,6 +1534,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     const requestReferences = resend ? resend.references ?? resend.source.references ?? [] : queued?.references ?? references;
     const executionConfig = normalizeTaskExecution(hasSession ? s.taskExecution : draftTaskExecution);
     if (queued && (!s.id || workspacePathKey(s.workspacePath || '') !== workspacePathKey(workspacePath))) return toast('消息尚未执行：会话或项目文件夹已变化，请检查后重新发送');
+    const requestedRoute = selectedModelRoute(state, agentProfiles.find(agent => agent.id === selectedAgentId));
+    if (queued && !samePendingModel(queued.context.route, requestedRoute)) {
+      return toast('排队后模型或服务商已更改，任务已暂停。请核对后点击“继续”。');
+    }
     if (isArchived) return toast('已归档会话为只读，请先从更多菜单恢复');
     if (resend) {
       if (resend.sessionId !== s.id || !s.messages.some(message => message.id === resend.source.id && message.text === resend.source.text)) return toast('原消息已变化，请重新选择');
@@ -1572,7 +1625,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       setRequestQueue(items => [...items, {
         id: crypto.randomUUID(), text: draft.trim(), time: nowStr(), attachments: [...attachments],
         references: [...references], workspacePath, executionMode: state.exec, paused: false,
-        context: { state: { mode: state.mode, exec: state.exec }, s: { id: s.id }, workspacePath },
+        context: { state: { mode: state.mode, exec: state.exec }, s: { id: s.id }, workspacePath, route: requestedRoute, queuedAt: performance.now() },
       }]);
       promptHistory.remember(draft, workspacePath);
       setDraft(''); setAttachments([]); setReferences([]);
@@ -1776,6 +1829,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     const taskText = commandResult.expanded;
     const selectedAgent = agentSettings.customAgents.find(agent => agent.enabled && agent.id === selectedAgentId);
     const { providerId: effectiveProviderId, model: effectiveModel } = selectedModelRoute(state, selectedAgent);
+    if (queued && !samePendingModel(queued.context.route, { providerId: effectiveProviderId, model: effectiveModel })) {
+      return toast('智能体使用的模型已更改，任务已暂停。请核对后点击“继续”。');
+    }
     const reasoningLevel = selectedAgent?.reasoningLevel && selectedAgent.reasoningLevel !== 'inherit'
       ? selectedAgent.reasoningLevel : state.thinking ? state.power : undefined;
     const provider = providerById(effectiveProviderId);
@@ -1824,6 +1880,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       toast(`${provider.name} 余额不足：剩余 ¥${currentBalance.balance.toFixed(2)}`);
     }
     const requestStartedAt = Date.now();
+    const preparingAt = performance.now();
+    if (queued?.context.queuedAt !== undefined) measureTurnPhase('queue', queued.context.queuedAt, submittedAt);
+    measureTurnPhase('preflight', submittedAt, preparingAt);
+    let receivedOutput = false;
 
     const beginSession = () => {
       if (!hasSession) {
@@ -1872,22 +1932,22 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     try {
       sentAttachments = await retainMessageAttachments(attachments, controller.signal);
       if (discardCancelledPreparation()) return;
-      try {
-        const references = conversationOnly ? [] : await abortable(parseAllReferences(taskText, executionWorkspacePath), controller.signal);
-        if (discardCancelledPreparation()) return;
-        if (references.length > 0) {
-          const contextText = formatReferencesForContext(references);
-          if (discardCancelledPreparation()) return;
-          finalMessage = `${contextText}\n\n---\n\n${taskText}`;
-        }
-      } catch (error) {
-        if (controller.signal.aborted) throw error;
-        if (discardCancelledPreparation()) return;
-        console.error('Failed to parse references:', error);
-        toast('引用解析失败，将发送原始消息');
-      }
-      const webResult = conversationOnly ? { contexts: [], errors: [] } : await abortable(collectExplicitWebContexts(taskText, controller.signal), controller.signal);
+      // 目录及模型授权完成后，两类只读上下文互不依赖。合并时保持原顺序。
+      const [referenceText, webResult]: [string | null, Awaited<ReturnType<typeof collectExplicitWebContexts>>] =
+        conversationOnly ? ['', { contexts: [], errors: [] }]
+        : await abortable(Promise.all([
+          parseAllReferences(taskText, executionWorkspacePath)
+            .then(refs => refs.length ? formatReferencesForContext(refs) : '')
+            .catch(error => {
+              controller.signal.throwIfAborted();
+              console.error('Failed to parse references:', error);
+              return null;
+            }),
+          collectExplicitWebContexts(taskText, controller.signal),
+        ]), controller.signal);
       if (discardCancelledPreparation()) return;
+      if (referenceText === null) toast('引用解析失败，将发送原始消息');
+      if (referenceText) finalMessage = `${referenceText}\n\n---\n\n${taskText}`;
       if (webResult.contexts.length) {
         finalMessage = `${formatWebContexts(webResult.contexts)}\n\n---\n\n${finalMessage}`;
         toast(`已读取 ${webResult.contexts.length} 个显式网页链接作为上下文`);
@@ -1931,6 +1991,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (preparingTurn.current === preparation) preparingTurn.current = null;
     }
     if (discardCancelledPreparation()) return;
+    measureTurnPhase('context', preparingAt);
     const runMessages = preparedTurn.messages;
     const runMemory = preparedTurn.memory;
     const baseIndex = runMessages.length;
@@ -2023,11 +2084,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
     /** 单步审批仅挂起发起请求的会话，不阻塞其他并行任务。 */
     const requestApproval = (request: ApprovalRequest): Promise<ApprovalDecision> => {
+      const approvalAt = performance.now();
       runtime.stream.clear();
       runtime.activity.publish({ phase: 'waiting', detail: '操作需要确认，请查看对话中的审批卡' });
       dispatch({ type: 'SET_SESSION_STREAM', payload: { mode: runMode, id: runSessionId, streamText: '' } });
       return new Promise<ApprovalDecision>((resolve) => {
-        runtime.approvalResolver = resolve;
+        runtime.approvalResolver = decision => { measureTurnPhase('approval', approvalAt); resolve(decision); };
         setPendingApprovals(previous => ({ ...previous, [executionKey]: {
           execution: request.execution,
           summary: request.summary,
@@ -2239,7 +2301,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           runtime.activity.toolStarted(tool, isVerificationCommand(tool));
         },
         onStream: (partial) => {
-          if (partial.trim()) runtime.awaitingChoiceReply = false;
+          if (partial.trim()) {
+            runtime.awaitingChoiceReply = false;
+            if (!receivedOutput) { receivedOutput = true; measureTurnPhase('first-output', submittedAt); }
+          }
           runtime.stream.push({ streamText: partial });
         },
         onThinking: (thinking) => {
@@ -2328,6 +2393,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       }).catch(() => toast('本轮回复已保留，但单日记忆未保存；请在设置中检查存储后重试'));
       const completedInBackground = visibleSessionRef.current.mode !== runMode || visibleSessionRef.current.id !== runSessionId;
       dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: runMode, id: runSessionId, patch: { ...completion, model: result.model, streamText: '', streamThinking: '', completedAt: new Date().toISOString(), attention: completedInBackground } } });
+      measureTurnPhase('result-dispatched', submittedAt);
       if (completedInBackground) void notifyBackgroundTask().catch(() => undefined);
       // 实际路由已记入会话与用量；旧任务完成不能覆盖用户为下一轮选择的模型。
       if (!completedInBackground) dispatch({ type: 'SET', payload: {
@@ -2989,7 +3055,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         onDismiss={() => conversationGeneration.dismiss()}
         onStop={() => conversationGeneration.cancel()}
         onApprove={() => { void conversationGeneration.generate().catch(error => toast(error instanceof Error ? error.message : '生成未提交，请重试')); }} />}
-      <PendingTaskQueue key={draftKey} items={sessionQueue} disabled={isArchived}
+      <PendingTaskQueue key={draftKey} items={sessionQueue} currentRoute={conversationRoute} disabled={isArchived}
         onRemove={(id, withdraw) => {
           const item = queueRef.current.find(row => row.id === id);
           if (!item || item.starting || isArchived) { return; }
@@ -3016,21 +3082,27 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           }
         }}
         onPause={(id, paused) => setRequestQueue(items => items.map(item =>
-          item.id === id && !item.starting && !isArchived ? { ...item, paused } : item))} />
+          item.id === id && !item.starting && !isArchived ? { ...item, paused,
+            context: paused ? item.context : { ...item.context, route: conversationRoute } } : item))} />
       {taskSettingsOpen && <TaskExecutionSettings key={'settings:' + draftKey} value={taskExecution}
         onClose={() => setTaskSettingsOpen(false)} onSave={saveTaskExecution} />}
       <ComposerFrame archived={isArchived} landing={firstConversation}>
         {handoffOpen && <HandoffDialog session={s} workspacePath={workspacePath} onClose={() => setHandoffOpen(false)} />}
         {firstConversation && <div className="landing-intro">
           <div className="new-conversation-heading"><span className="new-conversation-mark" aria-hidden="true"><I name="i-logo" size={52} /></span><h1>{state.draftKind === 'project' ? (workspacePath ? '想在这个项目里做什么？' : '从哪个项目开始？') : PRODUCT_SLOGAN}</h1></div>
-          {!hasSession && <div className="new-conversation-modes" role="group" aria-label="选择对话类型">
-            <button type="button" aria-pressed={state.draftKind === 'default'} disabled={workspaceChangeDisabled}
-              onClick={() => switchDraftKind('default')}><I name="i-chat" size={16} />普通对话</button>
-            <button type="button" aria-pressed={state.draftKind === 'project'} disabled={workspaceChangeDisabled}
-              onClick={() => switchDraftKind('project')}><I name="i-folder" size={16} />项目对话</button>
-          </div>}
+          {!hasSession && <ConversationModeSwitch project={state.draftKind === 'project'} disabled={workspaceChangeDisabled}
+            defaultPath={state.defaultWorkspacePath} onDefault={() => switchDraftKind('default')} onBrowse={() => void chooseWorkspace()} />}
+          {lastConversation && <button type="button" className="continue-last-conversation"
+            title={lastConversation.workspacePath || lastConversation.title}
+            disabled={workspaceChangeDisabled || Boolean(draft.trim() || draftAttachments.length || references.length || selectedGeneration)}
+            onClick={() => {
+              dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: 'work', id: lastConversation.id, patch: { attention: false } } });
+              dispatch({ type: 'SET', payload: { sessionId: lastConversation.id, sideTab: 'sessions', activeFile: 0, chips: null } });
+              window.setTimeout(() => window.dispatchEvent(new Event(SESSION_SCROLL_TO_LATEST_EVENT)), 0);
+            }}>继续上次 · {lastConversation.title}</button>}
         </div>}
-        {firstConversation && !selectedGeneration && !draft.trim() && !draftAttachments.length && !references.length && <QuickStartSuggestions
+        {connecting && <Suspense fallback={<div role="status">正在打开模型配置…</div>}><FirstModelConnection onClose={() => setConnecting(false)} /></Suspense>}
+        {firstConversation && !selectedGeneration && <QuickStartSuggestions hidden={Boolean(draft.trim() || draftAttachments.length || references.length)}
           items={state.draftKind === 'project' ? PROJECT_QUICK_STARTS : [QUICK_STARTS[0], QUICK_STARTS[1], QUICK_STARTS[5]]}
           disabled={!canFillQuickStart({ draft, attachments: draftAttachments.length, references: references.length,
             archived: isArchived, busy: sessionSending || sendPreparing || workspaceSelecting || runsRef.current.size >= MAX_PARALLEL_RUNS, editing: Boolean(editingMessage) })}
@@ -3136,11 +3208,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               if (!showAutocomplete && !showCommandAutocomplete && promptHistory.handleKey(e, draft, replaceHistoryPrompt)) return;
               if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && !e.shiftKey && !showAutocomplete && !showCommandAutocomplete) {
                 e.preventDefault();
-                if (setupIssue) {
-                  toast(setupIssue);
-                  if (!setupWorkspacePath) setWorkspaceMenuOpen(true);
-                  else dispatch({ type: 'SET', payload: { modelPanelOpen: true } });
-                } else void send();
+                submitComposer();
               }
               if (e.key === 'Escape' && (showAutocomplete || showCommandAutocomplete)) {
                 e.preventDefault();
@@ -3152,8 +3220,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           <span id="chat-input-help" className="sr-only">{firstConversation
             ? '先选择保存位置或已有项目及模型，输入后按 Enter 发送，按 Shift 加 Enter 换行。'
             : '输入任务后按 Enter 发送，按 Shift 加 Enter 换行。可以使用 @ 引用项目文件，使用 / 选择命令工作流，也可以选择、拖放或从剪贴板粘贴附件。'}</span>
-          {firstConversation && setupIssue && setupWorkspacePath && <div className="new-conversation-hint" role="status" aria-label={setupIssue}>
-            <Tooltip label="连接模型" description={setupIssue} placement="top"><button type="button" className="new-conversation-setup" disabled={sendPreparing} onClick={() => dispatch({ type: 'SET', payload: { modalSettings: true, settingsInitialTab: 'models' } })}><I name="i-bulb" size={14} />连接模型后开始<I name="i-chev-r" size={12} /></button></Tooltip>
+          {firstConversation && setupIssue && <div className="new-conversation-hint" role="status" aria-label={setupIssue}>
+            <Tooltip label={setupAction} description={setupIssue} placement="top">
+              <button type="button" className="new-conversation-setup" disabled={workspaceChangeDisabled} onClick={submitComposer}>
+                <I name={setupWorkspacePath ? 'i-neuron' : 'i-folder'} size={14} />{setupAction}<I name="i-chev-r" size={12} />
+              </button>
+            </Tooltip>
           </div>}
           {agentProfiles.find(agent => agent.id === selectedAgentId)?.allowedTools.length
             && agentProfiles.find(agent => agent.id === selectedAgentId)!.allowedTools.every(name => !isMutatingTool(name))
@@ -3188,21 +3260,23 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               {<div className="workspace-picker" ref={workspaceMenuRef}>
                 <Tooltip label={workspacePath ? (hasSession ? '本次会话项目文件夹' : '新会话项目文件夹') : '选择本地项目文件夹'} description={workspacePath || (state.draftKind === 'project' ? '必须选择已有项目，不沿用默认目录或自动新建。' : '选择本次对话的保存位置，或使用已设置的默认目录。')} placement="top">
                   <button type="button" className={`sel workspace-session ${workspacePath ? '' : 'needs-workspace'}`} disabled={workspaceChangeDisabled} onClick={() => setWorkspaceMenuOpen(open => !open)} aria-label="选择本次会话的项目文件夹" aria-expanded={workspaceMenuOpen}>
-                    <I name="i-folder" size={12} /><span>{workspacePath ? workspacePath.split(/[\\/]/).filter(Boolean).pop() : state.draftKind === 'project' ? '选择已有项目' : '选择保存位置'}</span><I name="i-plus" size={12} className="dim" />
+                    <I name="i-folder" size={12} /><span>{workspacePath ? directoryName(workspacePath) : state.draftKind === 'project' ? '打开已有项目' : '选择保存位置'}</span><I name="i-plus" size={12} className="dim" />
                   </button>
                 </Tooltip>
                 {workspaceMenuOpen && <div className="workspace-menu" ref={workspaceMenuPanelRef} role="menu" aria-label="项目文件夹选择">
-              <WorkspaceBranchControl workspacePath={workspacePath} disabled={workspaceChangeDisabled || sessionSending} />
+                  {workspacePath && <WorkspaceBranchControl workspacePath={workspacePath} disabled={workspaceChangeDisabled || sessionSending} />}
                   <div className="workspace-menu-head"><strong>项目文件夹</strong><small>{hasSession ? '切换当前会话' : '选择项目后自动归入项目对话'}</small></div>
+                  {workspacePath && <>
                   <button type="button" role="menuitem" className="workspace-option" disabled={isArchived || !workspacePath} onClick={() => { setWorkspaceMenuOpen(false); insertFileReference(); }}><I name="i-at" size={14} /><span><strong>引用项目文件…</strong><small>将选中文件加入当前输入</small></span></button>
                   <Tooltip label="添加只读参考目录" description="读取其他项目的文件、目录和搜索结果，不切换当前项目；不授予写入或命令权限。授权仅在本次程序运行期间有效。" placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void chooseReferenceWorkspace()}><I name="i-plus" size={12} /><span><strong>添加只读参考目录…</strong><small>跨项目读取，当前项目不变</small></span></button></Tooltip>
+                  </>}
                   {referenceWorkspaces.map(info => <Tooltip key={info.path} label={`撤销参考授权：${info.name}`} description={info.path} placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void removeReferenceWorkspace(info.path)}><I name="i-folder" size={12} /><span><strong>{info.name} · 只读参考</strong><small>点击撤销授权（不删除文件）</small></span></button></Tooltip>)}
                   {state.defaultWorkspacePath && <Tooltip label="使用默认项目文件夹" description={state.defaultWorkspacePath} placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void selectRecentWorkspace(state.defaultWorkspacePath)} title={state.defaultWorkspacePath}>
-                    <I name="i-folder" size={12} /><span><strong>{state.defaultWorkspacePath.split(/[\\/]/).filter(Boolean).pop() || state.defaultWorkspacePath}</strong><small>默认项目文件夹</small></span>{currentWorkspaceKey === defaultWorkspaceKey && <I name="i-check" size={11} className="c-accent" />}
+                    <I name="i-folder" size={12} /><span><strong>{directoryName(state.defaultWorkspacePath)}</strong><small>默认项目文件夹</small></span>{currentWorkspaceKey === defaultWorkspaceKey && <I name="i-check" size={11} className="c-accent" />}
                   </button></Tooltip>}
                   {recentWorkspaceOptions.length > 0 && <div className="workspace-menu-label">最近使用</div>}
                   {recentWorkspaceOptions.map(path => <Tooltip key={workspacePathKey(path)} label={`切换到 ${path.split(/[\\/]/).filter(Boolean).pop() || path}`} description={path} placement="left"><button type="button" role="menuitem" className="workspace-option" disabled={workspaceChangeDisabled} onClick={() => void selectRecentWorkspace(path)} title={path}>
-                    <I name="i-folder" size={12} /><span><strong>{path.split(/[\\/]/).filter(Boolean).pop() || path}</strong><small>{path}</small></span>{currentWorkspaceKey === workspacePathKey(path) && <I name="i-check" size={11} className="c-accent" />}
+                    <I name="i-folder" size={12} /><span><strong>{directoryName(path)}</strong><small>{path}</small></span>{currentWorkspaceKey === workspacePathKey(path) && <I name="i-check" size={11} className="c-accent" />}
                   </button></Tooltip>)}
                   <div className="workspace-menu-separator" />
                   <form className="workspace-path-form" onSubmit={event => {
@@ -3258,12 +3332,16 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                 </Tooltip>
               )}
               <Tooltip
-                label={!activeRunInSession && runsRef.current.size >= MAX_PARALLEL_RUNS ? '已达到并发上限' : '发送任务'}
-                description={setupIssue || (!activeRunInSession && runsRef.current.size >= MAX_PARALLEL_RUNS ? `最多同时运行 ${MAX_PARALLEL_RUNS} 个独立项目文件夹任务。` : '按 Enter 发送，Shift+Enter 换行。')}
+                label={!setupIssue && !willQueue && runsRef.current.size >= MAX_PARALLEL_RUNS ? '已达到并发上限' : submitLabel}
+                description={setupIssue || (willQueue ? '排在现有任务之后，使用启动时选定的模型执行。可在队列中撤回。'
+                  : runsRef.current.size >= MAX_PARALLEL_RUNS ? `最多同时运行 ${MAX_PARALLEL_RUNS} 个独立项目文件夹任务。` : '按 Enter 发送，Shift+Enter 换行。')}
                 shortcut="Enter"
                 placement="top"
               >
-                <ComposerSendButton className="send-btn" aria-label="发送任务" disabled={Boolean(setupIssue) || workspaceSelecting || isArchived || generatingInSession || (activeRunInSession ? !draft.trim() && attachments.length === 0 : runsRef.current.size >= MAX_PARALLEL_RUNS || (!draft.trim() && attachments.length === 0))} onClick={() => void send()} />
+                <ComposerSendButton className="send-btn" aria-label={submitLabel}
+                  disabled={setupIssue ? workspaceChangeDisabled : workspaceSelecting || isArchived || generatingInSession
+                    || (!willQueue && runsRef.current.size >= MAX_PARALLEL_RUNS) || (!draft.trim() && attachments.length === 0)}
+                  onClick={submitComposer} />
               </Tooltip>
             </ComposerSlot>
           </ComposerToolbar>

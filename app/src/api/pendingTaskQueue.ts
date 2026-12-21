@@ -4,6 +4,12 @@ import type { ExecMode, Message } from '../data/types';
 export const MAX_PENDING_TASKS = 200;
 export const MAX_PENDING_CONTENT_BYTES = 128 * 1024 * 1024;
 
+// 仅在内存中绑定本次排队的选择。重启恢复的任务需明确继续。
+export interface PendingModelRoute { providerId: string; model: string }
+export function samePendingModel(bound: PendingModelRoute | undefined, current: PendingModelRoute): boolean {
+  return Boolean(bound && bound.providerId === current.providerId && bound.model === current.model);
+}
+
 export interface PendingTask {
   id: string;
   text: string;

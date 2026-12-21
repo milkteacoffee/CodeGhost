@@ -74,11 +74,12 @@ export async function checkWorkbenchUi({ page, check, output }) {
       const box = await page.locator('.composer-box').boundingBox();
       assert.ok(hero && box && hero.y + hero.height <= box.y + 2);
       await page.screenshot({ path: path.join(output, 'v010-first-' + theme + '.png') });
-      await page.getByRole('button', { name: '项目对话', exact: true }).click();
-      assert.equal(await page.getByRole('button', { name: '项目对话', exact: true }).getAttribute('aria-pressed'), 'true');
-      assert.equal(await page.getByText('请选择项目文件夹', { exact: true }).isVisible(), true);
-      await input.fill('尚未选择目录的合成项目任务');
-      assert.equal(await page.getByRole('button', { name: '发送任务', exact: true }).isEnabled(), false);
+      await input.fill('选择目录后保留的合成项目任务');
+      const project = page.getByRole('button', { name: '打开已有项目', exact: true });
+      await project.click();
+      await page.waitForFunction(() => window.__models.snapshot().draftWorkspacePath === 'D:/fixture/interaction-project');
+      assert.equal(await project.getAttribute('aria-pressed'), 'true');
+      assert.equal(await input.inputValue(), '选择目录后保留的合成项目任务');
       await input.fill('');
     }
     await page.evaluate(() => { document.body.style.zoom = '1'; });

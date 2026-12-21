@@ -65,20 +65,6 @@
   #app .chat--first-conversation .composer.composer--landing { padding-inline: 16px; }
 }
 
-/* 只缩减次要文字，保留原按钮、提示、键盘入口与发送动作。 */
-@container composer (max-width: 600px) {
-  #app[data-theme] .composer--landing .ctrl-project { flex: none; max-width: none; }
-  #app[data-theme] .composer--landing .ctrl-project :is(.workspace-session, .branch-trigger) > span {
-    display: none;
-  }
-  #app[data-theme] .composer--landing .ctrl-submit { gap: 4px; }
-}
-
 @container composer (max-width: 520px) {
   #app[data-theme] .composer--landing > .composer-box { padding-inline: 12px; }
-}
-
-@container composer (max-width: 360px) {
-  #app[data-theme] .composer--landing .sel-model :is(.maxw, .dim) { display: none; }
-  #app[data-theme] .composer--landing .ctrl-workspace .sel { width: 26px; padding-inline: 4px; }
 }

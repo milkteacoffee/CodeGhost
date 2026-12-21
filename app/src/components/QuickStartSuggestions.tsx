@@ -17,13 +17,14 @@ const hints: Record<string, string> = {
   '梳理启动步骤': '检查本机环境和启动命令',
 };
 
-export function QuickStartSuggestions({ items, disabled, onSelect }: {
+export function QuickStartSuggestions({ items, disabled, onSelect, hidden = false }: {
+  hidden?: boolean;
   items: typeof QUICK_STARTS;
   disabled: boolean;
   onSelect: (item: typeof QUICK_STARTS[number]) => void;
 }) {
-  return <div className="quick-start-suggestions flex flex-wrap justify-center gap-2" role="group" aria-label="需求示例，选择后填入草稿">
-    <span className="quick-start-caption" aria-hidden="true">试试这些任务</span>
+  return <div className="quick-start-suggestions flex flex-wrap justify-center gap-2" role="group" aria-hidden={hidden || undefined} inert={hidden} aria-label="需求示例，选择后填入草稿">
+    <span className="quick-start-caption" aria-hidden="true">填入示例</span>
     {items.map(item => {
       const Icon = icons[item.label] ?? FileSearch;
       return <Tooltip key={item.label} label={item.label} description={'仅填入草稿，不自动执行。' + item.desc} placement="top">

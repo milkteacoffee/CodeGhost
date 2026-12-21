@@ -67,6 +67,7 @@ try {
         if (!args.payload || Object.keys(args.payload).some(key => !allowed.includes(key))) throw Error('精灵夹具拒绝非显示数据');
         return null;
       }
+      if (command === 'plugin:dialog|open' && args.options?.directory) return 'D:/fixture/interaction-project';
       if (command === 'get_api_key') return window.__modelCredentials.get(args.providerId) ?? '';
       if (command === 'list_configured_providers') return args.providerIds.map(id => ({ id, has_key: window.__modelCredentials.has(id) }));
       if (command === 'set_api_key') { if (!String(args.apiKey).startsWith('synthetic-')) throw Error('禁止非合成密钥'); window.__modelCredentials.set(args.providerId, args.apiKey); return null; }

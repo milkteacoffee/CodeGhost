@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import type { PendingTask } from '../api/pendingTaskQueue';
-import { MAX_PENDING_TASKS } from '../api/pendingTaskQueue';
+import { MAX_PENDING_TASKS, samePendingModel, type PendingModelRoute } from '../api/pendingTaskQueue';
 import './task-composer.css';
 
-export interface QueueTaskView extends PendingTask { starting?: boolean }
+export interface QueueTaskView extends PendingTask { starting?: boolean; context?: { route?: PendingModelRoute } }
 interface Props {
   items: QueueTaskView[];
+  currentRoute?: PendingModelRoute;
   disabled: boolean;
   onRemove: (id: string, withdraw: boolean) => void;
   onEdit: (id: string, text: string) => boolean;
@@ -13,7 +14,7 @@ interface Props {
   onPause: (id: string, paused: boolean) => void;
 }
 
-export function PendingTaskQueue({ items, disabled, onRemove, onEdit, onMove, onPause }: Props) {
+export function PendingTaskQueue({ items, currentRoute, disabled, onRemove, onEdit, onMove, onPause }: Props) {
   const [editingId, setEditingId] = useState('');
   const [text, setText] = useState('');
   const [dragged, setDragged] = useState('');
@@ -29,6 +30,10 @@ export function PendingTaskQueue({ items, disabled, onRemove, onEdit, onMove, on
     </header>
     <ol className="pending-task-list">{shown.map((item, index) => {
       const locked = disabled || Boolean(item.starting);
+      const bound = item.context?.route;
+      const changed = currentRoute && bound && !samePendingModel(bound, currentRoute);
+      const route = item.paused ? currentRoute : bound;
+      const selection = route && [route.providerId, route.model].filter(Boolean).join(' / ');
       return <li key={item.id} data-task-id={item.id} data-paused={item.paused}
         onDragOver={event => { if (dragged && !locked) { event.preventDefault(); } }}
         onDrop={event => { event.preventDefault(); if (!locked) { onMove(dragged, item.id); } setDragged(''); }}>
@@ -40,7 +45,9 @@ export function PendingTaskQueue({ items, disabled, onRemove, onEdit, onMove, on
             }} onDragEnd={() => setDragged('')}>⠿</button>
           <span className="pending-task-index">{index + 1}</span>
           <div className="pending-task-copy"><p>{item.text || '分析附件'}</p>
-            <small>{item.starting ? '正在准备执行' : item.paused ? '已暂停' : '等待执行'}
+            <small title={selection}>{item.starting ? '正在准备执行' : item.paused ? '已暂停' : '等待执行'}
+              {changed && (item.paused ? ' · 模型已变' : ' · 模型已变，执行前将暂停')}
+              {selection && (item.paused ? ' · 继续将使用 ' : ' · ') + selection}
               {item.attachments.length > 0 && ' · ' + item.attachments.length + '个附件'}
               {item.references.length > 0 && ' · ' + item.references.length + '条引用'}</small>
           </div>
@@ -52,7 +59,7 @@ export function PendingTaskQueue({ items, disabled, onRemove, onEdit, onMove, on
             <button type="button" disabled={locked} onClick={() => {
               onPause(item.id, true); setEditingId(item.id); setText(item.text);
             }}>编辑</button>
-            <button type="button" disabled={locked} onClick={() => onPause(item.id, !item.paused)}>
+            <button type="button" disabled={locked} title={item.paused && selection ? '继续将使用 ' + selection : undefined} onClick={() => onPause(item.id, !item.paused)}>
               {item.paused ? '继续' : '暂停'}
             </button>
             <button type="button" disabled={locked} onClick={() => onRemove(item.id, true)}>撤回</button>

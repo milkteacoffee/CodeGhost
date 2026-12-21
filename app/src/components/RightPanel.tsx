@@ -1,12 +1,15 @@
 import { useAppDispatch } from '../store/store';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
-import { BrowserPanel } from './BrowserPanel';
 import { LocalFileBrowser } from './LocalFileBrowser';
-import { ConversationSummary, type SummaryTargetRef } from './ConversationSummary';
+import type { SummaryTargetRef } from './ConversationSummary';
 import { ListTree, FolderOpen, Globe, FileCode2, PanelLeftOpen } from 'lucide-react';
 import { ActionButton } from './ActionTooltip';
+import { ErrorBoundary } from './ErrorBoundary';
 import './right-panel.css';
+
+const BrowserPanel = lazy(() => import('./BrowserPanel').then(module => ({ default: module.BrowserPanel })));
+const ConversationSummary = lazy(() => import('./ConversationSummary').then(module => ({ default: module.ConversationSummary })));
 
 const panelTabs = [['files', '工作区文件', FolderOpen], ['summary', '对话摘要', ListTree], ['browser', '网页预览', Globe]] as const;
 type Tab = typeof panelTabs[number][0];
@@ -21,8 +24,12 @@ export function RightPanel({ active, summaryTargetRef }: { active: boolean; summ
     window.addEventListener('codeghost:file-preview-opened', opened);
     return () => window.removeEventListener('codeghost:file-preview-opened', opened);
   }, [dispatch]);
-  const [opened, setOpened] = useState<Set<Tab>>(() => new Set(['files']));
-  const select = (value: Tab) => { setTab(value); setOpened(previous => new Set([...previous, value])); };
+  // 网页首次打开后保持挂载，切换标签时保留浏览会话。
+  const [browserOpened, setBrowserOpened] = useState(false);
+  const select = (value: Tab) => {
+    setTab(value);
+    if (value === 'browser') setBrowserOpened(true);
+  };
   const selectTab = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { return; }
     event.preventDefault();
@@ -34,7 +41,7 @@ export function RightPanel({ active, summaryTargetRef }: { active: boolean; summ
     <div className="right-panel-tabs" role="tablist" aria-label="右侧工作面板">
       {tabs.map(([id,label,Icon]) => <button key={id} id={'right-'+id+'-tab'} type="button" role="tab" aria-label={label} title={label} aria-selected={tab === id} aria-controls={'right-'+id+'-view'} tabIndex={tab === id ? 0 : -1} onKeyDown={selectTab} onClick={() => select(id)}><Icon size={14} /><span>{label}</span></button>)}
     </div>
-    {opened.has('files') && <div id="right-files-view" className="right-review-view" role="tabpanel"
+    <div id="right-files-view" className="right-review-view" role="tabpanel"
       aria-labelledby="right-files-tab" hidden={tab !== 'files'} data-tree-collapsed={treeCollapsed}>
       {treeCollapsed && <div className="workspace-tree-rail"><ActionButton aria-label="展开工作区文件树"
         onClick={() => tree.current?.expand()}><PanelLeftOpen size={16} /></ActionButton></div>}
@@ -54,12 +61,20 @@ export function RightPanel({ active, summaryTargetRef }: { active: boolean; summ
       </div>
         </Panel>
       </PanelGroup>
-    </div>}
-    <div id="right-summary-view" role="tabpanel" aria-labelledby="right-summary-tab" hidden={tab !== 'summary'}>
-      {active && summaryTargetRef && tab === 'summary' && <ConversationSummary targetRef={summaryTargetRef} />}
     </div>
-    {opened.has('browser') && <div id="right-browser-view" className="right-browser-view" role="tabpanel" aria-labelledby="right-browser-tab" hidden={tab !== 'browser'}>
-      <BrowserPanel active={active && tab === 'browser'} />
+    <div id="right-summary-view" role="tabpanel" aria-labelledby="right-summary-tab" hidden={tab !== 'summary'}>
+      {active && summaryTargetRef && tab === 'summary' && <ErrorBoundary>
+        <Suspense fallback={<p className="p-4 text-sm text-muted" role="status">正在加载对话摘要…</p>}>
+          <ConversationSummary targetRef={summaryTargetRef} />
+        </Suspense>
+      </ErrorBoundary>}
+    </div>
+    {browserOpened && <div id="right-browser-view" className="right-browser-view" role="tabpanel" aria-labelledby="right-browser-tab" hidden={tab !== 'browser'}>
+      <ErrorBoundary>
+        <Suspense fallback={<p className="p-4 text-sm text-muted" role="status">正在加载网页预览…</p>}>
+          <BrowserPanel active={active && tab === 'browser'} />
+        </Suspense>
+      </ErrorBoundary>
     </div>}
   </div>;
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.4",
-  "sourceDate": "2026-12-15",
-  "sourceTitle": "对话内审查文件改动，第三方订阅网关固定展示"
+  "sourceVersion": "0.0.6.5",
+  "sourceDate": "2026-12-21",
+  "sourceTitle": "一步打开已有项目，简化模型连接，改进历史会话与任务队列"
 }

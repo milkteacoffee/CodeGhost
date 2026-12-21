@@ -47,7 +47,13 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
   });
   return <Popover.Root open={open} onOpenChange={setOpen}><Popover.Trigger asChild>
     <ActionButton className="sel cg-execution-trigger" data-permission-tone={semantic(value).tone} aria-label={'执行方式：' + (selected?.name ?? value)}
-      hint={selected?.desc} disabled={disabled}><SelectedIcon size={14} /><span>{selected?.name ?? value}</span><ChevronDown size={10} /></ActionButton>
+      hint={selected?.desc} disabled={disabled}>
+      <SelectedIcon size={14} />
+      <span>{value === 'fullauto'
+        ? <><span className="cg-execution-name">{selected?.name ?? value} · </span>自动执行</>
+        : selected?.name ?? value}</span>
+      <ChevronDown size={10} />
+    </ActionButton>
   </Popover.Trigger><Popover.Portal container={typeof document === 'undefined' ? undefined : document.getElementById('app')}>
     <Popover.Content className="cg-execution-menu" side="top" align="start" sideOffset={8} collisionPadding={10}
       onKeyDown={event => {

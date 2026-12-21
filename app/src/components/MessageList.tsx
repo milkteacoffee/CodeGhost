@@ -1,6 +1,7 @@
-import type { ReactNode, Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { I } from './Icons';
 import { AssistantContent } from './AssistantContent';
+import { createHistoryMarkdownCache, HistoryMarkdownContext } from './historyMarkdownCache';
 
 /** 双端结论保持相同正文容器；补充信息、文件审查和操作按此顺序放在children中。 */
 export function AssistantConclusion({ text, live = false, hideThinking = false, before, children }: {
@@ -10,8 +11,9 @@ export function AssistantConclusion({ text, live = false, hideThinking = false, 
 }
 
 export function MessageList({ ref, children }: { ref?: Ref<HTMLDivElement>; children: ReactNode }) {
+  const [cache] = useState(createHistoryMarkdownCache);
   return <div ref={ref} className="chat-message-list mx-auto flex w-full min-w-0 max-w-[var(--chat-max)] shrink-0 flex-col gap-8">
-    {children}
+    <HistoryMarkdownContext.Provider value={cache}>{children}</HistoryMarkdownContext.Provider>
   </div>;
 }
 

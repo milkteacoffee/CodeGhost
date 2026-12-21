@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_PENDING_TASKS, MAX_PENDING_CONTENT_BYTES, movePendingTask, nextPendingTask,
-  pendingTaskLimit, restorePendingTasks, type PendingTask } from '../api/pendingTaskQueue';
+  pendingTaskLimit, restorePendingTasks, samePendingModel, type PendingTask } from '../api/pendingTaskQueue';
 import { normalizeTaskExecution, taskExecutionInstructions, TASK_INSTRUCTION_LIMIT } from '../api/taskExecutionConfig';
 import { prepareSessionTurn } from '../api/sessionTurn';
 import { serializeSessionStorage } from '../api/sessionPersistence';
 import { forkSession } from '../api/sessionFork';
 import type { Session } from '../data/types';
+
+test('排队后换服务商、换模型或缺少本次选择都必须先确认', () => {
+  const route = { providerId: 'local-a', model: 'model-a' };
+  assert.equal(samePendingModel({ ...route }, route), true);
+  assert.equal(samePendingModel(undefined, route), false);
+  assert.equal(samePendingModel(route, { ...route, providerId: 'local-b' }), false);
+  assert.equal(samePendingModel(route, { ...route, model: 'model-b' }), false);
+});
 
 const task = (index: number): PendingTask => ({ id: String(index), text: '任务' + index, time: '12:00',
   workspacePath: 'D:/fixture', executionMode: 'fullauto', paused: false, attachments: [], references: [] });

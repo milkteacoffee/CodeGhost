@@ -16,10 +16,13 @@ const metrics: Message = { t: 'text', text: '完整结论', durationMs: 305100,
   usageByRoute: [{ phase: 'executor', providerId: 'fixture', model: 'local-model', inputTokens: 3095620, outputTokens: 9013 }],
   longDevelopment: { targetMs: 3600000, elapsedMs: 305100, stages: 2, lastDevelopmentMs: 300000 } };
 
-test('双端共用紧凑单位、中文时长、明确整轮均速且默认收起', () => {
+test('紧凑单位与中文时长默认收起，说明执行阶段耗时边界和均速口径', () => {
   const items = responseMetricItems(metrics);
   assert.deepEqual(items.map(item => item.value), ['3.1M', '9.01K', '5 分 5 秒', '29.5 tok/s']);
-  assert.match(items[3].detail, /不是模型瞬时/);
+  assert.equal(items[2].label, '执行阶段耗时');
+  assert.match(items[2].detail, /人工审批等待，不含排队、执行前检查和最终界面渲染/);
+  assert.equal(items[3].label, '阶段均速');
+  assert.match(items[3].detail, /执行阶段耗时.*不能代表模型瞬时/);
   const html = renderToStaticMarkup(<ResponseMetrics message={metrics} />);
   assert.match(html, /用量与耗时/); assert.doesNotMatch(html, /<details[^>]*open/);
   assert.match(html, /local-model/); assert.match(html, /持续开发目标 1 小时/); assert.match(html, /2 个执行阶段/);

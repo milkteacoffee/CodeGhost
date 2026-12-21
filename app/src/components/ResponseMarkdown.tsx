@@ -12,6 +12,7 @@ import './response-markdown.css';
 import { ExpandableContent } from './ExpandableContent';
 import { copyText } from '../api/copyText';
 import { useMarkdownResources } from '../lib/markdownResources';
+import { HistoryMarkdownContext, MAX_HISTORY_MARKDOWN_CHARS } from './historyMarkdownCache';
 import { inlineCodeKind, remarkSemanticText } from '../api/markdownSemantics';
 const HighlightedCode = lazy(() => import('./HighlightedCode'));
 // 长代码独立折叠，最终文字结论不随代码一起收起。
@@ -109,9 +110,14 @@ export function hasLongMarkdownProse(text: string) {
 /** 流式正文和历史正文共用排版，未闭合的代码块也能逐步显示。 */
 export const ResponseMarkdown = memo(function ResponseMarkdown({ text, tree, fold = false, live = false }: { text: string; tree?: Root; fold?: boolean; live?: boolean }) {
   const resources = useMarkdownResources();
-  const markdown = <div className="response-markdown md-typography"><Markdown remarkPlugins={tree ? [() => () => tree] : plugins} components={MarkdownComponents}
+  const history = useContext(HistoryMarkdownContext);
+  const cache = !tree && !live && text.length <= MAX_HISTORY_MARKDOWN_CHARS ? history : null;
+  const renderTree = tree ?? cache?.get(text);
+  const remarkPlugins = renderTree ? [() => () => renderTree]
+    : cache ? [...plugins, () => (parsed: Root) => cache.store(text, parsed)] : plugins;
+  const markdown = <div className="response-markdown md-typography"><Markdown remarkPlugins={remarkPlugins} components={MarkdownComponents}
     urlTransform={(url, key, node) => resources && key === 'src' && node.tagName === 'img' && url.length <= 2048
-      && !Array.from(url).some(character => character.charCodeAt(0) < 32) ? url : safeUrl(url)} skipHtml>{tree ? '' : text}</Markdown></div>;
+      && !Array.from(url).some(character => character.charCodeAt(0) < 32) ? url : safeUrl(url)} skipHtml>{renderTree ? '' : text}</Markdown></div>;
   return <FoldCodeContext.Provider value={!live}>{fold
     ? <ExpandableContent collapsible={hasLongMarkdownProse(text)}>{markdown}</ExpandableContent>
     : markdown}</FoldCodeContext.Provider>;

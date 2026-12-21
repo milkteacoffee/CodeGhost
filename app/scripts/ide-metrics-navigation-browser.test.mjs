@@ -47,7 +47,7 @@ try {
     const metric = page.locator('.task-usage').last();
     assert.equal(await metric.getAttribute('open'), null);
     await metric.locator('summary').first().click();
-    for (const text of ['输入 3.1M', '输出 9.01K', '耗时 5 分 5 秒', '整轮均速 29.5 tok/s']) assert((await metric.innerText()).includes(text));
+    for (const text of ['输入 3.1M', '输出 9.01K', '执行阶段耗时 5 分 5 秒', '阶段均速 29.5 tok/s']) assert((await metric.innerText()).includes(text));
     assert.equal(await page.locator('.ide-message-actions small').count(), 0);
     await page.screenshot({ path: path.join(output, 'metrics-long-history.png') });
     await metric.locator('summary').first().click();

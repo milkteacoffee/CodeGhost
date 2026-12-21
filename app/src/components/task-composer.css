@@ -22,6 +22,7 @@
 .pending-task-handle { cursor: grab !important; touch-action: none; }
 .pending-task-index { font-size: var(--text-caption); color: var(--ink-3); min-width: 18px; }
 .pending-task-copy { flex: 1; min-width: 0; }
+.pending-task-copy small { overflow-wrap: anywhere; }
 .pending-task-copy p { font-size: var(--text-caption); margin: 0 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pending-task-edit { display: grid; gap: 6px; padding: 8px 0 0 34px; }
 .pending-task-edit textarea {

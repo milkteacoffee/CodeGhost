@@ -1,0 +1,43 @@
+#app .landing-intro .new-conversation-modes button { min-width: 124px; white-space: nowrap; }
+#app .chat .composer--landing .quick-start-suggestions[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
+#app .modal.first-model-connection {
+  width: min(910px, 94vw);
+  max-width: 94vw;
+  max-height: 92vh;
+}
+#app .first-model-connection .modal-body { min-height: 0; overflow: auto; }
+#app .first-model-connection .mm-provider-content { max-height: calc(92vh - 172px); }
+#app .first-model-connection .modal-head { gap: 8px; }
+#app .landing-intro .continue-last-conversation {
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: var(--text-control);
+  max-width: min(360px, 100%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#app .landing-intro .continue-last-conversation:enabled:hover { color: var(--accent); }
+#app .landing-intro .continue-last-conversation:disabled { visibility: hidden; }
+
+/* 缩放后输入区仍需留在首屏。先压缩示例和品牌留白，保持输入框、目录与审批可见。 */
+@media (max-height: 800px) {
+  #app[data-theme] .chat--first-conversation .composer.composer--landing { padding-block: 10px 12px; }
+  #app .composer--landing .landing-intro { padding-block: 6px 12px; }
+  #app .chat .composer--landing .new-conversation-mark { width: 46px; height: 46px; }
+  #app .chat .composer--landing .landing-intro .new-conversation-heading { padding-bottom: 12px; gap: 8px; }
+  #app .chat.chat--first-conversation .composer--landing .quick-start-suggestions {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+  #app .composer--landing .quick-start-hint { display: none; }
+  #app .composer--landing .quick-start-caption { display: block; padding: 0; }
+}
+@media (max-height: 620px) {
+  #app .chat .composer--landing .landing-intro .new-conversation-heading { flex-direction: row; justify-content: center; }
+  #app .chat .composer--landing .landing-intro .new-conversation-heading h1 { font-size: 20px; }
+  #app .chat.chat--first-conversation .composer--landing .quick-start-suggestions button { padding-inline: 8px; }
+}

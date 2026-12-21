@@ -226,7 +226,7 @@
     "test:task-delivery": "node --import tsx --test scripts/task-delivery-intent.test.mjs && tsx src/__tests__/task-delivery.test.ts && tsx scripts/file-change.test.mjs && tsx src/__tests__/file-change-evidence.test.ts",
     "test:script-runtime": "node --import tsx --test scripts/script-runtime.test.mjs",
     "test:quick-starts": "tsx scripts/quick-starts.test.mjs && tsx --test scripts/quick-start-drafts.test.mjs",
-    "test:conversation-controls": "tsx --tsconfig tsconfig.app.json --test src/__tests__/conversation-session-group.test.tsx src/__tests__/conversation-mode-switch.test.tsx",
+    "test:conversation-controls": "tsx --tsconfig tsconfig.app.json --import ./src/__tests__/ssr-css-loader.ts --test src/__tests__/conversation-session-group.test.tsx src/__tests__/conversation-mode-switch.test.tsx",
     "test:quick-starts:browser": "node --import tsx scripts/quick-start-drafts-browser.test.mjs",
     "test:task-artifacts": "tsx src/__tests__/task-artifacts.test.ts",
     "test:artifact-open": "tsx src/__tests__/artifact-open.test.ts",
