@@ -1,13 +1,13 @@
-{
+﻿{
   "schemaVersion": 2,
   "policy": "after-fix",
-  "baselineCommit": "e6d75a5bdfd2814a8274c719c3f742de4441619e",
-  "baselineReason": "Windows v0.0.6.4 安装版和免安装版已通过官网完整下载校验，回执在 Gitee 文档仓。",
+  "baselineCommit": "09818901b01bded22f786a157cf1f8250bd6707b",
+  "baselineReason": "Windows v0.0.6.5 安装版和免安装版已通过官网完整下载校验，回执在 Gitee 文档仓。",
   "lastDeployment": {
-    "sourceCommit": "e6d75a5bdfd2814a8274c719c3f742de4441619e",
-    "version": "0.0.6.4",
-    "sha256": "077a5279a148801d8ff32152c4b81a2ba8f5270f129188b666531119253df03d",
-    "deployedAt": "2026-12-15T02:36:05.650Z",
-    "receipt": "doc/archive/windows-v0.0.6.4.md"
+    "sourceCommit": "09818901b01bded22f786a157cf1f8250bd6707b",
+    "version": "0.0.6.5",
+    "sha256": "fede9e0cefaae56f466e65f1b55a5dc7eaaf67915de67bf6ce0e17104487dc30",
+    "deployedAt": "2026-12-21T10:57:16.000Z",
+    "receipt": "doc/archive/windows-v0.0.6.5.md"
   }
 }
