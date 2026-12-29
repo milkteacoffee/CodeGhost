@@ -464,10 +464,11 @@ try {
   const ascendingTest = await readFile(join(workspace, 'sort.test.mjs'), 'utf8');
   await writeFile(join(workspace, 'sort.test.mjs'), descendingTest);
   await assert.rejects(run(VERIFICATION_CHECK_PROMPT, [], {
-    sessionId: uncheckedSession.id, continuationState: structuredClone(revisionWritten.continuationState),
+    mode: 'autoedit', sessionId: uncheckedSession.id, continuationState: structuredClone(revisionWritten.continuationState),
   }), /RESUME_WORKSPACE_CHANGED/);
   let confirmedChange = false;
   const revisionVerified = await run(VERIFICATION_CHECK_PROMPT, [verify, '降序检查通过。'], {
+    mode: 'autoedit', onApprovalRequest: async () => 'approve',
     sessionId: uncheckedSession.id, continuationState: JSON.parse(JSON.stringify(revisionWritten.continuationState)),
     onActionPrompt: async prompt => {
       assert.match(prompt.question, /项目文件发生了变化/);
@@ -479,6 +480,13 @@ try {
   assert.equal(project(revisionVerified).status, 'done');
   assert.deepEqual(hookEvents, ['task_complete']);
   assert.equal(revisionVerified.continuationState?.taskId, continued.continuationState?.taskId);
+  await writeFile(join(workspace, 'sort.test.mjs'), descendingTest + '\n');
+  const automaticVerified = await run(VERIFICATION_CHECK_PROMPT, [verify, '文件变化后检查通过。'], {
+    mode: 'fullauto', sessionId: uncheckedSession.id, continuationState: structuredClone(revisionVerified.continuationState),
+    onActionPrompt: async () => { throw new Error('完全控制模式不应弹出恢复卡片'); },
+  });
+  assert.equal(automaticVerified.verification?.status, 'passed');
+  assert.equal(project(automaticVerified).status, 'done');
   await writeFile(join(workspace, 'sort.mjs'), 'export const sort = values => values;');
   await writeFile(join(workspace, 'sort.test.mjs'), ascendingTest);
   const deliveredScript = `import { sort } from './sort.mjs';\nconsole.log(JSON.stringify(sort([3, 1, 2])));`;

@@ -50,6 +50,28 @@ bodies.length = 0; replies = [ask, '已取消提问。'];
 await runAgent('请询问我', { ...base, onActionPrompt: async () => undefined });
 assert.match(JSON.stringify(bodies.at(-1)), /提问已取消/);
 
+const execute = { ...base, interactionMode: 'execute' as const, workspacePath: 'D:/fixture/actions' };
+const recommendSecond = [{ name: 'action_prompt', arguments: { ...prompt, actions: [...prompt.actions].reverse() } }];
+bodies.length = 0; count = 0; replies = [recommendSecond, '完成。'];
+await runAgent('处理待办', { ...execute, onActionPrompt: async () => { count++; return 'no'; } });
+assert.equal(count, 0);
+assert.equal(bodies.length, 2);
+assert.match(JSON.stringify(bodies[0].messages[0]), /直接采用你推荐的方案/);
+assert.doesNotMatch(JSON.stringify(bodies[0]), /等待真实选择|等待点击内联卡片/);
+assert.match(JSON.stringify(bodies[1]), /模型自动选择：确认记下/);
+assert.doesNotMatch(JSON.stringify(bodies[1]), /用户选择了|我选择：/);
+bodies.length = 0; replies = [[{ name: 'action_prompt', arguments: { ...prompt, actions: prompt.actions.map(({ label, value }) => ({ label, value })) } }], '我决定保留当前方案。'];
+await runAgent('处理待办', execute);
+assert.match(JSON.stringify(bodies[1]), /没有唯一推荐项/);
+assert.doesNotMatch(JSON.stringify(bodies[1]), /模型自动选择：|用户选择了/);
+bodies.length = 0; replies = ['我推荐第一个方案。请您选择方案 A 或 B。', '已按推荐方案处理。'];
+await runAgent('处理待办', execute);
+assert.match(JSON.stringify(bodies[1]), /自主采用你推荐的方案/);
+bodies.length = 0; replies = [recommendSecond, '收到。'];
+await runAgent('询问是否记录待办', { ...execute, mode: 'autoedit', onActionPrompt: async () => { count++; return 'no'; } });
+assert.equal(count, 1);
+assert.match(JSON.stringify(bodies[1]), /用户选择了：暂不处理/);
+
 const answered = { ...prompt, type: 'action_prompt' as const, id: 'history-prompt', status: 'answered' as const, selected: 'yes' };
 const session = { id: 'action-history', title: '交互记录', time: '12:00', model: 'test', status: 'done' as const,
   badge: ['done', '完成'] as [string, string], meta: '', chips: [], files: [], messages: [{ t: 'tools' as const, actionPrompt: answered }] };

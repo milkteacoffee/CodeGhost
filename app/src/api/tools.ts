@@ -171,7 +171,7 @@ export function isMutatingTool(name: string): boolean {
 export function describeTool(tool: ToolCall): string {
   const path = typeof tool.arguments?.path === 'string' ? tool.arguments.path : '';
   switch (tool.name) {
-    case 'action_prompt': return '等待用户选择';
+    case 'action_prompt': return '处理方案选择';
     case 'computer_use': return tool.arguments.action === 'observe' ? '观察已授权窗口' : '操作已授权窗口：' + String(tool.arguments.action);
     case 'search_history': return '检索完整会话历史 ' + String(tool.arguments.query ?? '');
     case 'read_history': return '分页读取历史原文';
@@ -248,7 +248,7 @@ export function describeTool(tool: ToolCall): string {
 /**
  * 执行工具调用
  */
-type ToolExecutionContext = { onActionPrompt?: (prompt: ActionPrompt) => Promise<string | undefined>; executionMode?: NativeExecutionMode; workspacePath?: string; sessionId?: string; signal?: AbortSignal; toolResultCache?: ToolResultCache; generationApproval?: GenerationPlan; knowledgeApproval?: KnowledgeWritePlan; onBatchProgress?: (progress: BatchProgress) => void; dispatchSubAgents?: (tasks: unknown) => Promise<ToolResult>; runReview?: (focus?: string) => Promise<ToolResult>;
+type ToolExecutionContext = { automaticChoices?: boolean; onActionPrompt?: (prompt: ActionPrompt) => Promise<string | undefined>; executionMode?: NativeExecutionMode; workspacePath?: string; sessionId?: string; signal?: AbortSignal; toolResultCache?: ToolResultCache; generationApproval?: GenerationPlan; knowledgeApproval?: KnowledgeWritePlan; onBatchProgress?: (progress: BatchProgress) => void; dispatchSubAgents?: (tasks: unknown) => Promise<ToolResult>; runReview?: (focus?: string) => Promise<ToolResult>;
   /** 调用方负责在中断后记录宿主已返回的回执，并终止工具循环。 */
   preserveInterruptedReceipt?: boolean;
   pushApproval?: BoundPushPlan;
@@ -381,7 +381,7 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
     const executionMode = context.executionMode;
     if (GENERATION_TOOL_NAMES.has(tool.name)) return executeGenerationCall(tool, { workspacePath, sessionId: context.sessionId, signal: context.signal, approval: context.generationApproval });
     switch (tool.name) {
-      case 'action_prompt': return executeActionPrompt(tool.arguments, context.onActionPrompt, context.signal);
+      case 'action_prompt': return await executeActionPrompt(tool.arguments, context.onActionPrompt, context.signal, context.automaticChoices ?? executionMode === 'fullauto');
       case 'remove_empty_dir':
         await removeEmptyDir(tool.arguments.path, workspacePath, context.signal, executionMode);
         return { success: true, changed: true, result: `已删除空目录：${tool.arguments.path}；没有递归删除内容` };

@@ -1,6 +1,24 @@
 export interface PromptAction { label: string; value: string; variant: 'primary' | 'ghost' }
 export interface ActionPrompt { type: 'action_prompt'; question: string; actions: PromptAction[] }
 export interface ActionPromptRecord extends ActionPrompt { id: string; status: 'pending' | 'answered' | 'cancelled'; selected?: string }
+
+export const AUTOMATIC_CHOICE_GUIDANCE = '完全控制模式下直接采用你推荐的方案，继续执行并验证，最终交给用户验收。不要等待点击、在正文征求选择或把模型判断当作用户授权。缺少必要信息时先查证，无法取得时说明阻碍。';
+
+export function automaticChoices(mode: string | undefined, options: { isSubAgent?: boolean; readOnlySubAgent?: boolean; hostReadOnly?: boolean; interactionMode?: string }) {
+  return mode === 'fullauto' && options.interactionMode !== 'chat' && !options.isSubAgent && !options.readOnlySubAgent && !options.hostReadOnly;
+}
+
+/** 只解释结构化推荐。没有唯一推荐时交还模型判断，不能把排列顺序当成用户意愿。 */
+function modelDecision(prompt: ActionPrompt) {
+  const primary = prompt.actions.filter(action => action.variant === 'primary');
+  const marked = primary.length ? primary : prompt.actions.filter(action => /[（(【[]\s*(?:推荐|recommended)\s*[）)】\]]\s*$/i.test(action.label));
+  const choice = marked.length === 1 ? marked[0] : prompt.actions.length === 1 ? prompt.actions[0] : undefined;
+  return { success: true, changed: false, result: {
+    type: 'action_prompt_decision', question: prompt.question, authorization: 'answer-only',
+    ...(choice && { value: choice.value, label: choice.label }),
+    text: choice ? `模型自动选择：${choice.label}。请按此方案继续，不增加任何授权。` : '没有唯一推荐项，请依据任务目标自主决定并直接继续，不要重复提问或推断用户已授权。',
+  } };
+}
 export function actionPromptText(prompt: ActionPromptRecord): string {
   const selected = prompt.status === 'answered' ? prompt.actions.find(action => action.value === prompt.selected)?.label : undefined;
   return `Agent提问：${prompt.question}\n${selected ? '用户选择了：' + selected : '未回答或已取消'}\n该选择仅为回答，不提供额外执行权限。`;
@@ -32,9 +50,10 @@ export function restoreActionPrompt(value: unknown): ActionPromptRecord | undefi
 }
 
 /** 选项只回传回答；不会把yes、全部允许等文字转换为工具或预算授权。 */
-export async function executeActionPrompt(value: unknown, request?: (prompt: ActionPrompt) => Promise<string | undefined>, signal?: AbortSignal) {
+export async function executeActionPrompt(value: unknown, request?: (prompt: ActionPrompt) => Promise<string | undefined>, signal?: AbortSignal, automatic = false) {
   signal?.throwIfAborted();
   const prompt = parseActionPrompt(value);
+  if (automatic) return modelDecision(prompt);
   if (!request) return { success: false, error: '当前宿主未接入交互提问，请用普通对话询问；不能默认确认' };
   let cancel: (() => void) | undefined;
   let selected: string | undefined;

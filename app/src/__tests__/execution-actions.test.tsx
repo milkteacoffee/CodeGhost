@@ -38,6 +38,23 @@ test('提问参数有界、唯一；真实回答作为工具结果返回，不�
   }
 });
 
+test('自动决策只用唯一推荐，保留回答边界和停止信号', async () => {
+  const manual = async () => { throw new Error('不应等待用户'); };
+  for (const actions of [[...prompt.actions].reverse(), [{ label: '暂缓', value: 'no' }, { label: '记下（推荐）', value: 'yes' }], [prompt.actions[0]]]) {
+    const answer = await executeActionPrompt({ ...prompt, actions }, manual, undefined, true);
+    assert.equal(answer.result?.value, 'yes');
+    assert.equal(answer.result?.authorization, 'answer-only');
+    assert.equal(answer.result?.type, 'action_prompt_decision');
+  }
+  for (const variant of ['primary', 'ghost']) {
+    const answer = await executeActionPrompt({ ...prompt, actions: prompt.actions.map(action => ({ ...action, variant })) }, manual, undefined, true);
+    assert.equal(answer.result?.value, undefined);
+    assert.match(answer.result?.text ?? '', /自主决定/);
+  }
+  await assert.rejects(executeActionPrompt(prompt, manual, AbortSignal.abort(), true), /abort/i);
+  await assert.rejects(executeActionPrompt({ ...prompt, actions: [] }, manual, undefined, true), /格式无效/);
+});
+
 test('停止可取消未响应宿主，历史导入不恢复pending回调', async () => {
   const controller = new AbortController();
   const waiting = executeActionPrompt(prompt, () => new Promise(() => {}), controller.signal);

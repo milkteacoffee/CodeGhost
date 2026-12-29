@@ -9,6 +9,7 @@ import { visibleResponse } from '../lib/visibleResponse';
 import type { PlanDraft } from './agentTypes';
 import { getAgentSettings } from './agentSettings';
 import { formatSkillDiscovery } from './skillRegistry';
+import { AUTOMATIC_CHOICE_GUIDANCE } from './actionPrompt';
 
 /** 各思考档位的一句话指引，拼进系统提示尾部。键与 PowerLevel 的中文档位一一对应。 */
 const REASONING_GUIDANCE: Record<PowerLevel, string> = {
@@ -30,10 +31,10 @@ export function withReasoningLevel(prompt: string, level: PowerLevel | undefined
  * 追加本地工具约定。这段内容对「模型不要假设有 bash / apply_patch」很关键，
  * 因此放在本模块统一维护，避免执行路径与计划路径各写一份而逐渐分叉。
  */
-export function appendProjectInstructions(prompt: string, instructions?: string, workspacePath?: string): string {
+export function appendProjectInstructions(prompt: string, instructions?: string, workspacePath?: string, automatic = false): string {
   const runtimeGuidance = `CodeGhost 本地工具约定：
 - 以本轮提供的工具定义为准，不要假设其他 Agent 的终端辅助程序已经安装。
-- 需要用户做必要选择时调用action_prompt，提供简短问题和按钮选项，等待真实选择；不要仅在正文问“要不要”后结束。选项回执只是回答，不代替现有写入／费用／系统审批。能在已有授权范围自主完成的工作继续执行，不重复提问。
+- ${automatic ? AUTOMATIC_CHOICE_GUIDANCE : '需要用户做必要选择时调用action_prompt，提供简短问题和按钮选项，等待真实选择；不要仅在正文问“要不要”后结束。选项回执只是回答，不代替现有写入／费用／系统审批。能在已有授权范围自主完成的工作继续执行，不重复提问。'}
 - 文件、命令等操作必须通过本轮协议的原生工具调用返回；不要把工具名、XML/DSML参数或工具JSON写进普通回复来代替调用。普通回复使用Markdown说明结果，代码示例放进代码围栏。
 - 文件编辑优先使用原生 replace_text（局部精确替换）或 write_file（完整写入），先读取现有文件并保留无关内容。不需要通过 shell 查找、安装或调用 apply_patch。
 - 检测程序是否存在使用 command_exists，不要为此执行 which、where 或启动 bash。

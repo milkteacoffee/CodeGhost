@@ -2314,7 +2314,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         onToolCall: (tool, toolResult) => {
           runtime.activity.toolFinished(tool, toolResult);
           runtime.activity.publish({ phase: 'thinking', detail: toolResult.success
-            ? tool.name === 'action_prompt' ? '正在等待模型处理您的选择…' : '工具执行结束，准备下一步'
+            ? tool.name === 'action_prompt' && toolResult.result?.type === 'action_prompt_answer' ? '正在等待模型处理您的选择…' : '工具执行结束，准备下一步'
             : '操作未成功，模型正在处理结果' });
           // Agent 真实改动工作区后立刻通知审查区刷新，不必等下一轮 Git 轮询
           const changes = (toolResult.result as { workspace_changes?: { complete: boolean; total: number } } | undefined)?.workspace_changes;

@@ -19,6 +19,7 @@ import { autonomousExecutionInstructions, createAutonomousExecutionGuard } from 
 import { createLongDevelopment, longDevelopmentGitBlock, longDevelopmentInstructions, longDevelopmentPauseText, requestedDevelopmentDuration,
   LONG_DEVELOPMENT_ARCHIVE_BYTES, LONG_DEVELOPMENT_ROUND_LIMIT, type LongDevelopmentResult } from './longDevelopment';
 import { waitForReadStageRecovery } from './retryWait';
+import { automaticChoices } from './actionPrompt';
 import { createToolFormatRecovery, type ToolFormatRecoveryEvent } from './toolFormatRecovery';
 import type { RequestObservation } from './requestObservation';
 import { prepareToolCommand, prepareToolMcp, type ToolMcpPlan, type ToolCommandPlan, describeTool, executeTool, isHighRiskTool, isMutatingCall, isReadOnlyCall, type ToolCall, type ToolResult } from './tools';
@@ -369,9 +370,12 @@ async function runAdmittedAgent(initialUserMessage: string, input: AgentOptions)
     if (restored.workspaceVersion) {
       const current = await readWorkspaceCodeVersion(input.projectRootPath || input.workspacePath || '');
       if (current.fingerprint !== restored.workspaceVersion.fingerprint) {
-        const answer = await input.onActionPrompt?.({ type: 'action_prompt', question: '检查点之后项目文件发生了变化，旧验证已失效。按当前文件重新读取并验证，还是保留暂停？',
+        input.signal?.throwIfAborted();
+        const automatic = automaticChoices(input.mode ?? input.approvalPolicy, input);
+        const answer = automatic ? 'continue' : await input.onActionPrompt?.({ type: 'action_prompt', question: '检查点之后项目文件发生了变化，旧验证已失效。按当前文件重新读取并验证，还是保留暂停？',
           actions: [{ label: '按当前文件继续', value: 'continue', variant: 'primary' }, { label: '保留暂停', value: 'pause', variant: 'ghost' }] });
         if (answer !== 'continue') throw new Error('RESUME_WORKSPACE_CHANGED: 项目内容已变化，尚未确认恢复，原检查点和改动均保留');
+        if (automatic) initialUserMessage += '\n宿主检测到检查点后文件已变化。请重新读取当前文件并复验，保留已有改动，不沿用旧验证结论。';
       }
     }
     input = { ...input, continuationState: restored.state };
@@ -711,6 +715,7 @@ async function runAgentCore(
             '你是 CodeGhost 的架构模型。只负责分析需求、识别风险并输出一份给执行模型使用的简洁实施蓝图；不得调用工具、不得声称已经修改或验证代码。蓝图应包含目标、关键设计、实施顺序和验收标准。',
             options.projectInstructions,
             options.workspacePath,
+            automaticChoices(mode, options),
           ),
         },
         ...(memoryMessage ? [memoryMessage] : []),
@@ -765,6 +770,7 @@ async function runAgentCore(
       subAgentDelegationGuidance(options)].filter(Boolean).join('\n\n'),
     options.projectInstructions,
     options.workspacePath,
+    automaticChoices(mode, options),
   );
   // 供应商相关提示在请求层逐候选生成，不能存进历史后被故障切换带到另一供应商。
   const executionSystemPrompt = options.interactionMode === 'chat'
@@ -1124,17 +1130,21 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   } = args;
 
   const retry = Boolean(args.planRecord?.parentAttemptId);
+  const automatic = !readOnly && !retry && automaticChoices(policy, args);
   const textOnlyLocal = isTextOnlyLocalModel(args.providerId, args.model);
   const availableTools = textOnlyLocal ? [] : AGENT_TOOL_DEFINITIONS.filter(tool =>
     (args.interactionMode !== 'chat' || tool.name === 'action_prompt')
-    && (tool.name !== 'action_prompt' || Boolean(args.onActionPrompt) && !args.isSubAgent)
+    && (tool.name !== 'action_prompt' || automatic || Boolean(args.onActionPrompt) && !args.isSubAgent)
     &&
     (tool.name !== 'computer_use' || args.computerAllowed && args.executionGrant && !args.isSubAgent && !readOnly && !args.readOnlySubAgent && !retry)
     && (tool.name !== 'complete_subagent_recovery' || !args.isSubAgent && !readOnly && !retry)
     && (tool.name !== 'mcp_code_mode' || getAgentSettings().mcpServers.some(server => server.codeModeReadOnlyTools?.some(name => trustedCodeModeTool(server, server.id + '/' + name))))
     && (tool.name !== SUB_AGENT_DISPATCH_TOOL.name || ((args.subAgentDepth || 0) < MAX_SUB_AGENT_DEPTH && !readOnly && !retry && args.workspacePath)));
-  const toolDefinitions = args.allowedTools?.length
+  const permittedTools = args.allowedTools?.length
     ? availableTools.filter(tool => args.allowedTools?.includes(tool.name)) : availableTools;
+  const toolDefinitions = automatic ? permittedTools.map(tool => tool.name === 'action_prompt'
+    ? { ...tool, description: '直接按你的推荐方案执行，无需提问。如需记录决策，仅将推荐项标为 primary。模型自主选择，不向用户弹卡，不产生任何新授权。' }
+    : tool) : permittedTools;
   const longDevelopment = args.longDevelopment && createLongDevelopment(args.longDevelopment.duration, args.workspacePath || '',
     Boolean(args.workspacePath) && toolDefinitions.some(tool => requiresWorkspaceVerification(tool.name) || tool.name === 'exec_command'));
   const gitBlocked = args.longDevelopment && longDevelopmentGitBlock(args.longDevelopment.request);
@@ -2497,7 +2507,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
             } };
           result = await executeMcpCodeMode(call.arguments.script, context);
           codeModeRemainingCalls = context.remaining;
-        } else result = await executeTool(call, { onActionPrompt: args.onActionPrompt, executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal, toolResultCache, generationApproval: generationPlan, knowledgeApproval: knowledgePlan, onBatchProgress: args.onBatchProgress, preserveInterruptedReceipt, pushApproval, commandApproval, mcpApproval, processTicket });
+        } else result = await executeTool(call, { automaticChoices: automatic, onActionPrompt: args.onActionPrompt, executionMode, workspacePath: args.workspacePath, sessionId: args.sessionId, signal, toolResultCache, generationApproval: generationPlan, knowledgeApproval: knowledgePlan, onBatchProgress: args.onBatchProgress, preserveInterruptedReceipt, pushApproval, commandApproval, mcpApproval, processTicket });
       }
       if (isMutatingCall(call) && call.name !== 'exec_command' && result.changed !== false) {
         planProgress?.invalidateAffected(isGuardedEdit(call, activeStep) ? [call.arguments.path] : undefined);

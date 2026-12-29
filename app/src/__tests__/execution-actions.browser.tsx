@@ -45,7 +45,7 @@ async function run() {
     return new Response('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
   };
   saveAgentSettings({ ...getAgentSettings(), skillsEnabled: true, autoDiscoverSkills: false, autoVerifyAfterEdits: false });
-  window.__interaction.dispatch({ type: 'SET', payload: { providerId: 'deepseek', model: 'DeepSeek V3.2', exec: 'fullauto', modalSettings: false, modalModels: false } });
+  window.__interaction.dispatch({ type: 'SET', payload: { providerId: 'deepseek', model: 'DeepSeek V3.2', exec: 'autoedit', modalSettings: false, modalModels: false } });
   await pause(150);
   const send = async () => {
     const textarea = document.querySelector<HTMLTextAreaElement>('#chatInput')!;
@@ -119,6 +119,17 @@ async function run() {
   window.__interaction.dispatch({ type: 'SET', payload: { sessionId: 'interaction-session-0' } }); await pause(100);
   assert([...document.querySelectorAll<HTMLButtonElement>('.cg-action-prompt-actions button')].every(button => button.disabled), '返回会话恢复了旧回调');
   report.checks.push('切换会话后旧卡只读、不重放选择');
+  window.__interaction.dispatch({ type: 'SET', payload: { exec: 'fullauto' } });
+  await pause(100); choiceTools = 0;
+  const beforeAuto = requests, firstAuto = window.__interaction.read().sessions.work[0].messages.length;
+  await send();
+  await wait(() => requests === beforeAuto + 2 && window.__interaction.read().sessions.work[0].status !== 'run', '完全控制未自主继续');
+  const automatic = window.__interaction.read().sessions.work[0].messages.slice(firstAuto);
+  assert(!automatic.some(item => item.actionPrompt || item.id?.startsWith('action-answer:')), '自动决策出现人工卡片或代答');
+  assert(automatic.some(item => item.activity?.entries.some(entry => entry.label === '模型自主决策' && entry.status === 'completed')), '执行记录未标明模型决策');
+  assert(!automatic.some(item => item.activity?.phase === 'waiting'), '自动决策留下待确认状态');
+  assert(JSON.stringify(bodies[beforeAuto + 1]).includes('模型自动选择：确认记下'), '推荐未返回模型');
+  report.checks.push('完全控制零点击接续，执行记录区分模型判断与人工回答');
   window.__interaction.dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: 'work', id: 'interaction-session-0', patch: { interactionMode: 'chat' } } });
   await pause(100); choiceTools = 0;
   const beforeChat = requests;

@@ -231,6 +231,10 @@ export function createActivityStore(clock: () => number = Date.now, processHandl
         const update = toolActivity(tool);
         const entry: ActivityEntry = { ...(active || { id: ++entrySequence, kind: internal ? 'phase' : 'tool', phase: update.phase,
           label: activityToolLabel(tool), file: update.file, tool: cleanActivityText(tool.name, 64), startedAt: time }), status, finishedAt: time, exitCode, summary, batchFiles, changed };
+        if (success && tool.name === 'action_prompt' && raw.type === 'action_prompt_decision') {
+          entry.label = '模型自主决策';
+          entry.summary = typeof raw.label === 'string' ? '自动选择了推荐方案' : '模型将结合任务继续判断';
+        }
         let entries = previous.entries;
         if (active) {
           const pendingBefore = commandFailures.snapshot();
@@ -332,7 +336,7 @@ export function createActivityStore(clock: () => number = Date.now, processHandl
 export const agentActivities = createActivityStore();
 
 const TOOL_LABELS: Record<string, string> = {
-  action_prompt: '询问用户', mcp_search_tools: '搜索 MCP 工具', remove_empty_dir: '清理空目录',
+  action_prompt: '处理方案选择', mcp_search_tools: '搜索 MCP 工具', remove_empty_dir: '清理空目录',
   read_skill: '读取技能',
   web_fetch: '抓取网页',
   dispatch_subagents: '分发子任务',
@@ -358,6 +362,7 @@ export function toolActivity(tool: { name: string; arguments: Record<string, unk
   const file = typeof tool.arguments.path === 'string'
     ? cleanActivityText(tool.arguments.path) : undefined;
   if (verification) return { phase: 'verifying', detail: '正在执行项目验证' };
+  if (tool.name === 'action_prompt') return { phase: 'thinking', detail: '正在处理方案选择' };
   if (tool.name === 'write_knowledge') return { phase: 'coding', detail: '正在保存已确认的长期知识', file };
   if (['search_knowledge', 'read_knowledge'].includes(tool.name)) return { phase: 'reading', detail: '正在查阅项目知识', file };
   if (tool.name === 'transcribe_audio') return { phase: 'thinking', detail: '正在转写音频（已单次审批，可能计费）' };
