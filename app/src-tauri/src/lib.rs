@@ -1,6 +1,10 @@
 mod account;
 mod browsers;
+mod html_file_runtime;
+#[cfg(windows)]
+mod html_file_native;
 mod embedded_browser;
+mod embedded_browser_visual;
 #[cfg(windows)]
 mod embedded_browser_native;
 #[cfg(windows)]
@@ -998,8 +1002,14 @@ pub fn run() {
             #[cfg(windows)]
             if window.label() == "main" {
                 match event {
-                    tauri::WindowEvent::Destroyed => embedded_browser_native::close(),
-                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => embedded_browser_native::hide(),
+                    tauri::WindowEvent::Destroyed => {
+                        embedded_browser_native::close();
+                        html_file_native::close();
+                    }
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+                        embedded_browser_native::hide();
+                        html_file_native::hide();
+                    }
                     _ => {}
                 }
             }
@@ -1048,7 +1058,9 @@ pub fn run() {
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             system_voice_input::recognize_voice_input,
             system_voice_input::finish_voice_input,
+            html_file_runtime::html_file_preview,
             embedded_browser::embedded_browser_command,
+            embedded_browser_visual::embedded_browser_visual,
             local_file_browser::local_file_browser,
             desktop_companion::desktop_companion_action,
             persistent_kv::persistent_kv_get,

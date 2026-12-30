@@ -2,7 +2,8 @@ import { getExecutionPreferences, executionPreferenceOptions } from '../api/exec
 // ══════════════════════════════════════════════════
 // 中栏：Agent 对话区 + 输入控制区
 // ══════════════════════════════════════════════════
-import type { SummaryTargetRef } from './ConversationSummary';
+import { ListTree } from 'lucide-react';
+import { ErrorBoundary } from './ErrorBoundary';
 import { lazy, Suspense, type ReactNode, useImperativeHandle, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { useAppState, useAppDispatch, useAppSnapshot, useToast, formatSessionTime } from '../store/store';
@@ -183,6 +184,7 @@ function curSession(state: { mode: string; sessionId: string; sessions?: Record<
 }
 
 const FirstModelConnection = lazy(() => import('./FirstModelConnection'));
+const ConversationDirectory = lazy(() => import('./ConversationDirectory').then(module => ({ default: module.ConversationDirectory })));
 
 function selectedModelRoute(state: { providerId: string; model: string; modelSelectionExplicit: boolean }, profile?: CustomAgentProfile) {
   // 已有会话保留 Agent 默认配置；只有用户明确选模才覆盖它。
@@ -259,7 +261,7 @@ async function compactSession(options: {
   }
 }
 
-export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?: SummaryTargetRef; projectDraftRef?: React.RefObject<((path: string) => void) | null> }) {
+export function Chat({ projectDraftRef }: { projectDraftRef?: React.RefObject<((path: string) => void) | null> }) {
   const state = useAppState(['mode', 'sessionId', 'sessions', 'draftKind', 'draftEntryKind', 'draftRevision', 'draftWorkspacePath', 'chips',
     'providerId', 'model', 'modelSelectionExplicit', 'thinking', 'power', 'exec', 'ctxUsed', 'ctxMax',
     'defaultWorkspacePath', 'recentWorkspacePaths', 'workspaceRevision', 'draftSeed', 'modalSettings', 'modelPanelOpen']);
@@ -323,10 +325,6 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const latestControl = useRef<ChatLatestHandle>(null);
   const quoteRequest = useRef<AbortController | null>(null);
   const [quoteTarget, setQuoteTarget] = useState<{ index: number; messageId?: string; sessionId: string; mode: Mode }>();
-  useImperativeHandle(summaryTargetRef, () => (sessionId, index, message) => {
-    if (sessionId !== s.id || s.messages[index] !== message) return;
-    setQuoteTarget({ index, messageId: message.id, sessionId, mode: state.mode as Mode });
-  }, [s.id, s.messages, state.mode]);
   useEffect(() => () => { quoteRequest.current?.abort(); }, [state.mode, s.id, s.workspacePath]);
   const targetMatches = quoteTarget && quoteTarget.sessionId === s.id && quoteTarget.mode === state.mode
     && Boolean(s.messages[quoteTarget.index]) && s.messages[quoteTarget.index].id === quoteTarget.messageId;
@@ -534,6 +532,8 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const queueWorker = useRef(false);
   const [draggingAttachments, setDraggingAttachments] = useState(false);
   const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const sessionMenuButton = useRef<HTMLButtonElement>(null);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [worktreeBranch, setWorktreeBranch] = useState('');
@@ -575,6 +575,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
   useEffect(() => {
     setSessionMenuOpen(false);
+    setDirectoryOpen(false);
     setProjectPickerOpen(false);
     setWorkspaceMenuOpen(false);
     setWorkspaceFailure(null);
@@ -3089,12 +3090,17 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             updateDraftText('/resume checkpoint:' + id); return true;
           }} />
         <div className="session-menu-wrap" ref={sessionMenuRef}>
-          <Tooltip label="更多会话操作" description={hasSession ? '复制、导出或归档当前会话。' : '开始会话后可使用复制、导出和归档。'} status={hasSession ? 'ready' : 'disabled'} placement="bottom">
-            <button className="icon-btn" aria-label="更多会话操作" aria-expanded={sessionMenuOpen} disabled={!hasSession} onClick={() => { setSessionMenuOpen(open => !open); }}>
+          <Tooltip label="更多会话操作" description={hasSession ? '查看对话目录、复制、导出或归档当前会话。' : '开始会话后可使用复制、导出和归档。'} status={hasSession ? 'ready' : 'disabled'} placement="bottom">
+            <button ref={sessionMenuButton} className="icon-btn" aria-label="更多会话操作" aria-haspopup="menu" aria-expanded={sessionMenuOpen} disabled={!hasSession} onClick={() => { setSessionMenuOpen(open => !open); }}>
               <I name="i-more" size={14} />
             </button>
           </Tooltip>
           {hasSession && sessionMenuOpen && <div className="session-menu" ref={sessionMenuPanelRef} role="menu" aria-label="会话操作">
+              <Tooltip label="对话目录" description="按产物、附件、执行记录和用户请求定位原消息。" placement="left">
+                <button type="button" className="session-menu-item" role="menuitem" aria-haspopup="dialog" onClick={() => { setSessionMenuOpen(false); setDirectoryOpen(true); }}>
+                  <ListTree size={14} aria-hidden="true" />对话目录
+                </button>
+              </Tooltip>
               <Tooltip label={s.workspaceKind === 'project' ? '更换归属项目' : '归入项目对话'} description="选择目标项目，保留全部对话记录。" placement="left"><button type="button" className="session-menu-item" role="menuitem" disabled={sessionSending || isArchived} onClick={() => { setProjectPickerOpen(true); setSessionMenuOpen(false); }}><I name="i-folder" size={14} />{s.workspaceKind === 'project' ? '更换归属项目' : '归入项目对话'}</button></Tooltip>
               {s.workspaceKind === 'project' && <Tooltip label="移到普通对话" description="只调整侧栏分类，保留此对话和项目目录。" placement="left"><button type="button" className="session-menu-item" role="menuitem" disabled={sessionSending || isArchived} onClick={() => { dispatch({ type: 'UPDATE_SESSION', payload: { id: s.id, patch: { workspaceKind: 'default' } } }); setSessionMenuOpen(false); }}><I name="i-chat" size={14} />移到普通对话</button></Tooltip>}
               <Tooltip label="复制为新会话" description="复制完整上下文和项目文件夹绑定，创建可独立继续的会话分支。" placement="left"><button className="session-menu-item" role="menuitem" onClick={duplicateSession}><I name="i-share" size={14} />复制为新会话</button></Tooltip>
@@ -3225,6 +3231,13 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         onPause={(id, paused) => setRequestQueue(items => items.map(item =>
           item.id === id && !item.starting && !isArchived ? { ...item, paused,
             context: paused ? item.context : { ...item.context, route: conversationRoute } } : item))} />
+      {hasSession && directoryOpen && <ErrorBoundary><Suspense fallback={<p role="status">正在加载对话目录…</p>}>
+        <ConversationDirectory messages={s.messages} menuButton={sessionMenuButton} onDismiss={() => setDirectoryOpen(false)}
+          onLocate={index => {
+            setDirectoryOpen(false);
+            setQuoteTarget({ index, messageId: s.messages[index].id, sessionId: s.id, mode: state.mode as Mode });
+          }} />
+      </Suspense></ErrorBoundary>}
       {taskSettingsOpen && <TaskExecutionSettings key={'settings:' + draftKey} value={taskExecution}
         onClose={() => setTaskSettingsOpen(false)} onSave={saveTaskExecution} />}
       <ComposerFrame archived={isArchived} landing={firstConversation}>

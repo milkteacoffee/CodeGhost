@@ -6,7 +6,7 @@ use windows::{
     Win32::Foundation::E_FAIL,
 };
 
-unsafe fn text(
+pub(crate) unsafe fn text(
     read: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>,
 ) -> windows::core::Result<String> {
     let mut value = PWSTR::null();
@@ -205,7 +205,7 @@ unsafe fn install_status(
     )
 }
 
-unsafe fn install_restrictions(
+pub(crate) unsafe fn install_restrictions(
     core: &ICoreWebView2,
     owner: &str,
     generation: u64,

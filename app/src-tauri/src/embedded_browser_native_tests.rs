@@ -6,6 +6,8 @@ use std::{
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 #[path = "embedded_browser_native_test_support.rs"]
 mod support;
+#[path = "embedded_browser_visual_journeys.rs"]
+mod visual;
 use support::{
     ask, assert_native_surface_visible, capture, evaluate, external_failure_without_launch,
     fixture_server, public_website_check, until,
@@ -70,8 +72,16 @@ fn journeys(app: &AppHandle, origin: &str) {
     until(app, owner, |view| {
         view.phase == BrowserPhase::Ready && view.title == "Website Two"
     });
+    evaluate(app, "window.beforeReload=true", true);
     ask(app, owner, BrowserAction::Reload, None, false);
-    until(app, owner, |view| view.phase == BrowserPhase::Ready);
+    until(app, owner, |view| {
+        view.phase == BrowserPhase::Ready
+            && evaluate(
+                app,
+                "window.beforeReload === undefined && document.readyState === 'complete'",
+                true,
+            ) == true
+    });
     ask(app, owner, BrowserAction::Layout, None, true);
     assert!(ask(app, owner, BrowserAction::Snapshot, None, false).visible);
     app.get_webview_window("main")
@@ -88,6 +98,7 @@ fn journeys(app: &AppHandle, origin: &str) {
     );
     ask(app, owner, BrowserAction::Layout, None, false);
     assert!(!ask(app, owner, BrowserAction::Snapshot, None, false).visible);
+    visual::journeys(app, owner, &format!("{origin}/two"));
     evaluate(app, &format!("window.open('{origin}/one');true"), true);
     let popup = until(app, owner, |view| view.popup_url.is_some());
     assert_eq!(popup.popup_url, Some(format!("{origin}/one")));

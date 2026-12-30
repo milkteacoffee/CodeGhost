@@ -143,7 +143,7 @@ function WorkbenchTopBar() {
           {resourceError && <span className="resource-error" title={resourceError}>资源不可用</span>}
         </Popover.Content>
       </Popover.Root>
-      {!firstConversation && state.sideTab !== 'tasks' && <Tooltip label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} description="查看工作区文件、对话摘要或网页预览。" placement="bottom">
+      {!firstConversation && state.sideTab !== 'tasks' && <Tooltip label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} description="查看工作区文件或网页预览。" placement="bottom">
         <button type="button" className="icon-btn" aria-label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} aria-expanded={!state.reviewCollapsed} aria-controls="review-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'right', exclusive: window.innerWidth <= 900 } })}>
           <I name="i-panel-right" size={18} />
         </button>

@@ -45,8 +45,50 @@ try {
     assert.equal(await frame.locator('img').evaluate(node => node.complete && node.naturalWidth === 1), true);
     assert.equal(await frame.locator('a').getAttribute('href'), null);
     assert.equal(await page.evaluate(() => window.__unsafeExecuted), undefined);
+    assert((await page.locator('iframe').boundingBox()).height > 720);
     assert.equal(await page.locator('iframe').getAttribute('sandbox'), ''); assert.deepEqual(report.external, []);
     await page.screenshot({ path: path.join(out, 'main-html-preview.png') });
+  });
+  await check('交互预览仅显式启动，脚本不进入主窗口，停止与切换均关闭独立页面', async () => {
+    await page.getByRole('button', { name: '动态页' }).click();
+    const run = page.getByRole('button', { name: '运行预览' });
+    await run.waitFor();
+    assert.equal(await page.evaluate(() => window.__htmlFixture.scriptReads), 0);
+    assert.equal(await page.frameLocator('iframe').locator('script').count(), 0);
+    await run.click();
+    await page.waitForFunction(() => window.__htmlFixture.runtime.some(r => r.action === 'layout'));
+    const start = await page.evaluate(() => window.__htmlFixture.runtime[0]);
+    assert.equal(start.action, 'start');
+    assert(start.bounds.height > 720);
+    assert(!start.html.includes('src="render.js"'));
+    assert.equal(await page.locator('iframe').count(), 0);
+    // Independently check the prepared script and defer order in a fresh
+    // browser context. Native WebView2 command responses above are fixtures.
+    const separate = await browser.newPage();
+    await separate.setContent(start.html);
+    assert.equal(await separate.locator('canvas').evaluate(c => c.getContext('2d').getImageData(5, 5, 1, 1).data[3]), 255);
+    await separate.close();
+    await page.getByRole('button', { name: '停止预览' }).click();
+    await page.locator('iframe').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.__htmlFixture.runtime.at(-1)), { action: 'close', owner: start.owner });
+    await run.click();
+    await page.waitForFunction(() => window.__htmlFixture.runtime.filter(r => r.action === 'start').length === 2);
+    await page.getByRole('button', { name: '网页', exact: true }).click();
+    await page.waitForFunction(() => window.__htmlFixture.runtime.filter(r => r.action === 'close').length === 2);
+    assert.notEqual(await page.evaluate(() => window.__htmlFixture.runtime.at(-1).owner), start.owner);
+  });
+  await check('交互预览拒绝授权外脚本及伪装后缀', async () => {
+    assert.deepEqual(await page.evaluate(async () => {
+      const paths = [], errors = [];
+      for (const src of ['https://outside.invalid/x.js', '../x.js', 'x.js.txt', 'file:///x.js']) {
+        try {
+          await window.__htmlFixture.prepareInteractiveDocument('<script src="' + src + '"></script>', {
+            path: 'index.html', loadText: path => { paths.push(path); throw Error('outside'); },
+          });
+        } catch { errors.push(src); }
+      }
+      return { paths, rejected: errors.length };
+    }), { paths: [], rejected: 4 });
   });
   await check('预览/源码切换、刷新和本机浏览器入口', async () => {
     await page.getByRole('button', { name: '源码', exact: true }).click(); await page.getByRole('region', { name: '文件内容（本页行号）' }).waitFor();

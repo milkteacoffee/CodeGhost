@@ -51,8 +51,15 @@ export interface HtmlPreviewAssets {
   signal?: AbortSignal;
 }
 
-/** 仅把有界、目录授权内的CSS和位图内联；不执行脚本、不自动请求外网。 */
-export async function prepareHtmlPreview(source: string, assets: HtmlPreviewAssets): Promise<{ html: string; notices: string[] }> {
+export interface PreparedHtml {
+  html: string;
+  notices: string[];
+  /** Never set as the host iframe's srcDoc. Only the separate WebView2 may receive this document. */
+  interactive?: string;
+}
+
+/** 静态预览仅把有界、目录授权内的 CSS 和位图内联。 */
+export async function prepareHtmlPreview(source: string, assets: HtmlPreviewAssets): Promise<PreparedHtml> {
   assets.signal?.throwIfAborted();
   const started = Date.now();
   const check = () => {
@@ -85,7 +92,7 @@ export async function prepareHtmlPreview(source: string, assets: HtmlPreviewAsse
       const css = reserve(await loadPreviewText(request => assets.loadText!(path, request), { limit: MAX_ASSET_BYTES, signal: assets.signal }));
       const style = document.createElement('style');
       // CSS中的外部资源仍由CSP阻断，不能把地址变成具有应用权限的请求。
-      style.textContent = css; link.replaceWith(style);
+      style.textContent = css.replace(/<\/style/gi, '<\\/style'); link.replaceWith(style);
     } catch { notices.add('部分样式或资源未载入，可用本机浏览器查看'); link.remove(); }
     assets.signal?.throwIfAborted();
   }
@@ -103,7 +110,37 @@ export async function prepareHtmlPreview(source: string, assets: HtmlPreviewAsse
     }
   }
   // 净化只作为辅助；空sandbox和最前置CSP共同隔离应用权限及所有网络请求。
-  const sanitized = sanitizePreviewHtml(document.documentElement.outerHTML);
+  const markup = document.documentElement.outerHTML;
+  const sanitized = sanitizePreviewHtml(markup);
+  const dynamic = Array.from(document.scripts).some(script =>
+    /^(?:module|(?:text|application)\/(?:java|ecma)script)?$/i.test(script.type.trim()))
+    || sanitized.removed.some(label => label.startsWith('内联事件'));
   const csp = `${PREVIEW_CSP}; navigate-to 'none'; frame-src 'none'; connect-src 'none'`;
-  return { html: `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer">${sanitized.html}`, notices: [...notices] };
+  return { html: `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer">${sanitized.html}`,
+    notices: [...notices], interactive: dynamic ? markup : undefined };
+}
+
+/** Resolve local script files only after a user starts an interactive preview. */
+export async function prepareInteractiveDocument(markup: string, assets: HtmlPreviewAssets): Promise<string> {
+  const document = new DOMParser().parseFromString(markup, 'text/html');
+  const scripts = document.querySelectorAll<HTMLScriptElement>('script[src]');
+  const started = Date.now();
+  if (scripts.length > MAX_ASSETS) throw new Error('脚本过多，请用本机浏览器打开');
+  let remaining = MAX_ASSET_BYTES;
+  for (const script of scripts) {
+    const source = script.getAttribute('src') ?? '';
+    let path: string;
+    try { path = previewResourcePath(assets.path, source); }
+    catch { throw new Error('无法加载外部脚本，请用本机浏览器打开'); }
+    if (!assets.loadText || !/\.m?js$/i.test(path) || script.hasAttribute('integrity')) {
+      throw new Error('脚本需要完整浏览器环境，请用本机浏览器打开');
+    }
+    if (Date.now() - started > PREVIEW_TIMEOUT_MS) throw new Error('脚本读取超时，请重试');
+    const code = await loadPreviewText(request => assets.loadText!(path, request), { limit: remaining, signal: assets.signal });
+    remaining -= new TextEncoder().encode(code).length;
+    script.removeAttribute('src');
+    script.textContent = code.replace(/<\/script/gi, '<\\/script');
+    if (script.defer && !script.async && script.type !== 'module') document.body.append(script);
+  }
+  return document.documentElement.outerHTML;
 }

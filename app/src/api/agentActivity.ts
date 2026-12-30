@@ -357,6 +357,15 @@ const TOOL_LABELS: Record<string, string> = {
 
 /** 双端共用中文动作名，命令参数不进入标题。 */
 export function activityToolLabel(tool: ActivityTool): string {
+  if (tool.name === 'web_view') {
+    switch (tool.arguments.action) {
+      case 'search': return '搜索网页';
+      case 'navigate': return '打开网页 ' + webHost(tool.arguments.url);
+      case 'scroll': return '网页翻页';
+      case 'back': return '网页后退';
+      default: return '查看网页';
+    }
+  }
   if (tool.name === 'web_fetch') return `抓取网页 ${webHost(tool.arguments.url)}`;
   const label = TOOL_LABELS[tool.name] || cleanActivityText(tool.name, 64);
   // 不复制命令参数、源码、标准输出或原始错误，避免活动记录额外留存凭据。

@@ -4,7 +4,6 @@ import './components/appearance-settings.css';
 import './styles/workspace-six.css';
 import './styles/desktop.css';
 import './styles/desktop-panels.css';
-import type { SummaryTarget } from './components/ConversationSummary';
 import { useSystemAppearance } from './components/useSystemAppearance';
 // ══════════════════════════════════════════════════
 // CodeGhost · 根组件
@@ -125,7 +124,6 @@ export function Shell() {
   const left = usePanelWidth('left');
   const right = usePanelWidth('right');
   const projectDraftRef = useRef<(path: string) => void>(null);
-  const summaryTargetRef = useRef<SummaryTarget>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState(() => ({ width: window.innerWidth }));
   useEffect(() => {
@@ -202,12 +200,12 @@ export function Shell() {
         {automationActive && <ErrorBoundary><Suspense fallback={<main className="min-w-0 flex-1 bg-canvas p-8 text-muted" role="status">正在打开自动化工作台…</main>}><AutomationDashboard /></Suspense></ErrorBoundary>}
         {/* 保持聊天挂载，避免页面切换丢失草稿、打断执行或重建工具审查状态。 */}
         <div id="conversation-workspace" hidden={automationActive} inert={automationActive} className={automationActive ? 'hidden' : 'flex min-h-0 min-w-0 flex-1'}>
-        <div className="cg-conversation-primary"><StableChat projectDraftRef={projectDraftRef} summaryTargetRef={summaryTargetRef} /></div>
+        <div className="cg-conversation-primary"><StableChat projectDraftRef={projectDraftRef} /></div>
         {reviewVisible && <>
           <PanelResizer side="right" width={panels.right} limits={rightLimits} onWidth={right.setWidth} onCommit={right.commitWidth} />
         </>}
         {!firstConversation && <div className={state.reviewCollapsed ? 'companion-host' : 'review-column'} id="review-panel">
-          <StableRightPanel summaryTargetRef={summaryTargetRef} active={reviewVisible} />
+          <StableRightPanel active={reviewVisible} />
         </div>}
         </div>
       </WorkbenchLayout>

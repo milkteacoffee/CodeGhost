@@ -45,6 +45,44 @@ const options: AgentOptions = { providerId: 'deepseek', model: 'DeepSeek V3.2', 
 const command = (name: string): ToolCall[] => [{ name: 'exec_command', arguments: { cmd: 'fixture', args: [name], cwd: 'D:/outside' } }];
 const reset = () => { nativeCalls.length = 0; requestBodies.length = 0; };
 
+{
+  const { authorizeWebView } = await import('../api/webViewTool');
+  const { emptyBrowserSnapshot } = await import('../api/embeddedBrowser');
+  const sessionId = 'visual-test';
+  const visual = { ...options, sessionId, model: 'test-vision', allowedTools: ['web_view', 'read_file'] };
+  const observe = [{ name: 'web_view', arguments: { action: 'observe' } }];
+  const png = 'iVBORw0KGgo=';
+  let captures = 0;
+  const revoke = authorizeWebView(sessionId, {
+    visible: () => true, navigate: async () => false,
+    snapshot: async () => ({ ...emptyBrowserSnapshot('test'), phase: 'ready', visible: true, url: 'https://example.org/' }),
+    capture: async ({ url }) => { captures++; return { url, imageBase64: png, width: 320, height: 480 }; },
+  });
+  for (const override of [{ model: 'test-text' }, { sessionId: 'another' }, { readOnlySubAgent: true },
+    { interactionMode: 'chat' as const }, { allowedTools: ['read_file'] }]) {
+    reset();
+    replies = [observe, '未查看'];
+    await runAgent('查看已授权网页', { ...visual, ...override });
+    assert.doesNotMatch(JSON.stringify(requestBodies[0]), /"name":"web_view"/);
+    assert.equal(captures, 0);
+  }
+  reset();
+  replies = [observe, '查看完成'];
+  const result = await runAgent('查看已授权网页', visual);
+  assert.match(JSON.stringify(requestBodies[0]), /"name":"web_view"/);
+  assert.equal(captures, 1);
+  assert.match(JSON.stringify(requestBodies[1]), /web_observation/);
+  assert.ok(JSON.stringify(requestBodies[1]).includes(png));
+  assert.ok(!JSON.stringify(result).includes(png));
+  reset();
+  replies = [observe, '停止查看'];
+  await runAgent('查看已授权网页', { ...visual, onModelRequest: () => { if (captures === 2) revoke(); } });
+  assert.equal(captures, 2);
+  assert.ok(!JSON.stringify(requestBodies).includes(png));
+  revoke();
+  reset();
+}
+
 const { persistentStorage } = await import('../api/persistentKv');
 persistentStorage.setItem('codeghost.prefs.v1', JSON.stringify({ personalization: {
   enabled: true, name: '小幽', address: '极客', frequency: 'quiet', style: 'mentor', dialect: 'sichuan', customPrompt: '先说明结论',

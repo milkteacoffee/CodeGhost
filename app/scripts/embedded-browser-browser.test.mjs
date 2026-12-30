@@ -16,6 +16,32 @@ let server, browser, page;
 const check = async (name, operation) => { await operation(); report.checks.push(name); };
 const fixture = operation => page.evaluate(operation);
 const button = name => page.getByRole('button', { name, exact: true });
+const switchSession = async sessionId => {
+  await page.evaluate(sessionId => window.__embeddedBrowserFixture.change({ sessionId }), sessionId);
+  await page.waitForFunction(sessionId => window.__embeddedBrowserFixture.sessionId === sessionId, sessionId);
+};
+const operate = (args, sessionId = 'session-a') => page.evaluate(({ args, sessionId }) =>
+  window.__embeddedBrowserFixture.operateWebView(args, sessionId), { args, sessionId });
+const denied = async (args = { action: 'observe' }, sessionId) => {
+  const count = await fixture(() => window.__embeddedBrowserFixture.visuals.length);
+  const response = await operate(args, sessionId);
+  assert.equal(response.success, false);
+  assert.equal(response.images, undefined);
+  assert.equal(await fixture(() => window.__embeddedBrowserFixture.visuals.length), count);
+};
+const pictured = async args => {
+  const result = await operate(args);
+  assert.equal(result.success, true, result.error);
+  assert.equal(result.images.length, 1);
+  assert.match(result.images[0], /^data:image\/png;base64,iVBORw0KGgo/);
+  const snapshot = await fixture(() => window.__embeddedBrowserFixture.state);
+  const frame = await fixture(() => window.__embeddedBrowserFixture.visuals.at(-1));
+  assert.equal(frame.owner, snapshot.owner);
+  assert.equal(frame.url, snapshot.url);
+  assert.equal(frame.action, args.action === 'scroll' ? 'scroll' : 'observe');
+  assert.equal(frame.direction, args.direction);
+  return frame.url;
+};
 const actCount = action => fixture(() => window.__embeddedBrowserFixture.calls).then(calls => calls.filter(call => call.action === action).length);
 const visible = async expected => page.waitForFunction(expected => window.__embeddedBrowserFixture.state.visible === expected, expected);
 const open = async address => { await page.getByLabel('网站地址', { exact: true }).fill(address); await button('打开').click(); };
@@ -27,8 +53,9 @@ try {
   server = await createServer({ root: environment.appRoot, configFile: false, envDir: false, publicDir: false,
     plugins: [react()], appType: 'custom', cacheDir: path.join(output, 'vite-cache'),
     optimizeDeps: { entries: [path.join(environment.appRoot, 'src/__tests__/embedded-browser.browser.tsx')],
-      include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', '@tauri-apps/api/core', '@tauri-apps/api/event', '@tauri-apps/plugin-http'] },
-    resolve: { alias: { '@generated/version-history': environment.versionHistory } }, server: { host: '127.0.0.1', port: 0, strictPort: true } });
+      include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', '@tauri-apps/api/core', '@tauri-apps/api/event', '@tauri-apps/plugin-http',
+        '@radix-ui/react-popover', '@tauri-apps/plugin-dialog', 'lucide-react', 'react-markdown', 'react-resizable-panels', 'remark-gfm'] },
+    resolve: { alias: { '@generated/version-history': environment.versionHistory } }, server: { host: '127.0.0.1', port: 0, strictPort: true, hmr: false, watch: null } });
   server.middlewares.use('/embedded-browser-preview', async (_request, response, next) => {
     try {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -116,6 +143,67 @@ try {
     const count = await actCount('navigate'); await button('在当前栏打开新链接').click();
     assert.equal(await actCount('navigate'), count + 1);
     await fixture(() => Object.assign(window.__embeddedBrowserFixture.state, { notice: null, popupUrl: null }));
+  });
+  await check('视觉检索默认关闭，仅限用户开启的当前对话，不采集本地网页', async () => {
+    await switchSession('session-a');
+    assert.equal(await button('视觉检索').getAttribute('aria-pressed'), 'false');
+    await denied();
+    const count = await actCount('navigate');
+    await denied({ action: 'navigate', url: 'https://example.org/' });
+    await button('视觉检索').click();
+    assert.equal(await button('停止视觉检索').getAttribute('aria-pressed'), 'true');
+    await denied({ action: 'observe' }, 'session-b');
+    await denied({ action: 'navigate', url: 'http://localhost:3000/' });
+    assert.equal(await actCount('navigate'), count);
+    await open('localhost:3000/local-preview');
+    await page.getByText('网页已加载', { exact: true }).waitFor();
+    await denied();
+    assert.equal(await fixture(() => window.__embeddedBrowserFixture.visuals.length), 0);
+  });
+  await check('从工具动态导航、观察、必应搜索、双向翻页和返回与网页地址同步', async () => {
+    const url = 'https://example.org/articles/first?section=2';
+    assert.equal(await pictured({ action: 'navigate', url }), url);
+    await page.waitForFunction(url => document.querySelector('#website-address').value === url, url);
+    assert.equal(await pictured({ action: 'observe' }), url);
+    const query = '界面设计 & C++';
+    const searchUrl = new URL(await pictured({ action: 'search', query }));
+    assert.equal(searchUrl.origin + searchUrl.pathname, 'https://www.bing.com/search');
+    assert.equal(searchUrl.searchParams.get('q'), query);
+    await denied({ action: 'scroll', direction: 'right' });
+    for (const direction of ['down', 'up']) assert.equal(await pictured({ action: 'scroll', direction }), searchUrl.href);
+    assert.equal(await pictured({ action: 'back' }), url);
+    await capture('browser-vision-enabled');
+  });
+  await check('停止授权丢弃在途截图，再次开启不会接收上次截图', async () => {
+    await fixture(() => { window.__embeddedBrowserFixture.holdFrame = true; });
+    const pending = operate({ action: 'observe' });
+    await page.waitForFunction(() => !!window.__embeddedBrowserFixture.releaseFrame);
+    await button('停止视觉检索').click();
+    await denied();
+    await button('视觉检索').click();
+    await fixture(() => window.__embeddedBrowserFixture.releaseFrame());
+    const response = await pending;
+    assert.equal(response.success, false);
+    assert.equal(response.images, undefined);
+    await pictured({ action: 'observe' });
+  });
+  await check('切换会话、切出网页标签、收起面板时撤销授权，临时弹窗遮挡时停止采集', async () => {
+    await button('打开设置确认').click(); await visible(false); await denied();
+    await button('关闭确认窗口').click(); await visible(true);
+    await switchSession('session-b');
+    await denied(); await denied({ action: 'observe' }, 'session-b');
+    await switchSession('session-a'); await denied();
+    await button('视觉检索').click(); await pictured({ action: 'observe' });
+    await page.getByRole('tab', { name: '工作区文件' }).click(); await visible(false); await denied();
+    await page.getByRole('tab', { name: '网页预览' }).click(); await visible(true); await denied();
+    await button('视觉检索').click(); await pictured({ action: 'observe' });
+    await fixture(() => window.__embeddedBrowserFixture.change({ active: false })); await visible(false); await denied();
+    await fixture(() => window.__embeddedBrowserFixture.change({ active: true })); await visible(true); await denied();
+    await button('视觉检索').click(); await pictured({ action: 'observe' });
+    await button('关闭网页并清除浏览会话').click();
+    await page.getByText('网页与本地预览', { exact: true }).waitFor();
+    await denied({ action: 'navigate', url: 'https://example.org/' });
+    assert.equal(await button('视觉检索').getAttribute('aria-pressed'), 'false');
   });
   await check('网页文档已显示时慢资源不会触发整页停止，仍可手动停止或刷新', async () => {
     await fixture(() => { Object.assign(window.__embeddedBrowserFixture, { fastTimeout: true, complete: false, documentReady: true }); });

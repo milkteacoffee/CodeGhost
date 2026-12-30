@@ -95,7 +95,12 @@
 .browser-error { color: var(--danger); }
 .browser-notice { color: var(--ink-2); background: var(--surface-2); }
 .browser-inline-action { display: block; padding: 5px 0 0; color: var(--content-link); text-align: left; text-decoration: underline; }
-.browser-privacy { flex: none; padding: 6px 11px; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; border-top: 1px solid var(--hairline); max-height: 30%; overflow: auto; }
+.browser-access { flex: none; display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 6px; padding: 6px 10px; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.6; border-top: 1px solid var(--hairline); max-height: 30%; overflow: auto; }
+.browser-vision { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 0 5px; border-radius: 5px; color: var(--ink-2); }
+.browser-vision:disabled { opacity: .55; }
+.browser-vision:enabled:hover, .browser-vision[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.browser-privacy summary { min-height: 24px; }
+.browser-privacy[open] { flex-basis: 100%; }
 .browser-privacy summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
 .browser-privacy summary::-webkit-details-marker { display: none; }
 .browser-privacy summary > svg:last-child { margin-left: auto; }

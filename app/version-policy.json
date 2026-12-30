@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.10",
+  "sourceVersion": "0.0.6.11",
   "sourceDate": "2026-12-30",
-  "sourceTitle": "项目搜索跨文件选取引用，主题即时预览，统一设置图标和工作台交互"
+  "sourceTitle": "支持本地 HTML 交互预览和网页视觉检索，对话目录移至会话菜单"
 }

@@ -89,12 +89,15 @@ pub(crate) fn close() {
     }
 }
 
+pub(crate) fn layout_visible(session: &BrowserSession) -> bool {
+    session.snapshot.visible && session.last_layout.elapsed() < Duration::from_secs(3)
+}
+
 fn apply_layout(session: &mut BrowserSession) -> windows::core::Result<()> {
     let Some(controller) = &session.controller else {
         return Ok(());
     };
-    let visible =
-        session.snapshot.visible && session.last_layout.elapsed() < Duration::from_secs(3);
+    let visible = layout_visible(session);
     if let (Some(bounds), Some(host)) = (&session.bounds, &session.host) {
         unsafe {
             controller.SetBounds(RECT {

@@ -69,14 +69,16 @@ await context.route('**/*',route=>{if(new URL(route.request().url()).origin===or
 await context.addInitScript({content:'('+interactionBackendFixture.toString()+')();('+supplement.toString()+')();'});
 const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',error=>report.errors.push(error.message));
 let phase='startup';const progress=setInterval(()=>{void writeFile(path.join(out,'phase.json'),JSON.stringify({phase,at:new Date().toISOString()}));},5000);
-const visual = process.argv.includes('--visual');
+const directory = process.argv.includes('--directory');
+const visual = directory || process.argv.includes('--visual');
 const six = visual || process.argv.includes('--workbench-six');
 if (!six) await page.coverage.startJSCoverage({resetOnNavigation:false});
 try{
   await page.goto(origin);const input=page.locator('#chatInput.cg-composer-editor');await input.waitFor();
   if (visual) {
     const { checkConversationLayout } = await import('./conversation-layout-checks.mjs');
-    await checkConversationLayout(page, out);
+    await checkConversationLayout(page, out, { directoryOnly: directory });
+    if (directory) report.checks.push('工作面板双栏切换、会话目录、消息跳转、分页与焦点返回');
     assert.deepEqual(report.errors, []);
     assert.deepEqual(report.external, []);
     report.status='passed';

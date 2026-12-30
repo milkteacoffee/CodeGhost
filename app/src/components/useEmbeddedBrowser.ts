@@ -105,5 +105,6 @@ export function useEmbeddedBrowser(active: boolean) {
     }, LOAD_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [act, waitingForDocument, snapshot.url]);
-  return { snapshot, host, error, busy, loading, act, available: client.available() };
+  const readPage = useCallback(() => client.send('snapshot'), [client]);
+  return { snapshot, host, error, busy, loading, act, readPage, available: client.available() };
 }

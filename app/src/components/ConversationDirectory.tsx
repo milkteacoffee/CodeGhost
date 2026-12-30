@@ -1,10 +1,7 @@
 import { useMemo, useState, type RefObject } from 'react';
-import { FileText, ListTree, MessageSquare, Paperclip, Terminal } from 'lucide-react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { FileText, ListTree, MessageSquare, Paperclip, Terminal, X } from 'lucide-react';
 import type { Message } from '../data/types';
-import { useAppSelector } from '../store/store';
-
-export type SummaryTarget = (sessionId: string, index: number, message: Message) => void;
-export type SummaryTargetRef = RefObject<SummaryTarget | null>;
 
 type Entry = { label: string; detail?: string; index: number; status?: 'pending' | 'failed' | 'ok' };
 const groups = [
@@ -60,14 +57,34 @@ function SummaryGroup({ group: [id, title, Icon], items, locate }: {
   </section>;
 }
 
-export function ConversationSummary({ targetRef }: { targetRef: SummaryTargetRef }) {
-  const session = useAppSelector(state => state.sessions[state.mode].find(item => item.id === state.sessionId));
-  const { entries, partial } = useMemo(() => summarizeConversation(session?.messages ?? []), [session?.messages]);
+export function ConversationDirectory({ messages, menuButton, onDismiss, onLocate }: {
+  messages: readonly Message[];
+  menuButton: RefObject<HTMLButtonElement | null>;
+  onDismiss: () => void;
+  onLocate: (index: number) => void;
+}) {
+  const { entries, partial } = useMemo(() => summarizeConversation(messages), [messages]);
   const visible = groups.filter(([id]) => entries[id].length);
-  return <div className="conversation-summary">
-    {partial && <p>摘要仅包含已加载的消息</p>}
-    {!visible.length && <div className="summary-empty"><ListTree size={26} />暂无可定位的消息</div>}
-    {session && visible.map(group => <SummaryGroup key={session.id + group[0]} group={group} items={entries[group[0]]}
-      locate={index => targetRef.current?.(session.id, index, session.messages[index])} />)}
-  </div>;
+  return <Dialog.Root open onOpenChange={open => { if (!open) onDismiss(); }}>
+    <Dialog.Portal container={document.getElementById('app') ?? undefined}>
+      <Dialog.Overlay className="conversation-directory-overlay" />
+      <Dialog.Content className="conversation-directory" aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          // 跳转时聊天区已经接管焦点，仅在普通关闭后返回会话菜单按钮。
+          if (document.activeElement === document.body) menuButton.current?.focus({ preventScroll: true });
+        }}>
+        <header>
+          <ListTree size={18} aria-hidden="true" />
+          <Dialog.Title>对话目录</Dialog.Title>
+          <Dialog.Close asChild><button type="button" className="icon-btn" aria-label="关闭对话目录"><X size={16} /></button></Dialog.Close>
+        </header>
+        <div className="conversation-summary">
+          {partial && <p>目录仅包含已加载的消息</p>}
+          {!visible.length && <div className="summary-empty">暂无可定位的消息</div>}
+          {visible.map(group => <SummaryGroup key={group[0]} group={group} items={entries[group[0]]} locate={onLocate} />)}
+        </div>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
 }

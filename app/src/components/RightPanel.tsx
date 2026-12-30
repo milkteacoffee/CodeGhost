@@ -1,21 +1,19 @@
-import { useAppDispatch } from '../store/store';
+import { useAppDispatch, useAppSelector } from '../store/store';
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle, type ImperativePanelGroupHandle } from 'react-resizable-panels';
 import { LocalFileBrowser } from './LocalFileBrowser';
-import type { SummaryTargetRef } from './ConversationSummary';
-import { ListTree, FolderOpen, Globe, FileCode2, PanelLeftOpen } from 'lucide-react';
+import { FolderOpen, Globe, FileCode2, PanelLeftOpen } from 'lucide-react';
 import { ActionButton } from './ActionTooltip';
 import { ErrorBoundary } from './ErrorBoundary';
 import './right-panel.css';
 
 const BrowserPanel = lazy(() => import('./BrowserPanel').then(module => ({ default: module.BrowserPanel })));
-const ConversationSummary = lazy(() => import('./ConversationSummary').then(module => ({ default: module.ConversationSummary })));
 
-const panelTabs = [['files', '工作区文件', FolderOpen], ['summary', '对话摘要', ListTree], ['browser', '网页预览', Globe]] as const;
-type Tab = typeof panelTabs[number][0];
-export function RightPanel({ active, summaryTargetRef }: { active: boolean; summaryTargetRef?: SummaryTargetRef }) {
-  const tabs = summaryTargetRef ? panelTabs : panelTabs.filter(([id]) => id !== 'summary');
+const tabs = [['files', '工作区文件', FolderOpen], ['browser', '网页预览', Globe]] as const;
+type Tab = typeof tabs[number][0];
+export function RightPanel({ active }: { active: boolean }) {
   const dispatch = useAppDispatch();
+  const sessionId = useAppSelector(state => state.sessionId);
   const [tab, setTab] = useState<Tab>('files');
   const [treeCollapsed, setTreeCollapsed] = useState(false);
   const tree = useRef<ImperativePanelHandle>(null);
@@ -62,17 +60,10 @@ export function RightPanel({ active, summaryTargetRef }: { active: boolean; summ
         </Panel>
       </PanelGroup>
     </div>
-    <div id="right-summary-view" role="tabpanel" aria-labelledby="right-summary-tab" hidden={tab !== 'summary'}>
-      {active && summaryTargetRef && tab === 'summary' && <ErrorBoundary>
-        <Suspense fallback={<p className="p-4 text-sm text-muted" role="status">正在加载对话摘要…</p>}>
-          <ConversationSummary targetRef={summaryTargetRef} />
-        </Suspense>
-      </ErrorBoundary>}
-    </div>
     {browserOpened && <div id="right-browser-view" className="right-browser-view" role="tabpanel" aria-labelledby="right-browser-tab" hidden={tab !== 'browser'}>
       <ErrorBoundary>
         <Suspense fallback={<p className="p-4 text-sm text-muted" role="status">正在加载网页预览…</p>}>
-          <BrowserPanel active={active && tab === 'browser'} />
+          <BrowserPanel active={active && tab === 'browser'} sessionId={sessionId || undefined} />
         </Suspense>
       </ErrorBoundary>
     </div>}

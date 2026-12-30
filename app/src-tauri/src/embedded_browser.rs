@@ -3,7 +3,7 @@ use tauri::Manager;
 use url::Url;
 
 pub(crate) const MAX_URL_LENGTH: usize = 8192;
-const IPC_TIMEOUT_SECONDS: u64 = 8;
+pub(crate) const IPC_TIMEOUT_SECONDS: u64 = 8;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -105,19 +105,23 @@ pub(crate) fn website_url(input: &str, protected_origin: Option<&str>) -> Result
     Ok(url)
 }
 
-fn check_request(
-    request: &mut BrowserRequest,
-    protected_origin: Option<&str>,
-) -> Result<(), String> {
-    if request.owner.len() < 8
-        || request.owner.len() > 80
-        || !request
-            .owner
+pub(crate) fn check_owner(owner: &str) -> Result<(), String> {
+    if owner.len() < 8
+        || owner.len() > 80
+        || !owner
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
     {
         return Err("浏览器会话标识无效".into());
     }
+    Ok(())
+}
+
+fn check_request(
+    request: &mut BrowserRequest,
+    protected_origin: Option<&str>,
+) -> Result<(), String> {
+    check_owner(&request.owner)?;
     if matches!(
         request.action,
         BrowserAction::Navigate | BrowserAction::External
@@ -130,20 +134,24 @@ fn check_request(
     Ok(())
 }
 
+pub(crate) fn protected_origin(window: &tauri::WebviewWindow) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("只有主界面可以操作内置浏览器".into());
+    }
+    Ok(window
+        .config()
+        .build
+        .dev_url
+        .as_ref()
+        .map(|url| url.origin().ascii_serialization()))
+}
+
 #[tauri::command]
 pub async fn embedded_browser_command(
     window: tauri::WebviewWindow,
     mut request: BrowserRequest,
 ) -> Result<BrowserSnapshot, String> {
-    if window.label() != "main" {
-        return Err("只有主界面可以操作内置浏览器".into());
-    }
-    let protected = window
-        .config()
-        .build
-        .dev_url
-        .as_ref()
-        .map(|url| url.origin().ascii_serialization());
+    let protected = protected_origin(&window)?;
     check_request(&mut request, protected.as_deref())?;
     #[cfg(windows)]
     {

@@ -1,24 +1,48 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AppProvider } from '../store/store';
+import { AppProvider, useAppDispatch, useAppSelector } from '../store/store';
 import { RightPanel } from '../components/RightPanel';
 import { IconSprite } from '../components/Icons';
 import { emptyBrowserSnapshot, type BrowserRequest } from '../api/embeddedBrowser';
+import { operateWebView } from '../api/webViewTool';
 import '../design.css';
 
+interface VisualRequest {
+  owner: string; url: string; action: 'observe' | 'scroll'; direction?: 'up' | 'down';
+}
 const fixture = {
   calls: [] as BrowserRequest[], state: emptyBrowserSnapshot(), history: [] as string[], index: -1,
+  visuals: [] as VisualRequest[], operateWebView, sessionId: '', holdFrame: false, releaseFrame: undefined as (() => void) | undefined,
   failNext: '', failures: [] as string[], complete: true, documentReady: false, fastTimeout: false, unsupported: false,
-  change: (_values: { active?: boolean; mounted?: boolean; dialog?: boolean; menu?: boolean; width?: number }) => {},
+  change: (_values: { active?: boolean; mounted?: boolean; dialog?: boolean; menu?: boolean; width?: number; sessionId?: string }) => {},
 };
 const originalTimeout = window.setTimeout.bind(window);
 window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
   originalTimeout(handler, timeout === 30_000 && fixture.fastTimeout ? 50 : timeout, ...args)) as typeof window.setTimeout;
-const invoke = async (command: string, args: { request?: BrowserRequest } = {}) => {
+const invoke = async (command: string, args: { request?: BrowserRequest | VisualRequest } = {}) => {
   if (command === 'persistent_kv_get') { return null; }
   if (command === 'persistent_kv_list') { return []; }
   if (command === 'persistent_kv_set' || command === 'persistent_kv_migrate_secrets') { return null; }
-  if (command !== 'embedded_browser_command' || !args.request) { throw new Error('Unsupported synthetic IPC ' + command); }
+  if (command === 'embedded_browser_visual' && args.request && (args.request.action === 'observe' || args.request.action === 'scroll')) {
+    const request = args.request;
+    fixture.visuals.push(request);
+    if (!fixture.state.visible || fixture.state.owner !== request.owner || fixture.state.url !== request.url) {
+      throw new Error('Unexpected synthetic browser owner, visibility or URL');
+    }
+    if (fixture.holdFrame) {
+      fixture.holdFrame = false;
+      await new Promise<void>(resolve => { fixture.releaseFrame = resolve; });
+      fixture.releaseFrame = undefined;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 32; canvas.height = 24;
+    canvas.getContext('2d')!.fillRect(0, 0, 32, 24);
+    return { imageBase64: canvas.toDataURL().split(',')[1], width: canvas.width, height: canvas.height,
+      url: request.url, title: '合成网页标题' };
+  }
+  if (command !== 'embedded_browser_command' || !args.request || args.request.action === 'observe' || args.request.action === 'scroll') {
+    throw new Error('Unsupported synthetic IPC ' + command);
+  }
   const request = args.request; fixture.calls.push(request);
   const queuedFailure = fixture.failures[0] === request.action;
   if (queuedFailure) { fixture.failures.shift(); }
@@ -44,6 +68,9 @@ const invoke = async (command: string, args: { request?: BrowserRequest } = {}) 
 };
 Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke, transformCallback: () => 1 }, __embeddedBrowserFixture: fixture });
 export function Fixture() {
+  const dispatch = useAppDispatch();
+  const sessionId = useAppSelector(state => state.sessionId);
+  useEffect(() => { fixture.sessionId = sessionId || ''; }, [sessionId]);
   const [active, setActive] = useState(true); const [mounted, setMounted] = useState(true);
   const [dialog, setDialog] = useState(false); const [menu, setMenu] = useState(false); const [width, setWidth] = useState(420);
   useEffect(() => { fixture.change = values => {
@@ -52,7 +79,8 @@ export function Fixture() {
     if (values.dialog !== undefined) { setDialog(values.dialog); }
     if (values.menu !== undefined) { setMenu(values.menu); }
     if (values.width !== undefined) { setWidth(values.width); }
-  }; }, []);
+    if (values.sessionId !== undefined) { dispatch({ type: 'SET', payload: { sessionId: values.sessionId } }); }
+  }; }, [dispatch]);
   return <div id="app"><IconSprite /><header className="fixture-title">右侧浏览器 · 桌面交互验收（合成 IPC）</header>
     <main className="fixture-workbench"><section className="fixture-chat"><h1>项目任务</h1><p>网页没有发送给模型；本页面不访问真实网站、配置或凭据。</p>
       <button className="btn" onClick={() => setDialog(true)}>打开设置确认</button><button className="btn" onClick={() => setActive(value => !value)}>切换右栏</button>

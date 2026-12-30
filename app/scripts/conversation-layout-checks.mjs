@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 
-export async function checkConversationLayout(page, out) {
+export async function checkConversationLayout(page, out, {directoryOnly=false}={}) {
   const answer = [
     '已经完成检查，**开发环境可以正常使用。**',
     '| 检查项 | 结果 |',
@@ -32,6 +32,7 @@ export async function checkConversationLayout(page, out) {
     set({sessions:{...sessions,work},sidebarCollapsed:false, reviewCollapsed:true,themeMode:'dark'});
   },answer);
   await page.locator('.response-markdown table').first().waitFor();
+  if (directoryOnly) return checkDesktopViews(page, out, true);
   for (const [width,height,theme] of [[1680,1010,'dark'],[1100,780,'light'],[960,650,'dark']]) {
     await page.setViewportSize({width,height});
     await page.evaluate(theme=>window.__workbenchPC.set({themeMode:theme}),theme);
@@ -107,7 +108,7 @@ export async function checkConversationLayout(page, out) {
   await checkDesktopViews(page, out);
 }
 
-async function checkDesktopViews(page, out) {
+async function checkDesktopViews(page, out, directoryOnly=false) {
   const set = payload => page.evaluate(p=>window.__workbenchPC.set(p),payload);
   const button = name=>page.getByRole('button',{name,exact:true});
   const audit = {};
@@ -165,19 +166,35 @@ async function checkDesktopViews(page, out) {
   ];
   await set({sessions:sample,themeMode:'dark'});
   await button('展开工作面板').click();
+  assert.deepEqual(await page.locator('.right-panel-tabs [role=tab]').evaluateAll(tabs=>tabs.map(t=>t.getAttribute('aria-label'))),['工作区文件','网页预览']);
   await page.locator('#right-files-tab').press('ArrowRight');
-  const summary=page.locator('.conversation-summary');
+  await page.locator('#right-browser-tab[aria-selected=true]:focus').waitFor();
+  await page.locator('#right-browser-tab').press('Home');
+  await page.locator('#right-files-tab[aria-selected=true]:focus').waitFor();
+  await button('收起工作面板').click();
+  const summary=page.getByRole('dialog',{name:'对话目录',exact:true});
+  const openDirectory=async()=>{
+    await button('更多会话操作').click();
+    await page.getByRole('menuitem',{name:'对话目录',exact:true}).click();
+    await summary.waitFor();
+    assert.equal(await page.locator('.session-menu').count(),0);
+  };
+  await openDirectory();
   await summary.getByText('vite.config.ts').waitFor();
-  await shot('summary');
-  await compare('summary');
+  await shot('directory');
+  await compare('directory');
   await summary.getByText('开发环境说明.md').click();
+  await summary.waitFor({state:'hidden'});
   await page.locator('[data-chat-message-index="0"]:focus').waitFor();
+  assert.equal(await button('展开工作面板').isVisible(),true);
+  await openDirectory();
   await summary.getByText('npm run build').click();
   await page.locator('[data-chat-message-index="1"]:focus').waitFor();
   const actions = sample.work[0].messages[1].artifacts;
   actions.push({...actions[1],id:'duplicate'}, {...actions[1],id:'failed',status:'failed'});
   sample.work[0].messages[0].attachments=Array.from({length:8},(_,i)=>({name:i+'.md',kind:'text',size:10}));
   await set({sessions:sample});
+  await openDirectory();
   await summary.getByText('失败').waitFor();
   assert.equal(await summary.getByText('npm run build',{exact:true}).count(),2);
   const resources=summary.locator('[data-group=resources]');
@@ -186,10 +203,24 @@ async function checkDesktopViews(page, out) {
   assert.equal(await resources.getByText(/\.md$/).count(),8);
   await resources.getByText('收起').click();
   assert.equal(await resources.getByText(/\.md$/).count(),6);
-  await page.locator('#right-summary-tab').press('Home');
-  await page.locator('#right-files-view').waitFor();
-  await button('收起工作面板').click();
-  await set({sessions:original,themeMode:'light'});
+  await page.keyboard.press('Escape');
+  await summary.waitFor({state:'hidden'});
+  await page.locator('[aria-label="更多会话操作"]:focus').waitFor();
+  await page.setViewportSize({width:900,height:540});
+  await set({themeMode:'light'});
+  await openDirectory();
+  const list = summary.locator('.conversation-summary');
+  assert.ok(await list.evaluate(node=>node.scrollHeight>node.clientHeight && node.scrollWidth<=node.clientWidth));
+  await list.evaluate(node=>{node.scrollTop=node.scrollHeight;});
+  await shot('directory-light-small');
+  await button('关闭对话目录').click();
+  await summary.waitFor({state:'hidden'});
+  await openDirectory();
+  await set({sessionId:sample.work[1].id});
+  await summary.waitFor({state:'hidden'});
+  await set({sessions:original,sessionId:original.work[0].id,themeMode:'light'});
+  await page.setViewportSize({width:1280,height:820});
+  if (directoryOnly) return;
   await button('添加内容').click();
   await page.locator('.composer-add-panel').waitFor();
   for(const action of ['引用项目文件','打开斜杠命令']) assert.equal(await button(action).count(),1);

@@ -40,6 +40,8 @@ import { prepareMcpOperation, recoveryAwareMcpCatalog } from './mcpOperationReco
 import { prepareShellOperation, shellOperationApprovalReason } from './shellOperationRecovery';
 import { supportsPersistentHistory } from './nativeRuntimeCapabilities';
 import { operateComputer } from './computer';
+import { operateWebView } from './webViewTool';
+import { activityToolLabel } from './agentActivity';
 import { executeActionPrompt, type ActionPrompt } from './actionPrompt';
 import { describeToolRecovery, executeWithReadRecovery, type ToolRecovery } from './toolRecovery';
 import { isControlledLocalRead, localReadController, LocalReadWaitError } from './localReadControl';
@@ -150,7 +152,7 @@ export function isReadOnlyTool(name: string): boolean {
 }
 
 export function isReadOnlyCall(call: ToolCall): boolean {
-  if (call.name === 'computer_use') return call.arguments.action === 'observe';
+  if (call.name === 'computer_use' || call.name === 'web_view') return call.arguments.action === 'observe';
   if (call.name === 'rename_symbol') return call.arguments.dry_run === true;
   if (call.name === 'dispatch_subagents') return Array.isArray(call.arguments.tasks)
     && call.arguments.tasks.every(task => !task?.paths?.length);
@@ -160,18 +162,19 @@ export function isReadOnlyCall(call: ToolCall): boolean {
 export function isMutatingCall(call: ToolCall): boolean { return !isReadOnlyCall(call); }
 
 export function isHighRiskTool(name: string): boolean {
-  return name === 'computer_use' || HIGH_RISK_TOOLS.has(name);
+  return name === 'computer_use' || name === 'web_view' || HIGH_RISK_TOOLS.has(name);
 }
 
 /** 会真实改动工作区文件的工具，执行后需要刷新审查区。 */
 export function isMutatingTool(name: string): boolean {
-  return name !== 'computer_use' && !READ_ONLY_TOOLS.has(name);
+  return name !== 'computer_use' && name !== 'web_view' && !READ_ONLY_TOOLS.has(name);
 }
 
 export function describeTool(tool: ToolCall): string {
   const path = typeof tool.arguments?.path === 'string' ? tool.arguments.path : '';
   switch (tool.name) {
     case 'action_prompt': return '处理方案选择';
+    case 'web_view': return activityToolLabel(tool);
     case 'computer_use': return tool.arguments.action === 'observe' ? '观察已授权窗口' : '操作已授权窗口：' + String(tool.arguments.action);
     case 'search_history': return '检索完整会话历史 ' + String(tool.arguments.query ?? '');
     case 'read_history': return '分页读取历史原文';
@@ -385,6 +388,7 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
       case 'remove_empty_dir':
         await removeEmptyDir(tool.arguments.path, workspacePath, context.signal, executionMode);
         return { success: true, changed: true, result: `已删除空目录：${tool.arguments.path}；没有递归删除内容` };
+      case 'web_view': return operateWebView(tool.arguments, context.sessionId, context.signal);
       case 'computer_use': return operateComputer(tool.arguments, executionMode, context.signal);
       case 'read_subagent_candidate': {
         if (!workspacePath) throw new Error('读取候选需要明确项目');
