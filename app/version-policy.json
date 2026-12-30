@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.7",
+  "sourceVersion": "0.0.6.8",
   "sourceDate": "2026-12-30",
-  "sourceTitle": "明确四种执行方式，许愿模式按时间和 Token 预算持续开发与验证"
+  "sourceTitle": "首次开发前整理项目规范与常用方法，按任务复用，缺少规范时参考内置阿里编码规范"
 }
