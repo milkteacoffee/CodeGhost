@@ -1,19 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Popover from '@radix-ui/react-popover';
-import { Check, ChevronDown, Eye, ShieldAlert, Zap } from 'lucide-react';
+import { Check, ChevronDown, ClipboardList, MessageCircleQuestion, Sparkles, Zap } from 'lucide-react';
 import { ActionButton } from './ActionTooltip';
-import { EXECUTION_LABELS } from '../api/executionLabels';
+import { EXECUTION_LABELS, WISH_OPTION } from '../api/executionLabels';
 import type { ExecMode } from '../data/types';
 import './execution-mode-colors.css';
 
 export interface ExecutionModeOption { id: string; name: string; desc: string; disabled?: boolean }
-export const DESKTOP_EXECUTION_OPTIONS = (['plan', 'autoedit', 'fullauto'] as ExecMode[])
-  .map(id => ({ id, ...EXECUTION_LABELS[id] }));
+export const DESKTOP_EXECUTION_OPTIONS = [
+  ...(['autoedit', 'plan', 'fullauto'] as ExecMode[]).map(id => ({ id, ...EXECUTION_LABELS[id] })),
+  WISH_OPTION,
+];
 export const IDE_EXECUTION_OPTIONS: ExecutionModeOption[] = [
   { id: 'plan', ...EXECUTION_LABELS.plan },
   { id: 'confirm-changes', ...EXECUTION_LABELS.autoedit },
   { id: 'fullauto', ...EXECUTION_LABELS.fullauto },
 ];
+const CHAT_ONLY = { id: 'chat', name: '纯对话', desc: '仅在会话中问答，选择执行方式后才启用开发工具。' };
 const LEGACY_OPTIONS: ExecutionModeOption[] = [
   { id: 'safe', name: '安全自动', desc: '在已授权范围自动执行，保留高风险确认。' },
   { id: 'ask-all', name: '逐项审批', desc: '每项操作前确认。' },
@@ -21,8 +24,9 @@ const LEGACY_OPTIONS: ExecutionModeOption[] = [
 ];
 
 /** 两端共用真实菜单和交互；旧权限单独保留，不将安全自动冒充完整访问。 */
-const semantic = (id: string) => ['plan', 'read-only'].includes(id) ? { tone: 'read', Icon: Eye }
-  : id === 'fullauto' ? { tone: 'full', Icon: Zap } : { tone: 'approval', Icon: ShieldAlert };
+const semantic = (id: string) => ['plan', 'read-only'].includes(id) ? { tone: 'read', Icon: ClipboardList }
+  : id === 'wish' ? { tone: 'wish', Icon: Sparkles }
+  : id === 'fullauto' ? { tone: 'full', Icon: Zap } : { tone: 'approval', Icon: MessageCircleQuestion };
 
 export function ExecutionModeMenu({ value, onChange, disabled = false, ide = false, note,
   open: controlledOpen, onOpenChange }: {
@@ -33,8 +37,10 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
   const open = controlledOpen ?? localOpen;
   const setOpen = onOpenChange ?? setLocalOpen;
   const options = ide ? IDE_EXECUTION_OPTIONS : DESKTOP_EXECUTION_OPTIONS;
-  const selected = [...options, ...LEGACY_OPTIONS].find(item => item.id === value);
-  const choose = (id: string) => { onChange(id); setOpen(false); };
+  const selected = [CHAT_ONLY, ...options, ...LEGACY_OPTIONS].find(item => item.id === value);
+  const menu = useRef<HTMLDivElement>(null);
+  const choosingWish = useRef(false);
+  const choose = (id: string) => { choosingWish.current = id === 'wish'; onChange(id); setOpen(false); };
   const SelectedIcon = semantic(value).Icon;
   const items = (list: ExecutionModeOption[]) => list.map(item => {
     const { Icon, tone } = semantic(item.id);
@@ -49,13 +55,23 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
     <ActionButton className="sel cg-execution-trigger" data-permission-tone={semantic(value).tone} aria-label={'执行方式：' + (selected?.name ?? value)}
       hint={selected?.desc} disabled={disabled}>
       <SelectedIcon size={14} />
-      <span>{value === 'fullauto'
-        ? <><span className="cg-execution-name">{selected?.name ?? value} · </span>自动执行</>
-        : selected?.name ?? value}</span>
+      <span>{selected?.name ?? value}</span>
       <ChevronDown size={10} />
     </ActionButton>
   </Popover.Trigger><Popover.Portal container={typeof document === 'undefined' ? undefined : document.getElementById('app')}>
     <Popover.Content className="cg-execution-menu" side="top" align="start" sideOffset={8} collisionPadding={10}
+      ref={menu}
+      onOpenAutoFocus={event => {
+        const current = menu.current?.querySelector<HTMLButtonElement>('[role=menuitemradio][aria-checked=true]:not(:disabled)')
+          ?? menu.current?.querySelector<HTMLButtonElement>('[role=menuitemradio]:not(:disabled)');
+        if (current) { event.preventDefault(); current.focus(); }
+      }}
+      onCloseAutoFocus={event => {
+        // 许愿时由输入框接收焦点，避免触发器的提示盖住期望目标。
+        // 关闭的异步回调可能晚于下一次打开，不能把新菜单的焦点抢回按钮。
+        if (menu.current || choosingWish.current) event.preventDefault();
+        choosingWish.current = false;
+      }}
       onKeyDown={event => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]:not(:disabled)'));
@@ -64,8 +80,11 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
           : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
         event.preventDefault(); buttons[next]?.focus();
       }}>
-      {note && <p className="cg-execution-note">{note}</p>}
       <div role="menu" aria-label="执行方式选项">{items(options)}</div>
+      {note && <div className="cg-execution-note">
+        <div>{note}</div>
+        {!ide && value !== 'fullauto' && value !== 'wish' && <div>放手去做和许愿模式下，命令可用当前账号访问项目外文件。显式规则与预算仍有效。</div>}
+      </div>}
       {ide && <details><summary>兼容权限选项</summary><div role="menu" aria-label="兼容权限选项">{items(LEGACY_OPTIONS)}</div></details>}
     </Popover.Content></Popover.Portal></Popover.Root>;
 }

@@ -687,9 +687,9 @@ try {
       if (event === 'maintenance' || event === 'transfer') await page.getByRole('button', { name: '关闭工具库', exact: true }).click();
     }
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { exec: 'plan', model: '' } }));
-    assert.match(await page.locator('.cg-execution-trigger').textContent(), /仅预览/);
+    assert.match(await page.locator('.cg-execution-trigger').textContent(), /先出计划/);
     await page.evaluate(() => window.__interaction.dispatch({ type: 'SET', payload: { exec: 'fullauto', model: 'fixture-model' } }));
-    assert.match(await page.locator('.cg-execution-trigger').textContent(), /完全控制/);
+    assert.match(await page.locator('.cg-execution-trigger').textContent(), /放手去做/);
     assert.equal(await page.locator('#chatInput').inputValue(), '性能回归保留的草稿');
   });
   report.unknown = await page.evaluate(() => window.__interactionBackend.unknown);

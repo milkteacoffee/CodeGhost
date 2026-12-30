@@ -65,7 +65,7 @@ export function ModalApproval({ pending, onApprove, onReject, onApproveAll, comp
           </dl> : ['exec_command', 'start_process', 'process_write_stdin', 'resize_process'].includes(pending.toolName)
             && <div className="execution-environment">本次执行范围未核实</div>}
           <div className="approval-tip">
-            {taskBudget ? '确认后再给这个任务同样额度，从当前位置继续。每个任务花费上限填0时，只允许当前这一次请求，下一次仍会询问。每天、每月花费上限和工具权限确认仍然有效；正在处理的请求和没有价格的用量可能让实际账单更高。' : pending.mandatory ? '这是必须逐次确认的危险操作。完全控制模式、权限 allow 规则和此前的“全部放行”都不能跳过这次确认。' : metered ? '这次确认仅授权当前费用、端点和输入内容。失败或取消仍可能计费；不会自动重试或用“全部放行”跳过下一次费用确认。' : pending.highRisk
+            {taskBudget ? '确认后再给这个任务同样额度，从当前位置继续。每个任务花费上限填0时，只允许当前这一次请求，下一次仍会询问。每天、每月花费上限和工具权限确认仍然有效；正在处理的请求和没有价格的用量可能让实际账单更高。' : pending.mandatory ? '这是必须逐次确认的危险操作。放手去做、许愿模式、权限 allow 规则和此前的“全部放行”都不能跳过这次确认。' : metered ? '这次确认仅授权当前费用、端点和输入内容。失败或取消仍可能计费；不会自动重试或用“全部放行”跳过下一次费用确认。' : pending.highRisk
               ? '该操作会删除文件、提交推送或执行命令，可能不可撤销。确认前请核对目标路径与内容。'
               : '该操作会修改项目文件。执行后可在本轮回复下方查看文件差异。'}
           </div>

@@ -691,7 +691,8 @@ async function runAgentCore(
     return runPlanMode(userMessage, { ...options, maxIterations });
   }
   const longDevelopment = mode === 'fullauto' && !options.isSubAgent && !options.readOnlySubAgent && !options.hostReadOnly ? options.longDevelopment : undefined;
-  const duration = longDevelopment && requestedDevelopmentDuration(longDevelopment.request);
+  const wish = longDevelopment && options.taskUsageBudget?.wish;
+  const duration = longDevelopment && (wish?.durationMs ?? requestedDevelopmentDuration(longDevelopment.request));
 
   const memoryMessage = options.sessionMemory ? formatMemoryMessage(options.sessionMemory) : undefined;
   const workingStateMessage = options.workingState;
@@ -834,7 +835,7 @@ async function runAgentCore(
     maxIterations,
     maxContextTokens,
     policy: mode,
-    longDevelopment: longDevelopment && duration ? { ...longDevelopment, duration } : undefined,
+    longDevelopment: longDevelopment && duration ? { ...longDevelopment, duration, wish } : undefined,
     usage,
     usageByRoute,
     usagePhase: 'executor',
@@ -872,7 +873,7 @@ async function runAgentCore(
     onBatchProgress: options.onBatchProgress,
     reasoningLevel: options.reasoningLevel,
     allowedMcpServerIds: options.allowedMcpServerIds,
-    autoVerifyAfterEdits: options.autoVerifyAfterEdits,
+    autoVerifyAfterEdits: wish ? true : options.autoVerifyAfterEdits,
     verificationSeed: options.continuationState?.verification?.platformChecks ? options.continuationState.verification : undefined,
     onPlatformVerification: options.onPlatformVerification,
     requireWorkspaceDelivery: options.requireWorkspaceDelivery,
@@ -938,7 +939,7 @@ async function runAgentCore(
 interface LoopArgs {
   cacheTaskTracker?:AgentOptions['cacheTaskTracker'];
   assertProfile?: () => Promise<void>;
-  longDevelopment?: NonNullable<AgentOptions['longDevelopment']> & { duration: number };
+  longDevelopment?: NonNullable<AgentOptions['longDevelopment']> & { duration: number; wish?: TaskUsageBudget['wish'] };
   onRequestReceipt?: AgentOptions['onRequestReceipt'];
   useSelectedModel?: boolean;
   onInterruptedContext?: AgentOptions['onInterruptedContext'];
@@ -1145,8 +1146,10 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   const toolDefinitions = automatic ? permittedTools.map(tool => tool.name === 'action_prompt'
     ? { ...tool, description: '直接按你的推荐方案执行，无需提问。如需记录决策，仅将推荐项标为 primary。模型自主选择，不向用户弹卡，不产生任何新授权。' }
     : tool) : permittedTools;
+  const wish = args.longDevelopment?.wish;
   const longDevelopment = args.longDevelopment && createLongDevelopment(args.longDevelopment.duration, args.workspacePath || '',
-    Boolean(args.workspacePath) && toolDefinitions.some(tool => requiresWorkspaceVerification(tool.name) || tool.name === 'exec_command'));
+    Boolean(args.workspacePath) && toolDefinitions.some(tool => tool.name === 'exec_command' || (!wish && requiresWorkspaceVerification(tool.name))),
+    undefined, wish);
   const gitBlocked = args.longDevelopment && longDevelopmentGitBlock(args.longDevelopment.request);
   const gitBlockedResult = { success: false, error: '当前用户要求禁止这项 Git 操作，未执行。' };
   if (longDevelopment && !longDevelopment.paused()) args.longDevelopment?.onStage?.(longDevelopment.progress());
@@ -1154,7 +1157,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
   if (textOnlyLocal) executionMessages.push({ role: 'system',
     content: '当前本地模型使用文本对话模式，可给出代码、文案和整理方案。写文件、读取未引用文件、执行命令或验证结果需要切换到支持工具调用的模型。' });
   const autonomyInstructions = [autonomousExecutionInstructions(policy, readOnly || Boolean(args.readOnlySubAgent)),
-    args.longDevelopment && longDevelopmentInstructions(args.longDevelopment.duration)].filter(Boolean).join('\n\n');
+    wish?.instructions() ?? (args.longDevelopment && longDevelopmentInstructions(args.longDevelopment.duration))].filter(Boolean).join('\n\n');
   const systemIndex = executionMessages.findIndex(message => message.role === 'system');
   const messages = !autonomyInstructions ? executionMessages : systemIndex < 0
     ? [{ role: 'system' as const, content: autonomyInstructions }, ...executionMessages]
@@ -1620,6 +1623,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
     && (!longDevelopment || totalIterations < LONG_DEVELOPMENT_ROUND_LIMIT)
     && !toolBudgetExhausted && !longDevelopment?.paused()) {
     signal?.throwIfAborted();
+    wish?.check();
     iteration++;
     await assertProfile();
     totalIterations++;
@@ -1911,7 +1915,8 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
         if (iteration >= maxIterations) iteration -= 1;
         continue;
       }
-      if (!completionPhase && rejectedCalls === 0 && longDevelopment?.continueAfterReply()) {
+      if (!completionPhase && rejectedCalls === 0 && longDevelopment?.continueAfterReply(verification?.status === 'passed' && !needsVerification
+        && !needsWorkspaceDelivery(deliveryTracker.snapshot(deliveryRequired)))) {
         messages.push(assistantMessage);
         finalResponse = round.text;
         if (iteration >= maxIterations) {
@@ -2001,6 +2006,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       }
       await assertProfile();
       signal?.throwIfAborted();
+      wish?.check();
       if (longDevelopment && userRejected) break;
       if (retry && requestedCalls >= RETRY_TOOL_BUDGET) { toolBudgetExhausted = true; break; }
       requestedCalls++;
@@ -2709,6 +2715,9 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       stoppedByRejection = true;
       break;
     }
+    if (wish && verification?.status === 'passed' && toolResults.some(item => item.verification?.status === 'passed')) {
+      messages.push({ role: 'user', content: '对照本轮用户目标审查刚通过的验证，检查边界情况与遗漏。仍有缺口就继续修复并验证，否则现在交付成果、验证依据和未覆盖项，不重复已通过的检查。' });
+    }
     longDevelopment?.finishToolRound();
     if (longDevelopment?.paused()) break;
     if (longDevelopment?.met() && !completionPhase) {
@@ -2854,7 +2863,8 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
     }
   }
   if (omittedThinkingRounds) args.thinkingParts.unshift(`已省略 ${omittedThinkingRounds} 轮较早的思考摘要`);
-  const developmentResult = longDevelopment?.result();
+  const developmentResult = longDevelopment?.result(completedModelTurn && verification?.status === 'passed' && !needsVerification
+    && !needsWorkspaceDelivery(deliveryTracker.snapshot(deliveryRequired)));
   const reportedResponse = developmentResult?.pause && finalResponse.trim()
     ? `最近一次阶段结果\n\n${finalResponse}` : finalResponse;
   const budgetExhausted = !commandApprovalStop && !stoppedByRejection && !stalled && !longDevelopment?.paused()

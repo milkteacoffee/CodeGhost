@@ -52,7 +52,9 @@ test('路径只清理展示前缀，引用完整保留空格引号和原草稿',
 });
 
 test('共享执行方式保留真实语义，不将旧安全模式静默扩大权限', () => {
-  assert.deepEqual(DESKTOP_EXECUTION_OPTIONS.map(item => item.name), IDE_EXECUTION_OPTIONS.map(item => item.name));
+  assert.deepEqual(DESKTOP_EXECUTION_OPTIONS.map(item => item.name), ['边问边审', '先出计划', '放手去做', '许愿模式']);
+  assert.deepEqual(IDE_EXECUTION_OPTIONS.map(item => item.name), ['先出计划', '边问边审', '放手去做']);
+  assert.equal(DESKTOP_EXECUTION_OPTIONS[3].id, 'wish');
   assert.equal(IDE_EXECUTION_OPTIONS[1].id, 'confirm-changes');
   assert.equal(IDE_EXECUTION_OPTIONS[2].id, 'fullauto'); assert.notEqual(IDE_EXECUTION_OPTIONS[2].disabled, true);
   assert.equal(IDE_EXECUTION_OPTIONS[2].desc, DESKTOP_EXECUTION_OPTIONS[2].desc);

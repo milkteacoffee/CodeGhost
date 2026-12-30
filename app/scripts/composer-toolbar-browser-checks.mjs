@@ -4,7 +4,7 @@ import path from 'node:path';
 export async function verifyComposerToolbar({ page, output, check }) {
   const input = page.locator('#chatInput');
   const previous = await input.inputValue();
-  const execution = page.locator('.ctrl-models .sel[aria-label^="执行方式"]');
+  const execution = page.locator('.cg-execution-trigger[aria-label^="执行方式"]');
   const state = await page.evaluate(() => ({ exec: window.__newConversation.snapshot().exec }));
   const draft = '工具栏回归草稿，不发送模型请求';
   try {
@@ -37,14 +37,21 @@ export async function verifyComposerToolbar({ page, output, check }) {
       await page.locator('.sel-model').click(); await input.click();
       await page.waitForFunction(() => !window.__newConversation.snapshot().modelPanelOpen);
     });
-    await check('输入工具栏：保留三种执行模式与键盘开关，连续点击不丢草稿', async () => {
-      for (const [mode, label] of [['plan', '先给我看方案'], ['autoedit', '边做边问我'], ['fullauto', '放手去做']]) {
+    await check('输入工具栏：三种常规方式和单次许愿，键盘开关与连续点击不丢草稿', async () => {
+      for (const [mode, label] of [['plan', '先出计划'], ['autoedit', '边问边审'], ['fullauto', '放手去做']]) {
         await execution.focus(); await page.keyboard.press('Enter');
-        await page.locator('.exec-dropdown').getByRole('button', { name: '执行方式：' + label, exact: true }).click();
+        await page.locator('.cg-execution-menu').getByRole('menuitemradio', { name: new RegExp(label) }).click();
         assert.equal(await execution.textContent(), label);
         assert.equal(await page.evaluate(() => window.__newConversation.snapshot().exec), mode);
-        assert.equal(await page.locator('.exec-dropdown').count(), 0);
+        assert.equal(await page.locator('.cg-execution-menu').count(), 0);
       }
+      await execution.click();
+      await page.getByRole('menuitemradio', { name: /许愿模式/ }).click();
+      assert.equal(await execution.textContent(), '许愿模式');
+      assert.equal(await page.evaluate(() => window.__newConversation.snapshot().exec), 'fullauto');
+      assert.equal(await input.inputValue(), draft);
+      await page.getByRole('button', { name: '退出许愿模式' }).click();
+      assert.equal(await execution.textContent(), '放手去做');
       for (let index = 0; index < 12; index++) {
         await execution.click();
         assert.equal(await execution.getAttribute('aria-expanded'), index % 2 === 0 ? 'true' : 'false');

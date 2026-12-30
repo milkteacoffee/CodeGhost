@@ -442,17 +442,17 @@ try {
     await page.evaluate(({ id }) => window.__interaction.dispatch({ type: 'UPDATE_SESSION', payload: { id, patch: { interactionMode: 'chat' } } }), current);
     assert.equal(await page.getByRole('combobox', { name: '资源访问范围', exact: true }).count(), 0);
     assert.equal(await page.locator('#chatInput').inputValue(), '保留并排预览草稿');
-    await page.getByRole('button', { name: '执行方式：仅预览', exact: true }).click();
-    await page.getByRole('menuitemradio').filter({ hasText: '智能审批' }).click();
+    await page.getByRole('button', { name: '执行方式：纯对话', exact: true }).click();
+    await page.getByRole('menuitemradio').filter({ hasText: '边问边审' }).click();
     assert.equal(await page.getByRole('combobox', { name: '资源访问范围', exact: true }).count(), 0);
     assert.equal(await page.getByRole('button', { name: '电脑操作…', exact: true }).count(), 0);
     assert.equal(await page.locator('.cg-composer-toolbar .interaction-mode-switch').count(), 0);
-    await page.getByRole('button', { name: '执行方式：智能审批', exact: true }).click();
-    await page.getByRole('menuitemradio').filter({ hasText: '完全控制' }).click();
-    await page.getByRole('button', { name: '执行方式：完全控制', exact: true }).waitFor();
+    await page.getByRole('button', { name: '执行方式：边问边审', exact: true }).click();
+    await page.getByRole('menuitemradio').filter({ hasText: '放手去做' }).click();
+    await page.getByRole('button', { name: '执行方式：放手去做', exact: true }).waitFor();
     assert.equal(await page.evaluate(({ id }) => window.__interaction.read().sessions.work.find(item => item.id === id).interactionMode, current), 'execute');
     await page.evaluate(({ id }) => window.__interaction.dispatch({ type: 'UPDATE_SESSION', payload: { id, patch: { status: 'run' } } }), current);
-    assert.equal(await page.getByRole('button', { name: '执行方式：完全控制', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: '执行方式：放手去做', exact: true }).isDisabled(), true);
     await page.evaluate(({ id }) => window.__interaction.dispatch({ type: 'UPDATE_SESSION', payload: { id, patch: { status: 'done' } } }), current);
   });
   await check('同名文件分别打开和关闭，换目录清空旧标签并使用新的读取授权，最后标签关闭显示空状态', async () => {

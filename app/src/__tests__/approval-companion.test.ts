@@ -31,5 +31,5 @@ const handler = modal.slice(modal.indexOf('<div className="approval-companion">'
 assert(handler.includes('type="button"') && handler.includes('companionInteractions.comfort'));
 assert(!handler.includes('onApprove(') && !handler.includes('onReject(') && !handler.includes('onApproveAll('));
 assert.match(modal, /onApproveAll && !pending\.mandatory/);
-assert.match(modal, /完全控制模式、权限 allow 规则和此前的“全部放行”都不能跳过/);
+assert.match(modal, /放手去做、许愿模式、权限 allow 规则和此前的“全部放行”都不能跳过/);
 console.log('审批陪伴：同会话/轮次隔离、终态、卸载和不改变授权测试通过');

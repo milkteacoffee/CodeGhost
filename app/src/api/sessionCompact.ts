@@ -186,6 +186,7 @@ export async function compactSessionMessages(
   // 预算的 beforeRequest/observe 由真实请求层（streamChatDetailed）执行，这里只持有引用。
   const taskUsageBudget = options.taskUsageBudget ?? createTaskUsageBudget();
   const budget: CompactionRequestOptions['taskUsageBudget'] = {
+    wish: taskUsageBudget.wish,
     beforeRequest: taskUsageBudget.beforeRequest.bind(taskUsageBudget),
     beginRequest: taskUsageBudget.beginRequest.bind(taskUsageBudget),
     observe: taskUsageBudget.observe.bind(taskUsageBudget),

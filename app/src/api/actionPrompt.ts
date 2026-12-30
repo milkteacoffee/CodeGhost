@@ -2,7 +2,7 @@ export interface PromptAction { label: string; value: string; variant: 'primary'
 export interface ActionPrompt { type: 'action_prompt'; question: string; actions: PromptAction[] }
 export interface ActionPromptRecord extends ActionPrompt { id: string; status: 'pending' | 'answered' | 'cancelled'; selected?: string }
 
-export const AUTOMATIC_CHOICE_GUIDANCE = '完全控制模式下直接采用你推荐的方案，继续执行并验证，最终交给用户验收。不要等待点击、在正文征求选择或把模型判断当作用户授权。缺少必要信息时先查证，无法取得时说明阻碍。';
+export const AUTOMATIC_CHOICE_GUIDANCE = '放手去做和许愿模式下直接采用你推荐的方案，继续执行并验证，最终交给用户验收。不要等待点击、在正文征求选择或把模型判断当作用户授权。缺少必要信息时先查证，无法取得时说明阻碍。';
 
 export function automaticChoices(mode: string | undefined, options: { isSubAgent?: boolean; readOnlySubAgent?: boolean; hostReadOnly?: boolean; interactionMode?: string }) {
   return mode === 'fullauto' && options.interactionMode !== 'chat' && !options.isSubAgent && !options.readOnlySubAgent && !options.hostReadOnly;

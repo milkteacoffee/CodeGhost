@@ -75,6 +75,7 @@ export async function summarizeContext(window: SummaryWindow, options: SummaryOp
     options.signal, new DOMException('Summary timeout', 'TimeoutError'));
   const pauseBudgetWait = deadline.pauseFor;
   const taskUsageBudget = options.taskUsageBudget ? {
+    wish: options.taskUsageBudget.wish,
     beforeRequest: (signal?: AbortSignal) => pauseBudgetWait(() => options.taskUsageBudget!.beforeRequest(signal)),
     beginRequest: (signal?: AbortSignal) => beginTaskBudgetRequest(options.taskUsageBudget, signal, pauseBudgetWait),
     observe: options.taskUsageBudget.observe.bind(options.taskUsageBudget),

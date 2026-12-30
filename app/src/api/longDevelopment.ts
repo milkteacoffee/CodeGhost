@@ -2,6 +2,7 @@ import { formatDuration } from '../lib/displayUnits';
 import { parseCommandInvocation } from './agentCommandPolicy';
 import { inspectCommandObservation } from './commandVerificationEvidence';
 import { withinTaskWorkspace } from './executionAccess';
+import { WISH_STOP_LABEL, type WishRun, type WishStop, type WishUsage } from './wish';
 import type { ToolCall, ToolResult } from './tools';
 import { verificationDigest, verificationIdentity } from './verificationIdentity';
 
@@ -66,12 +67,13 @@ const READ_PROGRESS_TOOLS = new Set(['read_file', 'read_files', 'list_dir', 'lis
   'search_files', 'search_content', 'search_code', 'search_symbols', 'find_references']);
 const CHANGE_PROGRESS_TOOLS = new Set(['write_file', 'write_binary_file', 'replace_text', 'delete_file', 'batch_replace', 'rename_symbol', 'dispatch_subagents']);
 
-export type LongDevelopmentPause = 'no-progress' | 'tools-unavailable' | 'archive-limit' | 'duration-unmet';
+export type LongDevelopmentPause = 'no-progress' | 'tools-unavailable' | 'archive-limit' | 'duration-unmet' | 'unverified' | WishStop | 'stopped';
 export interface LongDevelopmentProgress {
   targetMs: number;
   elapsedMs: number;
   lastDevelopmentMs?: number;
   stages: number;
+  wish?: WishUsage;
 }
 export interface LongDevelopmentResult extends LongDevelopmentProgress {
   pause?: LongDevelopmentPause;
@@ -79,18 +81,33 @@ export interface LongDevelopmentResult extends LongDevelopmentProgress {
 
 export function restoreLongDevelopment(value: unknown): LongDevelopmentResult | undefined {
   if (!value || typeof value !== 'object') return;
-  const { targetMs, elapsedMs, stages, lastDevelopmentMs, pause } = value as Partial<LongDevelopmentResult>;
+  const { targetMs, elapsedMs, stages, lastDevelopmentMs, pause, wish } = value as Partial<LongDevelopmentResult>;
   if (targetMs === undefined || !Number.isSafeInteger(targetMs) || targetMs < 1
     || elapsedMs === undefined || !Number.isSafeInteger(elapsedMs) || elapsedMs < 0
     || stages === undefined || !Number.isSafeInteger(stages) || stages < 1 || stages > LONG_DEVELOPMENT_ROUND_LIMIT
     || lastDevelopmentMs !== undefined && (!Number.isSafeInteger(lastDevelopmentMs) || lastDevelopmentMs < 0 || lastDevelopmentMs > elapsedMs)
-    || pause !== undefined && !['no-progress', 'tools-unavailable', 'archive-limit', 'duration-unmet'].includes(pause)) return;
-  return { targetMs, elapsedMs, stages, lastDevelopmentMs, pause };
+    || pause !== undefined && !['no-progress', 'tools-unavailable', 'archive-limit', 'duration-unmet'].includes(pause)
+      && !(wish && ['unverified', 'stopped', ...Object.keys(WISH_STOP_LABEL)].includes(pause))) return;
+  const restored: LongDevelopmentResult = { targetMs, elapsedMs, stages, lastDevelopmentMs, pause };
+  if (wish !== undefined) {
+    if (!wish || !Number.isSafeInteger(wish.tokenLimit) || wish.tokenLimit <= 0
+      || !Number.isSafeInteger(wish.usedTokens) || wish.usedTokens < 0 || typeof wish.estimated !== 'boolean') return;
+    restored.wish = { tokenLimit: wish.tokenLimit, usedTokens: wish.usedTokens, estimated: wish.estimated };
+  }
+  return restored;
 }
 
 export function longDevelopmentPauseText(result: LongDevelopmentResult): string {
+  if (result.wish && result.pause) {
+    if (result.pause === 'stopped') return '已手动停止许愿，目标尚未确认完成。';
+    if (result.pause === 'time' || result.pause === 'tokens' || result.pause === 'insufficient') {
+      const estimated = result.pause !== 'time' && result.wish.estimated ? '部分请求缺少用量回执，已按预留量估算。' : '';
+      return `许愿已暂停，${WISH_STOP_LABEL[result.pause]}。${estimated}`;
+    }
+  }
   const reason = result.pause === 'no-progress' ? '没有新的开发进展' : result.pause === 'tools-unavailable' ? '当前模型或工作区缺少开发工具'
-    : result.pause === 'archive-limit' ? '本轮执行记录已达到保存上限' : '本轮尚未达到时长目标';
+    : result.pause === 'archive-limit' ? '本轮执行记录已达到保存上限' : result.pause === 'unverified' ? '目标尚未通过本轮验证' : '本轮尚未达到时长目标';
+  if (result.wish) return `许愿模式已暂停，${reason}。请检查已有成果与未完成项。`;
   return `持续开发目标 ${formatDuration(result.targetMs)}，本轮运行 ${formatDuration(result.elapsedMs)}。${reason}，任务待继续。`;
 }
 
@@ -99,9 +116,9 @@ export function longDevelopmentInstructions(targetMs: number): string {
 }
 
 /** 同一工具循环中的计时与续跑资格。只有执行回执能够推进，模型正文没有完成权。 */
-export function createLongDevelopment(targetMs: number, workspace: string, toolsAvailable: boolean, clock = () => performance.now()) {
+export function createLongDevelopment(targetMs: number, workspace: string, toolsAvailable: boolean, clock = () => performance.now(), wish?: WishRun) {
   const startedAt = clock();
-  const elapsed = () => Math.max(0, Math.floor(clock() - startedAt));
+  const elapsed = () => wish?.elapsedMs ?? Math.max(0, Math.floor(clock() - startedAt));
   const seen = new Set<string>();
   let progress = 0;
   let previousRound = 0;
@@ -113,8 +130,9 @@ export function createLongDevelopment(targetMs: number, workspace: string, tools
   let repliesWithoutProgress = 0;
   let stages = 1;
   let pause: LongDevelopmentPause | undefined = toolsAvailable ? undefined : 'tools-unavailable';
-  const met = () => lastDevelopmentMs !== undefined && lastDevelopmentMs >= targetMs;
-  const snapshot = (): LongDevelopmentProgress => ({ targetMs, elapsedMs: elapsed(), lastDevelopmentMs, stages });
+  let freshCheck = false;
+  const met = () => !wish && lastDevelopmentMs !== undefined && lastDevelopmentMs >= targetMs;
+  const snapshot = (): LongDevelopmentProgress => ({ targetMs, elapsedMs: elapsed(), lastDevelopmentMs, stages, ...(wish && { wish: wish.usage() }) });
   return {
     met,
     paused: () => pause !== undefined,
@@ -130,6 +148,8 @@ export function createLongDevelopment(targetMs: number, workspace: string, tools
           || result.result?.status === 'committed' && Boolean(result.result?.changed?.length)
           || call.name === 'dispatch_subagents' && Boolean(result.result?.mutatedTasks?.length));
       const verified = command && result.verification?.status === 'passed';
+      if (changed) freshCheck = false;
+      if (verified && !changed) freshCheck = true;
       if (!changed && !verified && !READ_PROGRESS_TOOLS.has(call.name)) return;
       const invocation = verified ? parseCommandInvocation(call.arguments.cmd, call.arguments.args) : undefined;
       const key = invocation
@@ -157,16 +177,17 @@ export function createLongDevelopment(targetMs: number, workspace: string, tools
       stages++;
       return true;
     },
-    continueAfterReply() {
-      if (pause || met()) return false;
+    continueAfterReply(verified = false) {
+      if (pause || met() || (wish && freshCheck && verified)) return false;
       if (repliesWithoutProgress >= EARLY_REPLIES_WITHOUT_PROGRESS) { pause = 'no-progress'; return false; }
       repliesWithoutProgress++;
       return true;
     },
-    continuationPrompt: () => `当前持续开发已运行 ${formatDuration(elapsed())}，目标为 ${formatDuration(targetMs)}。把刚才的回复作为阶段记录，继续推进原任务中可验证的下一项。已有检查在代码未变时无需重跑。保持原要求和权限，有真实阻碍或没有剩余工作时简要说明。`,
+    continuationPrompt: () => wish?.continuation() ?? `当前持续开发已运行 ${formatDuration(elapsed())}，目标为 ${formatDuration(targetMs)}。把刚才的回复作为阶段记录，继续推进原任务中可验证的下一项。已有检查在代码未变时无需重跑。保持原要求和权限，有真实阻碍或没有剩余工作时简要说明。`,
     stopForArchiveLimit() { pause = 'archive-limit'; },
     progress: snapshot,
-    result(): LongDevelopmentResult {
+    result(verified = false): LongDevelopmentResult {
+      if (wish) return { ...snapshot(), pause: pause ?? (verified && freshCheck ? undefined : 'unverified') };
       return { ...snapshot(), pause: pause ?? (met() ? undefined : 'duration-unmet') };
     },
   };

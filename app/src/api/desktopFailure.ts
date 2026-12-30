@@ -7,14 +7,14 @@ import { captureTurnContext, validContextMessages } from './sessionContextReplay
 import type { ChatMessage } from './chat';
 
 export function interruptedDesktopResponse(snapshot: StreamPatch, context: {
-  cancelled: boolean; runId: string; taskWorkspacePath: string; checkpointRunId?: string; time: string;
+  cancelled: boolean; stopReason?: string; runId: string; taskWorkspacePath: string; checkpointRunId?: string; time: string;
   contextMessages?: ChatMessage[];
 }): Message | undefined {
   const text = redactStreamingCredentialText(snapshot.streamText ?? '').trim();
   const retained = validContextMessages(context.contextMessages) ? context.contextMessages : undefined;
   if (!text && !retained) return undefined;
-  const reason = context.cancelled ? '用户停止，本次回复已中断' : '执行异常，本次回复已中断';
-  const savedText = `> ${reason}；以下为已接收的部分内容，不代表完整回复、操作成功或任务完成。\n\n${text || '已保留本轮工具上下文，可在后续对话中继续核对。'}`;
+  const reason = context.stopReason ?? (context.cancelled ? '用户停止，本次回复已中断' : '执行异常，本次回复已中断');
+  const savedText = `> ${reason}${context.stopReason ? '' : '；'}以下为已接收的部分内容，不代表完整回复、操作成功或任务完成。\n\n${text || '已保留本轮工具上下文，可在后续对话中继续核对。'}`;
   return {
     t: 'text', partialResponse: true, runId: context.runId, taskWorkspacePath: context.taskWorkspacePath,
     checkpointRunId: context.checkpointRunId, time: context.time,

@@ -153,7 +153,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 40)); click('保存配置与密钥');
   await waitFor(() => getGenerationEndpoints()[0]?.kind === 'audio-transcription');
   assert(getGenerationEndpoints()[0].limits?.audioFormats?.length === 4 && !getGenerationEndpoints()[0].verified, 'ASR配置保存四格式，不冒充真实转写验收');
-  assert(container.textContent?.includes('全自动也不跳过') && container.textContent?.includes('一个端点'), 'ASR设置明确逐次审批与单路由边界');
+  assert(container.textContent?.includes('放手去做和许愿模式也不跳过') && container.textContent?.includes('一个端点'), 'ASR设置明确逐次审批与单路由边界');
   await select('生成请求形态', 'custom');
   await waitFor(() => Boolean(container.querySelector('[aria-label="自定义生成映射"]')));
   const asrMapping = container.querySelector<HTMLTextAreaElement>('[aria-label="自定义生成映射"]')!;

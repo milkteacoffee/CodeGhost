@@ -1,3 +1,4 @@
+import { validWishLimits, type WishLimits } from './wish';
 import { validateAttachments, type AttachmentData } from './attachments';
 import type { ExecMode, Message } from '../data/types';
 
@@ -16,6 +17,7 @@ export interface PendingTask {
   time: string;
   workspacePath: string;
   executionMode: ExecMode;
+  wish?: WishLimits;
   attachments: AttachmentData[];
   references: NonNullable<Message['references']>;
   paused: boolean;
@@ -66,6 +68,7 @@ export function restorePendingTasks(value: unknown): PendingTask[] {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id
       || ids.has(item.id) || typeof item.text !== 'string' || typeof item.workspacePath !== 'string'
       || typeof item.time !== 'string' || !Array.isArray(item.attachments) || !Array.isArray(item.references)
+      || (item.wish !== undefined && (!validWishLimits(item.wish) || !item.text.trim()))
       || !['fullauto', 'autoedit', 'plan'].includes(item.executionMode)) { return false; }
     try { validateAttachments(item.attachments); } catch { return false; }
     if (item.references.some((reference: unknown) => !reference || typeof reference !== 'object'

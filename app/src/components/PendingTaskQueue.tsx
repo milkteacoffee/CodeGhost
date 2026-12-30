@@ -46,6 +46,7 @@ export function PendingTaskQueue({ items, currentRoute, disabled, onRemove, onEd
           <span className="pending-task-index">{index + 1}</span>
           <div className="pending-task-copy"><p>{item.text || '分析附件'}</p>
             <small title={selection}>{item.starting ? '正在准备执行' : item.paused ? '已暂停' : '等待执行'}
+              {item.wish && ` · 许愿 · ${item.wish.minutes} 分钟 / ${item.wish.tokens.toLocaleString()} Token`}
               {changed && (item.paused ? ' · 模型已变' : ' · 模型已变，执行前将暂停')}
               {selection && (item.paused ? ' · 继续将使用 ' : ' · ') + selection}
               {item.attachments.length > 0 && ' · ' + item.attachments.length + '个附件'}
@@ -73,7 +74,7 @@ export function PendingTaskQueue({ items, currentRoute, disabled, onRemove, onEd
             onChange={event => setText(event.target.value)} autoFocus />
           <small>保存后保持暂停，点击“继续”再参与排队；附件和引用保留。</small>
           <div><button type="button" onClick={() => setEditingId('')}>取消编辑</button>
-            <button type="submit" disabled={locked || (!text.trim() && !item.attachments.length)}>保存修改</button></div>
+            <button type="submit" disabled={locked || (!text.trim() && (Boolean(item.wish) || !item.attachments.length))}>保存修改</button></div>
         </form>}
       </li>;
     })}</ol>

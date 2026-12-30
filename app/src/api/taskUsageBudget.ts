@@ -1,3 +1,4 @@
+import type { WishRun } from './wish';
 import { getPricing } from './providerConfig';
 import { priceTokenUsage } from './modelPricing';
 import { abortable } from './requestDeadline';
@@ -30,9 +31,11 @@ export class TaskUsageBudget {
   private pending?: PendingTaskBudgetApproval;
   private zeroPending?: Promise<void>;
   private refused = false;
+  readonly wish?: WishRun;
   private readonly step: number | undefined;
   private readonly decide?: TaskBudgetDecision;
-  constructor(step: number | undefined, decide?: TaskBudgetDecision, id: string = crypto.randomUUID()) {
+  constructor(step: number | undefined, decide?: TaskBudgetDecision, id: string = crypto.randomUUID(), wish?: WishRun) {
+    this.wish = wish;
     if (!id || id.length > 256) throw new Error('共享任务标识无效');
     this.identity = id;
     this.step = step;
@@ -70,6 +73,7 @@ export class TaskUsageBudget {
   async beforeRequest(signal?: AbortSignal): Promise<void> {
     this.bound = true;
     signal?.throwIfAborted();
+    this.wish?.check();
     if (this.refused) throw new TaskBudgetPaused();
     if (this.step === 0) {
       await this.beforeZeroRequest(signal);
@@ -80,7 +84,7 @@ export class TaskUsageBudget {
   }
   async beginRequest(signal?: AbortSignal): Promise<() => void> {
     await this.beforeRequest(signal);
-    if (this.ceiling === undefined) { return () => {}; }
+    if (this.ceiling === undefined && !this.wish) { return () => {}; }
     const release = await this.admission.acquire(signal);
     try {
       signal?.throwIfAborted();
@@ -162,7 +166,7 @@ export class TaskUsageBudget {
   }
 }
 export type TaskRequestBudget = Pick<TaskUsageBudget, 'beforeRequest' | 'observe'>
-  & Partial<Pick<TaskUsageBudget, 'beginRequest' | 'reservationContext' | 'extendReservation'>>;
+  & Partial<Pick<TaskUsageBudget, 'beginRequest' | 'reservationContext' | 'extendReservation' | 'wish'>>;
 
 export async function beginTaskBudgetRequest(budget?: TaskRequestBudget, signal?: AbortSignal,
   pause?: (operation: () => Promise<void>) => Promise<void>): Promise<() => void> {
@@ -196,6 +200,6 @@ export async function beginTaskBudgetRequest(budget?: TaskRequestBudget, signal?
   }
 }
 
-export function createTaskUsageBudget(decide?: TaskBudgetDecision, id?: string): TaskUsageBudget {
-  return new TaskUsageBudget(parseUsageBudget(persistentStorage.getItem(USAGE_BUDGET_KEY)).task, decide, id);
+export function createTaskUsageBudget(decide?: TaskBudgetDecision, id?: string, wish?: WishRun): TaskUsageBudget {
+  return new TaskUsageBudget(parseUsageBudget(persistentStorage.getItem(USAGE_BUDGET_KEY)).task, decide, id, wish);
 }

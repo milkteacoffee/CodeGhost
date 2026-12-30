@@ -1,10 +1,15 @@
+[data-permission-tone="wish"] { --permission-color: #b19aff; --permission-fill: #9162ed1c; }
+#app[data-theme="light"] [data-permission-tone="wish"] { --permission-color: #7043bd; }
+.cg-execution-menu { max-height: var(--radix-popover-content-available-height); overflow-y: auto; }
+.cg-execution-menu .cg-execution-note { margin: 5px 4px 0; border-top: 1px solid var(--line); text-wrap: pretty; font-size: 11px; }
+.cg-execution-menu button[data-permission-tone]:focus-visible { outline: 2px solid var(--permission-color); outline-offset: -2px; }
 [data-permission-tone="read"] { --permission-color: #60a5fa; --permission-fill: #3b82f61a; }
 [data-permission-tone="approval"] { --permission-color: #fbbf24; --permission-fill: #f59e0b1a; }
-[data-permission-tone="full"] { --permission-color: #fb7185; --permission-fill: #f43f5e1a; }
+[data-permission-tone="full"] { --permission-color: #45d5af; --permission-fill: #14b8941a; }
 #app[data-theme="light"] [data-permission-tone="read"] { --permission-color: #2563eb; }
 #app[data-theme="light"] [data-permission-tone="approval"] { --permission-color: #b45309; }
-#app[data-theme="light"] [data-permission-tone="full"] { --permission-color: #be123c; }
+#app[data-theme="light"] [data-permission-tone="full"] { --permission-color: #047857; }
 .cg-execution-menu button[data-permission-tone] > svg, .cg-execution-trigger[data-permission-tone] > svg:first-child { color: var(--permission-color); }
-.cg-execution-menu button[data-permission-tone] small { color: color-mix(in srgb, var(--permission-color) 38%, var(--ink-3)); }
+.cg-execution-menu button[data-permission-tone] small { color: var(--ink-2); font-size: 12px; }
 .cg-execution-menu button[data-permission-tone][aria-checked="true"] { background: var(--permission-fill); }
 .cg-execution-menu button[data-permission-tone]:not([aria-checked="true"]):hover { background: var(--surface-2); }

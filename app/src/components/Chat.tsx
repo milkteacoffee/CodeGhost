@@ -72,6 +72,9 @@ import { ComposerFrame, ComposerSurface, ComposerToolbar, ComposerSlot, Composer
 import { ReasoningDetails } from './ReasoningMarkdown';
 import { WorkspaceBranchControl } from './WorkspaceBranchControl';
 import { ComposerScheduleControl } from './ComposerScheduleControl';
+import { DEFAULT_WISH, validWishLimits, WishRun, WISH_STOP_LABEL, type WishLimits } from '../api/wish';
+import { longDevelopmentPauseText, type LongDevelopmentResult } from '../api/longDevelopment';
+import { WishControls, WishProgress } from './WishControls';
 import { ComposerExecutionControl, ComposerModelControl } from './ComposerControls';
 import { PromptEnhancer } from './PromptEnhancer';
 import { requestPromptEnhancement } from '../api/promptEnhancementRequest';
@@ -225,6 +228,7 @@ function buildUserContentWithAttachments(text: string, attachments: AttachmentDa
 }
 
 type RunRuntime = {
+  wish?: WishRun;
   awaitingChoiceReply?: boolean;
   retainedPromptThinking?: string;
   stream: ReturnType<typeof createStreamBatch>;
@@ -501,6 +505,14 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   };
   const sessionQueue = useMemo(() => requestQueue.filter(item => item.context.s.id === s.id
     && item.context.state.mode === state.mode), [requestQueue, s.id, state.mode]);
+  const [wishDraft, setWishDraft] = useState<{ key: string; limits: WishLimits }>();
+  const wishLimits = wishDraft?.key === draftKey ? wishDraft.limits : undefined;
+  const latestWish = useRef(wishLimits);
+  useEffect(() => { latestWish.current = wishLimits; }, [wishLimits]);
+  const configureWish = (limits?: WishLimits) => {
+    latestWish.current = limits;
+    setWishDraft(limits && { key: draftKey, limits });
+  };
   const [taskSettingsOpen, setTaskSettingsOpen] = useState(false);
   const [draftTaskExecution, setDraftTaskExecution] = useState<TaskExecutionConfig>(() => normalizeTaskExecution());
   const interactionMode = hasSession ? s.interactionMode ?? 'execute' : 'execute';
@@ -1191,9 +1203,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const setupIssue = firstConversation ? newConversationSetupIssue({ kind: state.draftKind, workspacePath: setupWorkspacePath,
     model: selectedGeneration?.model || state.model || agentProfiles.find(agent => agent.id === selectedAgentId)?.model || '' }) : '';
   useEffect(() => {
-    setDevelopmentSnapshot({ mode: state.exec, workspacePath, agentId: selectedAgentId,
+    setDevelopmentSnapshot({ mode: wishLimits || currentRuntime?.wish ? 'fullauto' : state.exec, workspacePath, agentId: selectedAgentId,
       pendingCount: pendingApproval ? 1 : 0, lastRequest: requestSnapshots[currentRunKey] });
-  }, [state.exec, workspacePath, selectedAgentId, pendingApproval, requestSnapshots, currentRunKey]);
+  }, [state.exec, workspacePath, selectedAgentId, pendingApproval, requestSnapshots, currentRunKey, wishLimits, currentRuntime?.wish]);
   const boundReasoning = agentProfiles.find(agent => agent.id === selectedAgentId)?.reasoningLevel;
   const reasoningCapability = getReasoningCapability(modelSelection);
   const modelWarning = modelWarnings[currentRunKey];
@@ -1226,7 +1238,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const setupAction = !setupWorkspacePath ? state.draftKind === 'project' ? '打开已有项目' : '选择保存位置'
     : canPickModel === false ? '连接模型' : '选择模型';
   const willQueue = activeRunInSession || sessionQueue.length > 0;
-  const submitLabel = setupIssue ? setupAction : willQueue ? '加入队列' : '发送任务';
+  const submitLabel = setupIssue ? setupAction : willQueue ? '加入队列' : wishLimits ? '开始许愿' : '发送任务';
   const lastConversation = useMemo(() => !hasSession && state.draftKind === 'default' ? latestConversation(state.sessions.work) : undefined,
     [hasSession, state.draftKind, state.sessions.work]);
   const submitComposer = () => {
@@ -1474,6 +1486,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
   const send = async (retry?: { plan: PlanBlock; index: number }, queued?: QueuedRequest, quickStartPrompt?: string, quickStartFolderName?: string, resend?: { source: Message; sessionId: string; text: string } & Partial<InlineMessageExtras>) => {
     const submittedAt = performance.now();
+    const limits = queued ? queued.wish : !retry && !resend && quickStartPrompt === undefined ? wishLimits : undefined;
+    if (limits) {
+      if (!validWishLimits(limits)) return toast('请检查许愿时间和 Token 预算');
+      if (!(queued?.text ?? draftFiles.text).trim()) return toast('请写下期望目标和验收要求');
+      if (selectedGeneration) return toast('许愿模式需要支持工具的文本模型，请先切换模型');
+    }
     if (manualCompactionPending.current) return toast('正在整理上下文，请稍候；输入草稿已保留。');
     if (appUpdate.getSnapshot().status === 'installing') return toast('正在重启更新，请等待新版启动后继续');
     if (conversationGeneration.getSnapshot()?.busy) { return toast('有素材正在生成，请等待完成或在原会话停止当前任务'); }
@@ -1506,7 +1524,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         await synchronizeConversationContinuation({ source: sourceSession, refresh: refreshSharedConversations,
           current: () => getAppSnapshot().sessions.work.find(session => session.id === sourceSession.id),
           unchanged: () => getAppSnapshot().sessionId === originalId && sessionEpoch.current.value === originalEpoch
-            && workspaceResolutionRef.current === originalWorkspace && (queued ? true : currentDraft.current === originalDraft
+            && workspaceResolutionRef.current === originalWorkspace && (queued ? true : currentDraft.current === originalDraft && latestWish.current === wishLimits
               && composerInput.current.attachments === originalInput.attachments && composerInput.current.references === originalInput.references
               && composerInput.current.editing === originalInput.editing) });
         synchronizedState = getAppSnapshot();
@@ -1521,8 +1539,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     const workspacePath = queued?.context.workspacePath ?? sendContext.workspacePath;
     const hasSession = Boolean(s.id);
     const isArchived = Boolean(s.archivedAt);
-    const interactionMode = s.id ? s.interactionMode ?? 'execute' : 'execute';
+    const interactionMode = limits || !s.id ? 'execute' : s.interactionMode ?? 'execute';
     const conversationOnly = interactionMode === 'chat';
+    const executionMode = limits ? 'fullauto' : state.exec;
     let accessPreferences = executionPreferenceOptions({ accessScope: 'project', computerEnabled: false });
     if (!conversationOnly) {
       try { accessPreferences = executionPreferenceOptions(getExecutionPreferences()); }
@@ -1544,7 +1563,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (sessionSending || runsRef.current.has(runKey(state.mode as Mode, s.id))) return toast('请先停止当前任务再重试');
       if (resend.source.attachments?.length && !resend.attachments) return toast('原附件不能自动重放，请重新添加附件后发送');
     }
-    if (!conversationOnly && !retry && !queued && !resend && quickStartPrompt === undefined && !editingMessage) {
+    if (!limits && !conversationOnly && !retry && !queued && !resend && quickStartPrompt === undefined && !editingMessage) {
       const generationRoute = routeComposerGeneration({ prompt: draft.trim(),
         selection: selectedGeneration ?? selectedModelRoute(state, agentProfiles.find(agent => agent.id === selectedAgentId)),
         origin: { workspacePath, sessionId: state.sessionId, mode: state.mode as Mode },
@@ -1624,9 +1643,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (limit) { return toast(limit); }
       setRequestQueue(items => [...items, {
         id: crypto.randomUUID(), text: draft.trim(), time: nowStr(), attachments: [...attachments],
-        references: [...references], workspacePath, executionMode: state.exec, paused: false,
+        references: [...references], workspacePath, executionMode: state.exec, wish: limits, paused: false,
         context: { state: { mode: state.mode, exec: state.exec }, s: { id: s.id }, workspacePath, route: requestedRoute, queuedAt: performance.now() },
       }]);
+      if (limits) configureWish();
       promptHistory.remember(draft, workspacePath);
       setDraft(''); setAttachments([]); setReferences([]);
       setShowAutocomplete(false); setShowCommandAutocomplete(false);
@@ -1685,6 +1705,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     };
     const workspaceStillVisible = () => stillCurrent() && sessionEpoch.current.value === sendEpoch
       && visibleSessionRef.current.id === s.id && visibleSessionRef.current.mode === state.mode;
+    let wish: WishRun | undefined;
     let preflightCredential: { providerId: string; key: string } | null = null;
     try {
     if (runsRef.current.has(runKey(state.mode as Mode, s.id))) return;
@@ -1855,6 +1876,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     }
     // 动作命令（/compact）由客户端直接执行，不会进入模型任务链路。
     if (commandResult.command?.kind === 'action') {
+      if (limits) return toast('许愿模式需要开发目标，不能只执行本地快捷命令');
       if (commandResult.command.name === 'compact') {
         compactionProgress.current = undefined;
         await compactSession({
@@ -1917,7 +1939,20 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       controller.signal.throwIfAborted();
       return decision === 'approve';
     };
-    const taskUsageBudget = createTaskUsageBudget(taskBudgetDecision);
+    if (limits) {
+      wish = new WishRun(limits, controller);
+      controller.signal.addEventListener('abort', () => {
+        if (!wish?.stopped) return;
+        const active = runsRef.current.get(executionKey);
+        if (active?.controller === controller) {
+          active.stream.flush();
+          active.stream.close();
+          abortPendingConfirmations(active);
+          active.retryWaits.clear();
+        }
+      }, { once: true });
+    }
+    const taskUsageBudget = createTaskUsageBudget(taskBudgetDecision, undefined, wish);
     if (selectedCheckpoint) taskUsageBudget.bindContinuation(selectedCheckpoint.state.taskId);
     beginSession();
     const preparation = { key: executionKey, controller };
@@ -1925,6 +1960,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     const discardCancelledPreparation = () => {
       if (!controller.signal.aborted && (!queued || stillCurrent())) return false;
       controller.abort();
+      if (wish?.stopped) toast(`${WISH_STOP_LABEL[wish.stopped]}，本次准备已停止`);
       dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: runMode, id: runSessionId, patch: unsubmittedTurnPatch(s) } });
       return true;
     };
@@ -2006,6 +2042,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         window.requestAnimationFrame(scrollToLatest);
       }
       dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode: runMode, id: runSessionId, message: { t: 'user', text: displayText, time: queued?.time ?? nowStr(), attachments: sentAttachments, editedFromMessageId: resend?.source.id ?? (queued ? undefined : editingMessage?.id), references: displayReferences } } });
+      if (limits && !queued) setWishDraft(current => current === wishDraft ? undefined : current);
       promptHistory.remember(text, executionWorkspacePath);
       if (queued) setRequestQueue(items => items.filter(item => item.id !== queued.id));
       else if (resend) { setInlineEdit(null); }
@@ -2049,6 +2086,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     let settleRun!: (safe: boolean) => void;
     let stopConfirmed = true;
     const runtime: RunRuntime = {
+      wish,
       settled: new Promise(resolve => { settleRun = resolve; }),
       stream: createStreamBatch(patch => {
         if (patch.streamText?.trim()) runtime.activity.publish({ phase: 'responding', detail: '模型正在输出回复' });
@@ -2192,9 +2230,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         model: effectiveModel,
         useSelectedModel: state.modelSelectionExplicit,
         apiKey: key,
-        mode: state.exec,
+        mode: executionMode,
         maxIterations: executionConfig.roundBudget ?? agentSettings.executionRoundBudget,
-        longDevelopment: state.exec === 'fullauto' && !retry ? {
+        longDevelopment: executionMode === 'fullauto' && !retry ? {
           request: text,
           extendRounds: executionConfig.roundBudget === undefined && agentSettings.executionRoundBudget === DEFAULT_EXECUTION_ROUND_BUDGET,
           onStage: longDevelopment => runtime.activity.publish({ phase: 'thinking', detail: '继续推进当前开发任务', longDevelopment }),
@@ -2332,6 +2370,11 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
         signal: controller.signal,
       });
+      wish?.check();
+      if (wish && result.longDevelopment) {
+        result.longDevelopment.wish = wish.usage();
+        result.longDevelopment.elapsedMs = wish.elapsedMs;
+      }
 
       // 无进展与预算耗尽都保留待继续状态。
       runtime.stream.close();
@@ -2435,8 +2478,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     } catch (e) {
       runtime.stream.close();
       const err = e instanceof Error ? e : new Error(String(e));
+      const wishStop = wish?.stopped && WISH_STOP_LABEL[wish.stopped];
       const failure = closeDesktopFailure(err, runtime.controller.signal, {
-        finishActivity: (phase, detail) => runtime.activity.finish(phase, detail),
+        finishActivity: (phase, detail) => runtime.activity.finish(phase, phase === 'stopped' && wishStop ? wishStop : detail),
         interruptPlan: reason => {
           if (runtime.planRuntime.block) updatePlan(interruptPlan(runtime.planRuntime.block, reason), runtime);
         },
@@ -2447,20 +2491,37 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (modelDegradation) {
         setModelWarnings(warnings => ({ ...warnings, [executionKey]: { providerId: effectiveProviderId, model: effectiveModel } }));
       }
+      const wishInterruption: LongDevelopmentResult | undefined = cancelled && wish ? {
+        targetMs: wish.durationMs, elapsedMs: wish.elapsedMs, stages: latestActivity?.longDevelopment?.stages ?? 1,
+        lastDevelopmentMs: latestActivity?.longDevelopment?.lastDevelopmentMs,
+        wish: wish.usage(), pause: wish.stopped ?? 'stopped',
+      } : undefined;
+      const stopReason = wishInterruption && longDevelopmentPauseText(wishInterruption) + (wish?.shortfallHint ?? '');
       const partialResponse = interruptedDesktopResponse(runtime.stream.snapshot(), {
-        cancelled, runId: `${runSessionId}:${requestStartedAt}`, taskWorkspacePath: executionWorkspacePath,
+        cancelled, stopReason, runId: `${runSessionId}:${requestStartedAt}`, taskWorkspacePath: executionWorkspacePath,
         contextMessages: interruptedContext,
         checkpointRunId: latestCheckpoint?.runId, time: nowStr(),
       });
-      if (partialResponse) {
-        partialResponse.checkpointWorkspacePath = executionProjectRoot;
-        partialResponse.requestCosts = errorRequestCosts(e);
-        dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode: runMode, id: runSessionId, message: partialResponse } });
+      const interrupted = partialResponse ?? (wishInterruption ? {
+        t: 'text' as const, text: wishInterruption.wish?.usedTokens === 0 && wishInterruption.pause === 'insufficient'
+          ? `${stopReason} 可缩短上下文或调整预算后重新许愿。`
+          : `${stopReason} 已执行的操作不会自动撤销，请核对工具记录和改动。`,
+        runId: `${runSessionId}:${requestStartedAt}`, taskWorkspacePath: executionWorkspacePath,
+        checkpointRunId: latestCheckpoint?.runId, time: nowStr(),
+      } : undefined);
+      if (interrupted) {
+        dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode: runMode, id: runSessionId, message: {
+          ...interrupted, checkpointWorkspacePath: executionProjectRoot, requestCosts: errorRequestCosts(e),
+          ...(wish && wishInterruption && {
+            text: `${interrupted.text}\n\n${wish.summary()}`, longDevelopment: wishInterruption, taskInterruption: 'long-development',
+            artifacts: collectTaskArtifacts({ activity: latestActivity }),
+          }),
+        } } });
       }
       runtime.stream.clear();
       if (!conversationOnly) void captureDailyMemory({
         id: `${runSessionId}:${requestStartedAt}`, sessionId: runSessionId, workspacePath: executionWorkspacePath,
-        request: taskText, outcome: cancelled ? '用户停止，不能视为已完成' : '请求失败，不能视为已完成',
+        request: taskText, outcome: cancelled ? (wishStop ?? '用户停止，不能视为已完成') : '请求失败，不能视为已完成',
       }).catch(() => toast('单日记忆未保存；原会话与失败记录不受影响'));
       const failedInBackground = visibleSessionRef.current.mode !== runMode || visibleSessionRef.current.id !== runSessionId;
       if (!cancelled) {
@@ -2483,12 +2544,17 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           },
         });
       }
-      dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: runMode, id: runSessionId, patch: { status: 'err', badge: ['err', failure.label], meta: failure.meta, streamText: '', streamThinking: '', completedAt: new Date().toISOString(), attention: failedInBackground } } });
+      dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: runMode, id: runSessionId, patch: {
+        status: cancelled && wishStop ? 'pending' : 'err',
+        badge: cancelled && wishStop ? ['pending', '许愿暂停'] : ['err', failure.label],
+        meta: cancelled && wishStop ? wishStop : failure.meta, streamText: '', streamThinking: '',
+        completedAt: new Date().toISOString(), attention: failedInBackground,
+      } } });
       if (failedInBackground) void notifyBackgroundTask().catch(() => undefined);
       if (stopRecord) {
         toast(`${failedInBackground ? `后台任务“${s.title || displayText}”` : '任务'}停止未确认，请查看停止观测与恢复位置`);
       } else if (cancelled) {
-        toast(failedInBackground ? `后台任务“${s.title || displayText}”已中断` : '已中断');
+        toast(wishStop || (failedInBackground ? `后台任务“${s.title || displayText}”已中断` : '已中断'));
       } else if (err.message === 'NO_KEY') {
         toast('未配置 API Key');
         dispatch({ type: 'SET', payload: { modalModels: true, mmProvider: effectiveProviderId } });
@@ -2510,7 +2576,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       dispatch({ type: 'SET', payload: { sending: runsRef.current.size > 0, streamText: '' } });
       settleRun(stopConfirmed);
     }
-    } finally { finishBackground(); if (preparingSend.current === sendToken) { preparingSend.current = null; setSendPreparing(false); } }
+    } finally { wish?.dispose(); finishBackground(); if (preparingSend.current === sendToken) { preparingSend.current = null; setSendPreparing(false); } }
   };
 
   useEffect(() => {
@@ -3055,6 +3121,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         onDismiss={() => conversationGeneration.dismiss()}
         onStop={() => conversationGeneration.cancel()}
         onApprove={() => { void conversationGeneration.generate().catch(error => toast(error instanceof Error ? error.message : '生成未提交，请重试')); }} />}
+      {currentRuntime?.wish && <WishProgress run={currentRuntime.wish} />}
       <PendingTaskQueue key={draftKey} items={sessionQueue} currentRoute={conversationRoute} disabled={isArchived}
         onRemove={(id, withdraw) => {
           const item = queueRef.current.find(row => row.id === id);
@@ -3064,13 +3131,14 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           }
           setRequestQueue(items => items.filter(row => row.id !== id));
           if (withdraw) {
+            configureWish(item.wish);
             currentDraft.current = item.text; setDraft(item.text);
             setAttachments(item.attachments); setReferences(item.references); textareaRef.current?.focus();
           }
         }}
         onEdit={(id, text) => {
           const item = queueRef.current.find(row => row.id === id);
-          if (!item || item.starting || isArchived || (!text.trim() && !item.attachments.length)
+          if (!item || item.starting || isArchived || (!text.trim() && (item.wish || !item.attachments.length))
             || interceptCredential(text)) { return false; }
           setRequestQueue(items => items.map(row => row.id === id ? { ...row, text: text.trim(), paused: true } : row));
           return true;
@@ -3166,6 +3234,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             })} />
           <FileReferenceChips paths={draftFiles.paths} onRemove={index => setDraft(joinFileSnippetDraft(joinFileReferences(draftFiles.text,
             draftFiles.paths.filter((_, position) => position !== index)), draftSnippets.snippets))} />
+          {wishLimits && !isArchived && <WishControls value={wishLimits} onChange={configureWish} disabled={sendPreparing} />}
           <ComposerEditor
             pasteKey={draftKey}
             id="chatInput"
@@ -3173,10 +3242,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             rows={1}
             autoFocus={firstConversation}
             style={{ height: firstConversation ? 66 : composerHeight, maxHeight: '50vh' }}
-            aria-label="任务输入框"
+            aria-label={wishLimits ? '期望目标' : '任务输入框'}
             aria-describedby="chat-input-help"
             onCopyAll={() => { void copyMessageContent(draft, attachments, async item => item as AttachmentData).catch(error => toast(error instanceof Error ? error.message : '复制失败')); }}
-            placeholder={isArchived ? '此会话已归档，请先恢复后继续' : firstConversation ? (state.draftKind === 'project' ? '描述项目任务，输入 @ 引用文件…' : '发送消息或描述你想完成的任务…') : '输入需求…'}
+            placeholder={isArchived ? '此会话已归档，请先恢复后继续' : wishLimits ? '写下要达成的结果和验收标准，例如修复登录超时，补齐测试并通过回归…' : firstConversation ? (state.draftKind === 'project' ? '描述项目任务，输入 @ 引用文件…' : '发送消息或描述你想完成的任务…') : '输入需求…'}
             disabled={isArchived}
             value={draftFiles.text}
             onChange={(e) => { promptHistory.edited(); handleInputChange(e.target.value); }}
@@ -3297,10 +3366,18 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               </div>}
             </ComposerSlot>
             <span className="cg-composer-divider" aria-hidden="true" />
-            <ComposerSlot name="execution"><ComposerExecutionControl conversationOnly={interactionMode === 'chat'}
-              onChoose={() => { if (hasSession && interactionMode === 'chat') {
-                dispatch({ type: 'UPDATE_SESSION', payload: { id: s.id, patch: { interactionMode: 'execute' } } });
-              } }} disabled={sessionSending || sendPreparing || workspaceSelecting || isArchived} /></ComposerSlot>
+            <ComposerSlot name="execution"><ComposerExecutionControl conversationOnly={interactionMode === 'chat'} wish={Boolean(wishLimits)}
+              onChoose={enabled => {
+                configureWish(enabled ? wishLimits ?? DEFAULT_WISH : undefined);
+                if (enabled && selectedGeneration) {
+                  setGenerationSelection(undefined); conversationGeneration.dismiss();
+                  toast('许愿需要执行开发工具，已切回文本模型');
+                }
+                if (enabled) window.requestAnimationFrame(() => textareaRef.current?.focus());
+                if (!enabled && hasSession && interactionMode === 'chat') {
+                  dispatch({ type: 'UPDATE_SESSION', payload: { id: s.id, patch: { interactionMode: 'execute' } } });
+                }
+              }} disabled={sessionSending || sendPreparing || workspaceSelecting || isArchived} /></ComposerSlot>
             <ComposerSlot name="context">{!firstConversation && <ContextMeter key={`${state.mode}:${s.id}`} usage={s.contextUsage} messages={s.messages} memory={s.memory}
                 active={s.status === 'run'} startedAt={s.startedAt} streamText={s.streamText} limit={state.ctxMax}
                 cacheUsage={s.messages.findLast(message => message.usage)?.usage} onCompact={() => void compactFromMeter()}
@@ -3319,8 +3396,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                   toast('请先恢复会话、结束编辑或移除输入中的密钥，再选择生成模型；原输入已保留。'); return;
                 }
                 conversationGeneration.dismiss();
+                if (wishLimits) configureWish();
                 setGenerationSelection({ key: draftKey, ...selection });
-                toast(`已选择 ${selection.model}，输入提示词后发送，结果将在当前对话中展示`);
+                toast(`${wishLimits ? '已退出许愿模式。' : ''}已选择 ${selection.model}，输入提示词后发送，结果将在当前对话中展示`);
               }} />
 
             </ComposerSlot>
@@ -3340,6 +3418,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               >
                 <ComposerSendButton className="send-btn" aria-label={submitLabel}
                   disabled={setupIssue ? workspaceChangeDisabled : workspaceSelecting || isArchived || generatingInSession
+                    || Boolean(wishLimits && (!validWishLimits(wishLimits) || !draftFiles.text.trim()))
                     || (!willQueue && runsRef.current.size >= MAX_PARALLEL_RUNS) || (!draft.trim() && attachments.length === 0)}
                   onClick={submitComposer} />
               </Tooltip>

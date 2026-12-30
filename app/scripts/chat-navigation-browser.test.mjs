@@ -133,6 +133,12 @@ async function scenario(viewport) {
         const shot = await client.send('Page.captureScreenshot', { format: 'png' });
         await writeFile(path.join(output, `actions-${viewport.width}-${theme}.png`), Buffer.from(shot.data, 'base64'));
       }
+      for (const theme of ['dark', 'light']) for (const view of ['menu', 'limits']) {
+        const captured = await client.send('Runtime.evaluate', { expression: `window.__wishCapture('${view}', '${theme}')`, awaitPromise: true });
+        assert.equal(captured.exceptionDetails, undefined, '许愿模式采证失败：' + JSON.stringify(captured.exceptionDetails));
+        const shot = await client.send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(path.join(output, `wish-${view}-${viewport.width}-${theme}.png`), Buffer.from(shot.data, 'base64'));
+      }
     }
     if (scenarioName === 'outcome-focus') {
       await client.send('Runtime.evaluate', { expression: "document.querySelector('.task-result-details > summary').focus()" });

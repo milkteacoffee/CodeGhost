@@ -1,6 +1,6 @@
 import type { ExecMode } from '../data/types';
 
-export const PLAN_MODE_HINT = '当前为「仅预览」，先给我看方案。先只读调研，同意方案后执行，默认逐次确认改动。';
+export const PLAN_MODE_HINT = '当前为「先出计划」。先只读调研，同意方案后执行，默认逐次确认改动。';
 export const READ_ONLY_AGENT_HINT = '当前 Agent 为只读档位；需要开发时，请切换到具有写入权限的 Agent。';
 export const MISSING_WORKSPACE_HINT = '未选择项目文件夹，请先选择后再执行开发任务';
 
@@ -33,7 +33,7 @@ export function checkDevelopmentReadiness(input: DevelopmentReadinessInput) {
         : tools.length ? READ_ONLY_AGENT_HINT : '当前没有可用工具，请检查 Agent 的工具白名单。' },
     provider: { configured, model: input.model, protocol: input.protocol, toolCallSupport: 'unknown' as const,
       hint: configured ? '标准工具调用支持情况未知，需真实请求验证；本次自检不发起付费请求。' : '请先在模型中心配置供应商凭据并选择模型。' },
-    approval: { policy: input.mode === 'fullauto' ? '完全控制按授权执行，显式须确认和禁止规则仍有效' : '按执行模式与权限策略审批',
+    approval: { policy: input.mode === 'fullauto' ? '放手去做和许愿模式按授权执行，显式须确认和禁止规则仍有效' : '按执行模式与权限策略审批',
       pendingCount: input.pendingCount },
   };
 }

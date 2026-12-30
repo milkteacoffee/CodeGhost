@@ -24,8 +24,19 @@ const report = { status: 'running', checks: [] };
 try {
   await page.goto('http://127.0.0.1:' + server.address().port + '/mini/', { timeout: 60000 });
   await page.getByRole('button', { name: /^执行方式：/ }).press('Enter');
-  await page.getByRole('menuitemradio', { name: /边做边问我/ }).focus(); await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '执行方式：边做边问我', exact: true }).waitFor(); report.checks.push('执行菜单Enter键选择');
+  await page.getByRole('menuitemradio', { name: /边问边审/ }).focus(); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '执行方式：边问边审', exact: true }).waitFor(); report.checks.push('执行菜单Enter键选择');
+  await page.getByRole('button', { name: '执行方式：边问边审', exact: true }).press('Enter');
+  const wish = page.getByRole('menuitemradio', { name: /许愿模式/ });
+  await page.locator('.cg-execution-menu [aria-checked=true]:focus').waitFor();
+  await page.keyboard.press('End');
+  assert.ok(await wish.evaluate(node => document.activeElement === node),
+    'End 未定位到许愿模式，当前焦点为 ' + await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 300)));
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await page.getByRole('menuitemradio', { name: /边问边审/ }).evaluate(node => document.activeElement === node));
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '执行方式：许愿模式', exact: true }).waitFor();
+  report.checks.push('四项执行菜单方向键循环与许愿选择');
   await page.getByRole('button', { name: '右键目标', exact: true }).click({ button: 'right' });
   const input = page.getByLabel('菜单中的文本'); await input.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.type('test'); assert.equal(await input.inputValue(), 'test');
   await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); report.checks.push('右键菜单不拦截输入框方向键');
@@ -35,7 +46,11 @@ try {
   await page.getByRole('button', { name: '增强提示词', exact: true }).click(); await page.getByRole('button', { name: '配置', exact: true }).click();
   await page.getByRole('button', { name: '自定义增强模板', exact: true }).click();
   await page.getByLabel('提示词增强模板').fill('规则：{{prompt}}'); await page.getByRole('button', { name: '保存模板', exact: true }).click();
-  await page.getByText('增强配置未保存', { exact: true }).waitFor(); await page.getByRole('button', { name: '返回输入', exact: true }).click();
+  const saveError = page.getByRole('region', { name: '提示词增强配置' }).getByRole('alert');
+  await saveError.getByRole('button', { name: '重试保存增强配置' }).waitFor();
+  assert.match(await saveError.textContent(), /保存失败，修改已保留/);
+  assert.equal(await page.getByLabel('提示词增强模板').inputValue(), '规则：{{prompt}}');
+  await page.getByRole('button', { name: '返回输入', exact: true }).click();
   await page.getByLabel('原始需求').fill(''); await page.getByRole('button', { name: '增强提示词', exact: true }).click();
   await page.getByText('先输入需要增强的需求', { exact: true }).waitFor(); report.checks.push('非Error配置失败与空输入提示');
   report.status = 'passed';

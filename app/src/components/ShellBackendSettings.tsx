@@ -43,7 +43,7 @@ export function ShellBackendSettings() {
         <label>命令GID<input aria-label="容器命令GID" type="number" min={1000} max={65534} disabled={busy} value={form.gid} onChange={event => change({ gid: Number(event.target.value) })} /></label></div>
       </div>
       <HelpDetails label="镜像与本机连接要求"><p>镜像须受信、只包含PATH等标准环境、没有额外挂载卷，并提供GNU /usr/bin/timeout和util-linux /usr/bin/setpriv。Linux项目权限需允许所选UID/GID写入；缺少依赖会真实失败，不自动修补镜像。</p>
-        <p>Windows使用Docker兼容的本机命名管道，Podman可通过其Docker兼容接口连接。Linux或macOS使用本机unix://Socket；不接受TCP、SSH或云端Context。固定网络关闭、根文件系统只读、项目挂载到/workspace、512MiB内存、2CPU、128进程与最长600秒；完全控制不放宽这些容器限制。</p>
+        <p>Windows使用Docker兼容的本机命名管道，Podman可通过其Docker兼容接口连接。Linux或macOS使用本机unix://Socket；不接受TCP、SSH或云端Context。固定网络关闭、根文件系统只读、项目挂载到/workspace、512MiB内存、2CPU、128进程与最长600秒；放手去做和许愿模式不放宽这些容器限制。</p>
         <p>容器可读写所选项目，包括项目内已有的敏感文件；不会挂载其他宿主目录。系统网络白名单、凭据代理和全部工具的统一隔离仍待实现，容器设置不覆盖PTY、Git或其他本机工具。</p></HelpDetails>
       <label className="shell-backend-consent"><input type="checkbox" checked={trusted} disabled={busy} onChange={event => { setTrusted(event.target.checked); setPrepared(undefined); }} />我信任此本机引擎与镜像，确认允许容器命令修改当前项目</label>
       <button type="button" className="btn" disabled={busy || !trusted || !state || !!pending.length} onClick={() => void perform(async () => {

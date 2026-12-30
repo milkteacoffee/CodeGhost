@@ -22,6 +22,16 @@ const session: Session = { id: 'fixture', title: '合成会话', model: 'fixture
   status: 'done', badge: ['done', '完成'], meta: '', chips: [], files: [],
   messages: [{ t: 'user', text: 'OLD_CONTEXT' }, { t: 'text', text: 'OLD_REPLY' }], turnCount: 2 };
 
+test('许愿排队保留本次设置，恢复后暂停，不把无效目标或上限降级为普通自动任务', () => {
+  const wish = { minutes: 5, tokens: 60000 };
+  const restored = restorePendingTasks(JSON.parse(JSON.stringify([
+    { ...task(1), wish }, task(2), { ...task(3), wish, text: '   ' },
+    { ...task(4), wish: { ...wish, tokens: 0 } }, { ...task(5), wish: null },
+  ])));
+  assert.deepEqual(restored, [{ ...task(1), paused: true, wish }, { ...task(2), paused: true }]);
+  assert.equal(nextPendingTask(restored, () => 'same', () => false), undefined);
+});
+
 test('队列接受200条，201条不丢输入，附件总量有界', () => {
   const items = Array.from({ length: MAX_PENDING_TASKS }, (_, index) => task(index));
   assert.equal(pendingTaskLimit(items.slice(1), task(201)), '');

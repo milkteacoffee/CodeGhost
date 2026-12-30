@@ -177,7 +177,7 @@ export function GenerationSettings({ initialEndpoint, suggestedProviderId, initi
     <GenerationProtocolPreview endpoint={{ ...draft, models: splitValues(modelsText) }} custom={custom} />
     {draft.kind === 'audio-transcription' && <>
       <p className="hint"><TipText label="ASR 配置说明" description="ASR 只返回转写文本，不生成音效。请启用一个端点并配置一个模型。直传仅用于已声明能力的 Chat Completions 模型和 mp3/wav，其余先转写。">转写说明</TipText></p>
-      <p className="hint">音频原文件外发与费用每次单独确认，全自动也不跳过。</p>
+      <p className="hint">音频原文件外发与费用每次单独确认，放手去做和许愿模式也不跳过。</p>
       <div className="set-row"><label className="grow">ASR 音频格式白名单<input aria-label="ASR音频格式" data-help="填写供应商支持的 mp3、wav、m4a、ogg 格式，用逗号分隔；自定义 ASR 启用前必须明确填写，点击保存配置与密钥后生效。" value={audioFormatsText} onChange={event => setAudioFormatsText(event.target.value)} placeholder="mp3, wav, m4a, ogg（自定义端点必须明确填写）" /></label></div>
       {draft.shape === 'custom' && <p className="hint"><TipText label="ASR 请求与响应映射" description="请求模板必须包含 $model 与 $audio_base64 或 $audio_data_url，可选 $mime/$format；响应用 encoding: text 和明确的 JSON 字段路径。不猜测供应商协议。">映射格式</TipText></p>}
     </>}

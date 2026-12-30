@@ -10,6 +10,7 @@ const fourHours = 4 * 60 * 60 * 1000;
 const files = new Map<string, string>();
 const storage = new Map<string, string>();
 const nativeCalls: string[] = [];
+const sentBodies: { messages: unknown[]; max_tokens?: number }[] = [];
 let elapsed = 0;
 let checkFails = false;
 let modelRequests = 0;
@@ -51,6 +52,7 @@ const { saveModelRoutingConfig, saveProviderOverride } = await import('../api/pr
 saveModelRoutingConfig({ strategy: 'standard', failoverEnabled: false, providerOrder: ['deepseek'], modelOrder: {} });
 saveProviderOverride('deepseek', { pricing: { 'DeepSeek V3.2': { currency: 'CNY', inputPerMillion: 1, outputPerMillion: 1 } } });
 const { runAgent } = await import('../api/agent');
+const { WishRun } = await import('../api/wish');
 const { TaskUsageBudget, TaskBudgetPaused } = await import('../api/taskUsageBudget');
 const { parsePermissionPolicy } = await import('../api/permissionPolicy');
 const { projectTaskCompletion, taskOutcome, taskInterruption } = await import('../api/taskOutcome');
@@ -68,6 +70,7 @@ async function run(replies: Reply[], options: Partial<AgentOptions> = {}, atRequ
   modelRequests = 0;
   files.clear();
   nativeCalls.length = 0;
+  sentBodies.length = 0;
   const realNow = Object.getOwnPropertyDescriptor(performance, 'now');
   const realFetch = globalThis.fetch;
   Object.defineProperty(performance, 'now', { configurable: true, value: () => elapsed });
@@ -75,6 +78,7 @@ async function run(replies: Reply[], options: Partial<AgentOptions> = {}, atRequ
     const ordinal = ++modelRequests;
     const body = JSON.parse(String(init?.body));
     assert.ok(Array.isArray(body.messages));
+    sentBodies.push(body);
     atRequest?.(ordinal);
     const response = replies[ordinal - 1];
     assert.notEqual(response, undefined, `unexpected request ${ordinal}`);
@@ -240,4 +244,122 @@ test('阶段切换不重置共享费用限额，续额被拒后不发下一次�
   assert.equal(budget.snapshot()?.limit, 0.00012, '既有零额度规则只认已经批准的上一笔费用');
   assert.equal(budget.snapshot()?.spent, 0.00024);
   assert.equal(files.get('solution.ts'), 'export const version = 2;\n');
+});
+
+function wishTask(tokens = 200_000) {
+  elapsed = 0;
+  const controller = new AbortController();
+  const wish = new WishRun({ minutes: 5, tokens }, controller, () => elapsed);
+  const options = { taskUsageBudget: new TaskUsageBudget(undefined, undefined, 'wish-test', wish), signal: controller.signal };
+  return { wish, options, controller };
+}
+
+test('许愿检查失败后继续修复复验，目标通过即交付，覆盖文字中的最低时长', async t => {
+  const { wish, options } = wishTask();
+  t.after(() => { wish.dispose(); checkFails = false; });
+  const result = await run([write(1), verify, write(2), verify, final], options, index => {
+    elapsed = index * 1500;
+    checkFails = index === 2;
+  });
+  assert.equal(modelRequests, 5);
+  assert.equal(nativeCalls.filter(name => name === 'exec_command').length, 2);
+  assert.equal(taskOutcome(result).incomplete, false);
+  assert.equal(result.verification?.status, 'passed');
+  assert.equal(result.longDevelopment?.targetMs, 300_000);
+  assert.equal(result.longDevelopment?.elapsedMs, 7500);
+  assert.deepEqual(result.longDevelopment?.wish, { tokenLimit: 200_000, usedTokens: 600, estimated: false });
+  assert.deepEqual(restoreLongDevelopment(structuredClone(result.longDevelopment)), result.longDevelopment);
+  assert.equal(restoreLongDevelopment({ ...result.longDevelopment, wish: { usedTokens: -1 } }), undefined);
+  assert.ok(sentBodies.every(body => Number.isSafeInteger(body.max_tokens) && body.max_tokens! > 0));
+  assert.match(JSON.stringify(sentBodies[0]), /本轮为许愿模式/);
+  assert.match(JSON.stringify(sentBodies.at(-1)), /对照本轮用户目标审查/);
+  assert.doesNotMatch(JSON.stringify(sentBodies[0]), /用户明确要求持续开发/);
+});
+
+test('许愿不接受口头完成，自动发现检查并复验最后一次改动', async t => {
+  const { wish, options } = wishTask();
+  t.after(() => wish.dispose());
+  const result = await run([final, write(1), verify, write(2), final, final], options);
+  assert.equal(files.get('solution.ts'), 'export const version = 2;\n');
+  assert.equal(nativeCalls.filter(name => name === 'exec_command').length, 2);
+  assert.equal(taskOutcome(result).incomplete, false);
+  assert.equal(modelRequests, 6);
+});
+
+test('许愿不能用连续空转或旧检查替代本次证据，缺工具时不发请求', async t => {
+  const { wish, options } = wishTask();
+  t.after(() => wish.dispose());
+  const result = await run([final, final, final], options);
+  assert.equal(result.longDevelopment?.pause, 'no-progress');
+  assert.equal(taskOutcome(result).incomplete, true);
+  assert.equal(modelRequests, 3);
+  const unavailable = await run([], { ...options, allowedTools: ['write_file'] });
+  assert.equal(unavailable.longDevelopment?.pause, 'tools-unavailable');
+  assert.equal(modelRequests, 0);
+});
+
+test('许愿会在首次模型调用前拦下过小预算，并在回复到达时检查时间后再执行工具', async t => {
+  const tiny = wishTask(10);
+  t.after(() => tiny.wish.dispose());
+  await assert.rejects(run([], tiny.options), { name: 'AbortError' });
+  assert.equal(modelRequests, 0);
+  assert.equal(tiny.wish.stopped, 'insufficient');
+  const late = wishTask();
+  t.after(() => late.wish.dispose());
+  await assert.rejects(run([write(1)], late.options, () => { elapsed = 300_001; }), { name: 'AbortError' });
+  assert.equal(late.wish.stopped, 'time');
+  assert.equal(modelRequests, 1);
+  assert.equal(files.size, 0);
+});
+
+test('许愿的并行子任务共用请求准入和剩余 Token，不能同时预支', async t => {
+  const { wish, options } = wishTask(500);
+  t.after(() => wish.dispose());
+  const { restrictSubAgentOptions } = await import('../api/subAgentDispatch');
+  const child = restrictSubAgentOptions({ ...options, providerId: 'deepseek', model: 'DeepSeek V3.2' });
+  assert.equal(child.taskUsageBudget, options.taskUsageBudget);
+  const release = await options.taskUsageBudget.beginRequest(options.signal);
+  let granted = false;
+  const queued = child.taskUsageBudget!.beginRequest(options.signal).then(done => { granted = true; return done; });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(granted, false);
+  wish.record({ providerId: 'deepseek', model: 'DeepSeek V3.2', probe: false, durationMs: 20, outcome: 'success',
+    usage: { inputTokens: 200, outputTokens: 100 } }, 200, 300);
+  release();
+  const finish = await queued;
+  assert.equal(wish.limitOutput(80, 500), 120);
+  finish();
+});
+
+test('同一许愿中的两次文本请求根据实际回执收紧第二次输出上限', async t => {
+  const { streamChatDetailed } = await import('../api/chat');
+  const { wish, options } = wishTask(3000);
+  const limits: number[] = [];
+  const original = globalThis.fetch;
+  t.after(() => { wish.dispose(); globalThis.fetch = original; });
+  globalThis.fetch = async (_, init) => {
+    limits.push(JSON.parse(String(init?.body)).max_tokens);
+    return new Response('data: {"choices":[{"delta":{"content":"测试回复"}}],"usage":{"prompt_tokens":300,"completion_tokens":100}}\n\ndata: [DONE]\n\n', {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+  const call = () => streamChatDetailed('deepseek', 'DeepSeek V3.2', [{ role: 'user', content: '合成请求' }], () => {},
+    options.signal, [], 'fixture-key', undefined, undefined, { taskUsageBudget: options.taskUsageBudget });
+  await call(); await call();
+  assert.ok(limits[0] > 0 && limits[0] < 3000);
+  assert.equal(limits[1], limits[0] - 400);
+  assert.equal(wish.usage().usedTokens, 800);
+});
+
+test('许愿不跳过强制审批，拒绝时不能继续同批工具或再次调度', async t => {
+  const { wish, options } = wishTask();
+  t.after(() => wish.dispose());
+  const result = await run([[write(1), write(2)]], {
+    ...options, permissionPolicy: parsePermissionPolicy('{"ask":["write_file"]}'),
+    onApprovalRequest: async () => 'reject',
+  });
+  assert.equal(modelRequests, 1);
+  assert.equal(result.rejectedCalls, 1);
+  assert.equal(files.size, 0);
+  assert.equal(taskOutcome(result).incomplete, true);
 });

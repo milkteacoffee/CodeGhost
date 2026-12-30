@@ -978,7 +978,7 @@ export function ModalSettings() {
               </div></div>
                 {(sandboxError || !sandboxStatus?.available && sandboxStatus?.reason) && <p role="alert" className="text-sm text-[var(--red)]">{sandboxError || sandboxStatus?.reason}</p>}
                 <HelpDetails label="权限与隔离边界">
-                  <p>适用于“先给我看方案”和“边做边问我”的命令调用。“放手去做”使用当前账号权限。托管终端和 PTY 有各自的权限边界。</p>
+                  <p>适用于“先出计划”和“边问边审”的命令调用。“放手去做”和“许愿模式”使用当前账号权限。托管终端和 PTY 有各自的权限边界。</p>
                   {sandboxStatus && <p>{sandboxStatus.capability_note} · 启动失败时{sandboxStatus.failure_policy === 'refuse' ? '拒绝执行' : '按配置降级'}</p>}
                 </HelpDetails>
               </SettingsDisclosure>

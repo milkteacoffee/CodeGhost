@@ -439,6 +439,7 @@ async function streamChatDetailedInternal(
     requestOptions = { ...requestOptions, taskUsageBudget: requestOptions.taskUsageBudget ?? createTaskUsageBudget() };
     const result = await abortable(executeChatDetailed(providerId, model, messages, onDelta, deadline.signal, catalog, apiKey,
       onThinking, reasoningLevel, requestOptions, attempts, tuning, deadline.check, deadline.pauseFor, deadline.remainingMs), deadline.signal);
+    requestOptions.taskUsageBudget?.wish?.check();
     // 本层只拒绝非原生调用；共享 Agent 在原预算内最多三次要求模型修正，绝不执行正文标记。
     assertNativeToolCalls(result.text, result.toolCalls.length, tools.length);
     return result;
@@ -608,6 +609,7 @@ async function executeChatDetailed(
     if (!requestOptions.probe && !requestOptions.skipHealthProbe && getProviderHealth(candidate.providerId).status === 'half-open') {
       try {
         const probeBudget = requestOptions.taskUsageBudget ? {
+          wish: requestOptions.taskUsageBudget.wish,
           beforeRequest: (probeSignal?: AbortSignal) => pauseDeadline(() => requestOptions.taskUsageBudget!.beforeRequest(probeSignal)),
           beginRequest: (probeSignal?: AbortSignal) =>
             beginTaskBudgetRequest(requestOptions.taskUsageBudget, probeSignal, pauseDeadline),
@@ -644,6 +646,13 @@ async function executeChatDetailed(
       const releaseBudget = await beginTaskBudgetRequest(requestOptions.taskUsageBudget, signal, pauseDeadline);
       let reservation: UsageReservationTicket | undefined;
       try {
+        const wish = requestOptions.taskUsageBudget?.wish;
+        const inputEstimate = wish ? Math.max(contextUsage.estimatedTotal, contextUsageTotal(contextUsage)) : 0;
+        const wishOutput = wish?.limitOutput(inputEstimate, modelBudget.maxOutputTokens,
+          protocol === 'gemini' ? getReasoningCapability(candidate).thinkingBudgetTokens ?? 1
+            : protocol === 'anthropic' && modelBudget.maxOutputTokens >= 1025
+              && getReasoningCapability(candidate).profile === 'anthropic-budget'
+              && (reasoningLevel || !getReasoningCapability(candidate).canDisable) ? 1025 : 1);
         await assertFreshGlobalUsageBudget(signal);
         if (!requestOptions.probe && upstreamRequests >= tuning.requestLimit) { budgetExhausted = true; attempt.skipReason = 'budget'; break candidateLoop; }
         checkDeadline();
@@ -657,7 +666,7 @@ async function executeChatDetailed(
         for (let approval = 0; ; approval++) {
           try {
             reservation = await reserveUsageRequest({ providerId: candidate.providerId, model: candidateModel, messages: candidateMessages, tools,
-              maxOutputTokens: modelBudget.maxOutputTokens, additionalInputTokens:geminiPlan?.additionalInputTokens, task: requestOptions.taskUsageBudget?.reservationContext?.(), signal });
+              maxOutputTokens: wishOutput ?? modelBudget.maxOutputTokens, additionalInputTokens:geminiPlan?.additionalInputTokens, task: requestOptions.taskUsageBudget?.reservationContext?.(), signal });
             break;
           } catch (error) {
             if (!(error instanceof SharedTaskBudgetExceeded) || !requestOptions.taskUsageBudget?.extendReservation || approval >= 3) throw error;
@@ -673,6 +682,7 @@ async function executeChatDetailed(
         requestOptions.onRequest?.();
         if(geminiPlan)try{await assertGeminiTextPlan(geminiPlan,signal);}
         catch(error){throw markExecutionFailure(error instanceof Error?error:new Error('GEMINI_CACHE_BINDING_CHANGED'),'configuration');}
+        wish?.check();
         await markUsageRequestSent(reservation, signal);
         let billed = false;
         let emitted = false;
@@ -701,7 +711,9 @@ async function executeChatDetailed(
         const traceContext: ModelTraceContext = { traceId: crypto.randomUUID(), providerId: candidate.providerId, model: candidateModel,
           protocol, sessionId: requestOptions.logSessionId, requestId: reservation?.requestId, probe: !!requestOptions.probe, contextEpoch: restoreContextEpoch(requestOptions.contextEpoch) };
         if(requestOptions.cacheTaskTracker)cacheTaskTrackers.set(traceContext,requestOptions.cacheTaskTracker);
+        const actualBudget = outboundOutputLimit(candidate.providerId, modelBudget, reservation?.maxOutputTokens ?? wishOutput);
         const report = createRequestReporter(event => {
+          wish?.record(event, inputEstimate, actualBudget ?? modelBudget.maxOutputTokens);
           const audit = { ...explicitCache,selectedProviderId:providerId,selectedModel:model,providerId:candidate.providerId,model:candidateModel,
             routeReason:candidate.providerId!==providerId?'provider-fallback' as const:candidateModel!==model?'model-fallback' as const:retryAttempt>0?'retry' as const:'selected' as const,
             taskId:auditTaskId,attemptId:traceContext.traceId,...(traceContext.contextEpoch?{contextEpoch:restoreContextEpoch(traceContext.contextEpoch)}:{}),performance:responsePerformance(event),reasoning:reasoningLevel,...providerReceipts.get(traceContext),cache:partialRequestCache.get(traceContext)?.(),cachePrefix:readCachePrefix(traceContext),cachePolicy:cachePolicyReceipts.get(traceContext),outcome:event.outcome,retryAttempt };
@@ -712,7 +724,6 @@ async function executeChatDetailed(
           providerId: candidate.providerId, model: candidateModel, probe: !!requestOptions.probe,
           outcome: 'cancelled', durationMs: performance.now() - started, usage: partialRequestUsage.get(traceContext)?.() });
         signal.addEventListener('abort', reportCancelled, { once: true });
-        const actualBudget = outboundOutputLimit(candidate.providerId, modelBudget, reservation?.maxOutputTokens);
         const replayTarget = { providerId: candidate.providerId, model: candidateModel, protocol };
         const replayItems = candidateMessages.reduce((count, message) =>
           count + reasoningReplayCount(message.reasoningReplay, replayTarget), 0);

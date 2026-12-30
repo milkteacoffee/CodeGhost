@@ -7,16 +7,19 @@ import { ModelPanel } from './ModelPanel';
 import { ComposerModelButton } from './ComposerButtons';
 import type { PowerLevel } from '../data/types';
 
-export function ComposerExecutionControl({ disabled = false, conversationOnly = false, onChoose }: {
-  disabled?: boolean; conversationOnly?: boolean; onChoose?: () => void;
+export function ComposerExecutionControl({ disabled = false, conversationOnly = false, wish = false, onChoose }: {
+  disabled?: boolean; conversationOnly?: boolean; wish?: boolean; onChoose?: (wish: boolean) => void;
 }) {
   const { exec, execPanelOpen } = useAppState(['exec', 'execPanelOpen']);
   const dispatch = useAppDispatch();
   const sandboxStatus = useSandboxStatus();
-  return <ExecutionModeMenu value={conversationOnly ? 'plan' : exec} open={execPanelOpen} disabled={disabled}
-    note={conversationOnly ? '此历史会话仍为纯对话；选择执行方式后才启用相应工具。' : executionEnvironmentNote(sandboxStatus, exec)}
+  return <ExecutionModeMenu value={wish ? 'wish' : conversationOnly ? 'chat' : exec} open={execPanelOpen} disabled={disabled}
+    note={conversationOnly && !wish ? '此历史会话仍为纯对话，选择执行方式后才启用相应工具。' : executionEnvironmentNote(sandboxStatus, wish ? 'fullauto' : exec)}
     onOpenChange={open => dispatch({ type: 'SET', payload: { execPanelOpen: open, modelPanelOpen: false } })}
-    onChange={value => { onChoose?.(); dispatch({ type: 'SET', payload: { exec: value as ExecMode } }); }} />;
+    onChange={value => {
+      onChoose?.(value === 'wish');
+      if (value !== 'wish') dispatch({ type: 'SET', payload: { exec: value as ExecMode } });
+    }} />;
 }
 
 export function ComposerModelControl({ selection, label, onGenerationSelect, onTextSelect, reasoningDisabled, boundReasoning }: {

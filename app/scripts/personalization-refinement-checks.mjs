@@ -64,7 +64,7 @@ export async function refinementChecks(page, ide, output, report) {
     await page.keyboard.press('Escape');
   }
   await page.getByRole('button', { name: /返回工作区|返回对话/ }).first().click();
-  for (const [name, tone] of [['仅预览', 'read'], ['智能审批', 'approval'], ['完全控制', 'full']]) {
+  for (const [name, tone] of [['先出计划', 'read'], ['边问边审', 'approval'], ['放手去做', 'full']]) {
     await page.getByRole('button', { name: /^执行方式：/ }).click();
     const item = page.getByRole('menuitemradio', { name: new RegExp(name) }); await item.click();
     const trigger = page.getByRole('button', { name: '执行方式：' + name }); assert.equal(await trigger.getAttribute('data-permission-tone'), tone);
