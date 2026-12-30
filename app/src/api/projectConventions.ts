@@ -15,8 +15,11 @@ import { verificationDigest } from './verificationIdentity';
 export type { ConventionMemory } from './conventionNotes';
 export const CONVENTIONS_CHANGED_EVENT = 'codeghost:project-conventions';
 const skillName = 'codeghost-alibaba-style';
-const builtin = catalog.find(skill => skill.name === skillName);
-const fallback = builtin ? splitSkillDocument(builtin.content).body.split(/\r?\n\r?\n/)[0] : '';
+// 兼容 CLI 以单文件分阶段初始化内置技能。仅在确实需要兜底时读取摘要。
+function builtinSummary(): string {
+  const builtin = catalog.find(skill => skill.name === skillName);
+  return builtin ? splitSkillDocument(builtin.content).body.split(/\r?\n\r?\n/)[0] : '';
+}
 const summaryRevision = 2;
 type Source = Omit<ConventionEntry, 'items' | 'check'> & { content?: string };
 interface Scan { files: Source[]; partial: boolean }
@@ -134,7 +137,7 @@ export async function projectConventionContext(workspacePath: string, query: str
     const memory = await collect(workspacePath, files, false, signal);
     signal?.throwIfAborted();
     const useBuiltin = conventionFallback(settings, workspacePath) === 'builtin';
-    return conventionPrompt(memory, query, useBuiltin ? fallback : '');
+    return conventionPrompt(memory, query, useBuiltin ? builtinSummary() : '');
   } catch {
     signal?.throwIfAborted();
     // 不能把读取错误当成“没有规范”，也不能用已经失效的上次结果。

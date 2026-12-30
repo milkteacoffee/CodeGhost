@@ -6,7 +6,7 @@ export function estimateTextTokens(text: string): number {
 /** 流式片段先累加再取整，避免每次只返回一个 ASCII 字符时高估四倍。 */
 export function estimateTextTokenWeight(text: string): number {
   let units = text.length;
-  if (/[^\x00-\x7f]/.test(text)) {
+  if (/\P{ASCII}/u.test(text)) {
     for (let index = 0; index < text.length; index++) {
       if (text.charCodeAt(index) > 127) units += 3;
     }

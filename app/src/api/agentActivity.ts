@@ -97,7 +97,7 @@ export interface RunActivityHandle {
 
 const MAX_FINISHED_ACTIVITIES = 64;
 export const MAX_ACTIVITY_ENTRIES = 160;
-export const cleanActivityText = (value: string, limit = 240, markdown = false) => value.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,
+export const cleanActivityText = (value: string, limit = 240, markdown = false) => value.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,
   character => markdown && (character === '\n' || character === '\r' || character === '\t') ? character : '').slice(0, limit);
 /** 模型进展是Markdown正文，保留换行/缩进；其他控制符仍清理。 */
 export const cleanActivityMarkdown = (value: string, limit = 6200) => cleanActivityText(value, limit, true);
