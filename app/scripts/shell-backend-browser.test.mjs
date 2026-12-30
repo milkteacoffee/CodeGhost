@@ -124,7 +124,15 @@ try {
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       });
       assert.ok(contrast >= 4.5, '拒绝按钮对比度 ' + contrast);
+      assert.match(content, /可能不可撤销/);
+      assert.match(content, /node --test tests\/unit.mjs/);
+      assert.doesNotMatch(content, /全部放行|陪我一会儿/);
+      const policy = modal.locator('.approval-policy');
+      assert.equal(await policy.locator('p').isVisible(), false);
       await page.screenshot({ path: path.join(output, 'approval-' + kind + '.png'), animations: 'disabled' });
+      await policy.locator('summary').press('Enter');
+      assert.equal(await policy.locator('p').isVisible(), true);
+      assert.deepEqual(await page.evaluate(() => window.__shellFixture.decisions()), [0, rejected]);
       const tooltipOpen = await page.getByRole('tooltip').count() > 0;
       await page.keyboard.press('Escape');
       if (tooltipOpen) await page.keyboard.press('Escape');

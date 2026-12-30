@@ -179,9 +179,10 @@ test('共用标签模块只有ExecMode类型依赖，Chat与面板没有各自�
   assert.match(chat, /ComposerExecutionControl/);
   const controls = source('src/components/ComposerControls.tsx');
   assert.match(controls, /import \{ ExecutionModeMenu \} from '.\/ExecutionModeMenu'/);
-  assert.match(controls, /<ExecutionModeMenu value=\{wish \? 'wish' : conversationOnly \? 'chat' : exec\}/);
-  assert.match(controls, /conversationOnly && !wish \? '此历史会话仍为纯对话/);
-  assert.match(controls, /if \(value !== 'wish'\).*exec: value as ExecMode/);
+  assert.match(controls, /<ExecutionModeMenu value=\{conversationOnly \? 'chat' : exec\} wish=\{wish\}/);
+  assert.match(controls, /conversationOnly \? '纯对话 · 先选择执行方式/);
+  assert.match(controls, /if \(value === 'wish'\).*onChoose\?\.\(!wish\); return;/);
+  assert.match(controls, /exec: value as ExecMode/);
   assert.doesNotMatch(controls, /const EXEC_NAMES|const EXEC_DESCS|先给我看方案|边做边问我|放手去做/);
   const menu = source('src/components/ExecutionModeMenu.tsx');
   assert.match(menu, /\.map\(id => \(\{ id, \.\.\.EXECUTION_LABELS\[id\] \}\)\)/);
@@ -193,7 +194,7 @@ test('共用标签模块只有ExecMode类型依赖，Chat与面板没有各自�
     const options = node.arguments.find(ts.isObjectLiteralExpression);
     agentMode = options?.properties.find(property => ts.isPropertyAssignment(property) && property.name.getText() === 'mode')?.initializer.getText();
   });
-  assert.match(chat, /const executionMode = limits \? 'fullauto' : state.exec/);
+  assert.match(chat, /const executionMode = state.exec;/);
   assert.equal(agentMode, 'executionMode', 'Chat向执行器透传协议值，不传展示名称');
 });
 

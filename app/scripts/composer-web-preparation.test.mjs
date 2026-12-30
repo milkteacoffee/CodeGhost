@@ -95,16 +95,16 @@ test('明确网页读取完成后保留不可信边界并正常提交一次，�
 });
 
 for (const outcome of ['success', 'failure']) {
-  test(`本地引用读取期间停止立即退出，迟到${outcome === 'success' ? '成功' : '失败'}不发起网页或任务准备`, async () => {
+  test(`本地引用读取期间停止立即退出，迟到${outcome === 'success' ? '成功' : '失败'}不重复读取网页或发起任务准备`, async () => {
     const f = fixture(); const entered = deferred(); const response = deferred();
-    let webReads = 0; let preparations = 0;
+    let webReads = 0; let webSignal; let preparations = 0;
     f.box.parseAllReferences = async () => {
       entered.resolve(); await response.promise;
       if (outcome === 'failure') throw new Error('late reference failure');
       return [{ raw: '@fixture.txt' }];
     };
     f.box.formatReferencesForContext = () => '合成本地引用';
-    f.box.collectExplicitWebContexts = async () => { webReads++; return { contexts: [], errors: [] }; };
+    f.box.collectExplicitWebContexts = async (_text, signal) => { webSignal = signal; webReads++; return { contexts: [], errors: [] }; };
     f.box.prepareSessionTurn = async () => { preparations++; return { messages: [], history: [] }; };
     const pending = f.box.send(); await awaitEntered(entered.promise, pending, '网页或本地引用读取');
     let timer;
@@ -118,7 +118,10 @@ for (const outcome of ['success', 'failure']) {
       assert.equal(f.log.filter(item => item.type === 'APPEND_SESSION_MESSAGE').length, 0);
     } finally { clearTimeout(timer); response.resolve(); await pending; }
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(webReads, 0); assert.equal(preparations, 0);
+    assert.equal(webReads, 1, '本地与网页上下文并行启动，停止后不再重复');
+    assert.equal(webSignal, f.controllers[0].signal);
+    assert.equal(webSignal.aborted, true);
+    assert.equal(preparations, 0);
     assert.equal(f.log.filter(item => item.type === 'TOAST').length, 0);
   });
 }

@@ -8,6 +8,9 @@ import type { Message } from '../data/types';
 import type { TaskArtifact } from '../api/artifacts';
 
 const { TaskResultDetails } = await import('../components/TaskResultDetails');
+const { TaskArtifacts } = await import('../components/TaskArtifacts');
+const { ResultSummaryContext } = await import('../components/resultSummaryContext');
+const { longDevelopmentPauseText } = await import('../api/longDevelopment');
 const { DevelopmentActivity } = await import('../components/DevelopmentActivity');
 const { createActivityStore } = await import('../api/agentActivity');
 
@@ -54,6 +57,43 @@ const render = (message: Message, reason?: string) => renderToStaticMarkup(<Task
   message={message} workspacePath="D:/synthetic" onPrepare={() => undefined} followupReason={() => reason}>
   {() => { throw new Error('默认折叠不得挂载成果、用量或文件读取'); }}
 </TaskResultDetails>);
+
+test('许愿暂停正文已说明原因时，首行仍可继续，详情不重复空成果和禁用操作', () => {
+  const longDevelopment = { targetMs: 60000, elapsedMs: 60000, stages: 1, pause: 'time' as const,
+    wish: { tokenLimit: 100000, usedTokens: 100000, estimated: true } };
+  const message: Message = { t: 'agent', taskInterruption: 'long-development', text: longDevelopmentPauseText(longDevelopment),
+    longDevelopment, durationMs: 60000, usage: { inputTokens: 95000, outputTokens: 5000, estimated: true } };
+  const collapsed = render(message);
+  assert.match(collapsed, /准备继续处理/);
+  assert.match(collapsed, /1 分 · ≈100K Token/);
+  assert.doesNotMatch(collapsed, /许愿已暂停/);
+  const expanded = renderToStaticMarkup(<ResultSummaryContext.Provider value="task-resume">
+    <TaskArtifacts completion={{ disabled: false, undoDisabled: true, undoReason: '无存档', onUndo() {}, onContinue() {},
+      interruption: 'long-development', onPrepareResume() {} }}><span>用量与耗时</span></TaskArtifacts>
+  </ResultSummaryContext.Provider>);
+  assert.match(expanded, /用量与耗时/);
+  assert.doesNotMatch(expanded, /交付与操作|本轮没有|打开看看|撤销这次修改|接着改|准备继续原任务|持续开发尚未/);
+});
+
+test('无文件的调研可查命令及费用，不提示补交，不隐藏有效撤销入口', () => {
+  const message: Message = { t: 'agent', runId: 'inspection', delivery: { required: false, changedPaths: [] },
+    artifacts: [{ id: 'check', kind: 'command', title: '核对目录', status: 'failed' }] };
+  const collapsed = render(message);
+  assert.match(collapsed, /1 条命令/);
+  assert.doesNotMatch(collapsed, /准备补交|尚未交付/);
+  const expanded = renderToStaticMarkup(<ResultSummaryContext.Provider value="summary">
+    <TaskArtifacts artifacts={message.artifacts} completion={{ disabled: false, undoDisabled: false, undoReason: '可撤销', onUndo() {}, onContinue() {} }} />
+  </ResultSummaryContext.Provider>);
+  assert.match(expanded, /撤销这次修改/);
+  assert.match(expanded, /执行历史（1 条命令，1 条含失败）/);
+  assert.doesNotMatch(expanded, /打开看看|接着改/);
+  const costOnly: Message = { t: 'agent', requestCosts: { cost: 0, requests: 1, unknownRequests: 1, retryRequests: 0, failureRetryCost: 0, failureRetryUnknownRequests: 0 } };
+  assert.match(render(costOnly), /用量详情/);
+  assert.doesNotMatch(render({ t: 'agent', taskInterruption: 'stalled' }), /<details/);
+  const both = render({ t: 'agent', runId: 'paused', taskInterruption: 'stalled', delivery: { required: true, changedPaths: [] } });
+  assert.match(both, /准备继续处理/);
+  assert.match(both, /交付与操作/);
+});
 
 test('待检查与待补交的按钮标明各自用途', () => {
   assert.match(render({ t: 'text', verification: { status: 'not-run' } }), />准备检查<\/button>/);

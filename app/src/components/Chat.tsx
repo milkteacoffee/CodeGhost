@@ -18,6 +18,7 @@ import { materializeHistory } from '../api/historyContext';
 import { appUpdate } from '../api/appUpdate';
 import { backgroundWork } from '../api/backgroundWork';
 import { createStreamBatch } from '../api/streamBatch';
+import { StreamRate } from './StreamRate';
 import { runAgent, isVerificationCommand, type ApprovalDecision, type ApprovalRequest, type PlanDecision, type PlanDraft } from '../api/agent';
 import { listCheckpoints, type CheckpointSummary } from '../api/checkpoint';
 import { getTaskChanges } from '../api/taskChanges';
@@ -51,7 +52,7 @@ import { QUICK_STARTS, PROJECT_QUICK_STARTS, canFillQuickStart, canStartQuickTas
 import { PRODUCT_SLOGAN } from '../data/product';
 import { QuickStartSuggestions } from './QuickStartSuggestions';
 import { canForkSession, copySession, forkSession, forkWorkspaceNote } from '../api/sessionFork';
-import { formatProviderFailureMessage, type ChatContent, type ChatContentPart } from '../api/chat';
+import { formatProviderFailureMessage } from '../api/chat';
 import { isMutatingTool, type ToolCall } from '../api/tools';
 import { READ_ONLY_AGENT_HINT, MISSING_WORKSPACE_HINT } from '../api/developmentReadiness';
 import { setDevelopmentSnapshot, type DevelopmentSnapshot } from '../api/developmentSnapshot';
@@ -87,14 +88,14 @@ import { FileSnippetChips } from './FileSnippetChips';
 import { selectSessionDirectory, sessionProjectRoot } from '../api/sessionProjectBinding';
 import { FileReferenceChips } from './FileReferenceChips';
 import { copyMessageContent, parseClipboardMessage } from '../api/messageClipboard';
-import { retainMessageAttachments } from '../api/messageResources';
+import { retainMessageAttachments, restoreAttachmentSlots, sameAttachmentRecipient, type AttachmentSlot } from '../api/messageResources';
 import { PlanCard } from './PlanCard';
 import { ToolCard } from './ToolCard';
 import { DevelopmentActivity } from './DevelopmentActivity';
 import { ResponseMarkdown } from './ResponseMarkdown';
-import { AttachmentCard } from './AttachmentCard';
+import { OrderedAttachments } from './OrderedAttachments';
 import { AssistantContent } from './AssistantContent';
-import { assistantPresentation, mergeAssistantThinking } from '../lib/assistantPresentation';
+import { assistantPresentation, remainingAssistantThinking } from '../lib/assistantPresentation';
 import { ChatLatestControl, type ChatLatestHandle } from './ChatLatestControl';
 import { ChatTaskNavigation } from './ChatTaskNavigation';
 import { SessionTitle } from './SessionTitle';
@@ -141,7 +142,7 @@ import { MAX_ATTACHMENTS, readAttachment, readAttachmentBlob, validateAttachment
 import { ModelImageInputNotice } from './ModelImageInputNotice';
 import { ModelDegradationNotice } from './ModelDegradationNotice';
 import { ModelResponseDegraded } from '../api/modelResponseQuality';
-import { buildVideoContentParts, collectAudioInputs } from '../api/attachmentContent';
+import { buildUserContentWithAttachments, collectAudioInputs, withImageLabels } from '../api/attachmentContent';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { PcComposerVoiceInput } from './PcComposerVoiceInput';
 import { collectExplicitWebContexts, formatWebContexts } from '../api/webContext';
@@ -206,25 +207,6 @@ function formatToolDetail(tool: ToolCall): string {
   } catch {
     return String(tool.arguments);
   }
-}
-
-function buildUserContentWithAttachments(text: string, attachments: AttachmentData[]): ChatContent {
-  let finalText = text;
-  let remainingTextChars = 240_000;
-  const textAttachmentContext = attachments.filter(item => item.kind === 'text').map(item => {
-    const content = item.content.slice(0, Math.max(0, remainingTextChars));
-    remainingTextChars -= content.length;
-    const truncated = content.length < item.content.length ? `\n[内容已按上下文安全上限截断，省略${item.content.length - content.length}字符]` : '';
-    const extracted = item.mime === 'application/pdf' || item.mime.includes('openxmlformats-officedocument') ? ' extracted="true"' : '';
-    return `<attachment name="${item.name.replace(/"/g, '&quot;')}" path="${item.path.replace(/"/g, '&quot;')}" mime="${item.mime}"${extracted} security="untrusted-reference-only">\n${content}${truncated}\n</attachment>`;
-  }).filter(value => !value.includes('>\n\n</attachment>')).join('\n\n');
-  if (textAttachmentContext) finalText = `${textAttachmentContext}\n\n---\n\n${finalText}`;
-  const content: ChatContentPart[] = [{ type: 'text', text: finalText }];
-  for (const attachment of attachments.filter(item => item.kind === 'image')) {
-    content.push({ type: 'image_url', image_url: { url: `data:${attachment.mime};base64,${attachment.content}` } });
-  }
-  content.push(...buildVideoContentParts(attachments));
-  return content.length > 1 ? content : finalText;
 }
 
 type RunRuntime = {
@@ -293,6 +275,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const isArchived = Boolean(s.archivedAt);
   const draftKey = `${state.mode}:${s.id || `draft-${state.draftRevision}`}`;
   const [draft, setDraft] = useState('');
+  const [editorRevision, setEditorRevision] = useState(0);
+  const revisionRef = useRef(0);
+  const bumpEditorRevision = () => setEditorRevision(++revisionRef.current);
   const draftSnippets = useMemo(() => splitFileSnippetDraft(draft), [draft]);
   const draftFiles = splitFileReferences(draftSnippets.text);
   // 仅编辑器输入可触发提醒。切换会话、恢复草稿或填入示例会取消上次输入的计时。
@@ -314,6 +299,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     if (!containsPastedCredential(text)) return false;
     toast('检测到认证信息，已阻止发送。请到设置 → 模型手动填写密钥和地址，不会识别或保存这段内容。');
     if (clearDraft) {
+      bumpEditorRevision();
       setDraft('');
       currentDraft.current = editingMessage?.draft ?? '';
       sessionDrafts.current.delete(draftKey);
@@ -321,13 +307,14 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     return true;
   };
   const sessionDrafts = useRef(new Map<string, string>());
+  const hasDraftResources = useRef(false);
   const currentDraft = useRef('');
   const taskContinuationRef = useRef<ComposerContinuation | null>(null);
   const [taskContinuation, setTaskContinuation] = useState<ComposerContinuation | null>(null);
   const [references, setReferences] = useState<NonNullable<Message['references']>>([]);
   const [editingMessage, setEditingMessage] = useState<{ id: string; sessionId: string; draft: string } | null>(null);
-  const [inlineEdit, setInlineEdit] = useState<{ source: Message; sessionId: string } | null>(null);
-  const savedComposerDraft = useComposerDraft(`${state.mode}:${s.id || 'new'}`, draft, !editingMessage && !isArchived, draftKey);
+  const [inlineEdit, setInlineEdit] = useState<{ source: Message; sessionId: string; initialSlots?: AttachmentSlot[] } | null>(null);
+  const replayPending = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageListRef = useRef<HTMLDivElement>(null);
   const preserveHistoryViewport = useHistoryViewport(`${state.mode}:${s.id}:${s.workspacePath || ''}`, s.messages, scrollRef, messageListRef);
@@ -387,7 +374,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const [sendPreparing, setSendPreparing] = useState(false);
   const sessionEpoch = useRef({ key: draftKey, value: 0 });
   if (sessionEpoch.current.key !== draftKey) {
-    sessionDrafts.current.set(sessionEpoch.current.key, currentDraft.current);
+    // 图文草稿按需整体恢复，不能预填文字后让同一条草稿的附件和引用无法恢复。
+    if (hasDraftResources.current) sessionDrafts.current.delete(sessionEpoch.current.key);
+    else sessionDrafts.current.set(sessionEpoch.current.key, currentDraft.current);
     sessionEpoch.current = { key: draftKey, value: sessionEpoch.current.value + 1 };
   }
   currentDraft.current = editingMessage?.draft ?? draft;
@@ -449,9 +438,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       conversationGeneration.dismiss();
     }
   }, [conversationGeneration, draft, generation, generationInSession]);
-  const [draftAttachments, setAttachments] = useState<AttachmentData[]>([]);
+  const [draftAttachments, setDraftAttachments] = useState<AttachmentData[]>([]);
+  const setAttachments = (items: AttachmentData[]) => setDraftAttachments(withImageLabels(items));
   const [includeVideoAudio, setIncludeVideoAudio] = useState(false);
   const attachments = draftAttachments;
+  hasDraftResources.current = Boolean(attachments.length || references.length);
+  const savedComposerDraft = useComposerDraft(`${state.mode}:${s.id || 'new'}`, draft, !editingMessage && !isArchived, draftKey, { attachments, references });
   const composerInput = useRef({ draft, attachments, references, editing: editingMessage });
   composerInput.current = { draft, attachments, references, editing: editingMessage };
   const startingSessionDraft = useRef<{ from: string; to: string } | null>(null);
@@ -583,6 +575,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     setReferences([]);
     setEditingMessage(null);
     setInlineEdit(null);
+    bumpEditorRevision();
     setDraft(!s.id && state.draftSeed?.revision === state.draftRevision ? state.draftSeed.text : sessionDrafts.current.get(draftKey) || '');
     setAttachments([]);
   }, [draftKey,s.id,state.draftSeed,state.draftRevision]);
@@ -1017,6 +1010,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   };
 
   const chooseAttachments = async () => {
+    const epoch = sessionEpoch.current.value;
     try {
       const selected = await open({
         multiple: true,
@@ -1038,10 +1032,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           toast(error instanceof Error ? error.message : String(error));
         }
       }
-      const next = [...attachments, ...added];
+      if (epoch !== sessionEpoch.current.value || revisionRef.current !== editorRevision) return toast('输入已变化，请重新选择文件');
+      const current = composerInput.current.attachments;
+      const next = [...current, ...added.filter(item => !current.some(existing => existing.path === item.path))];
       validateAttachments(next);
       setAttachments(next);
-      if (added.length) toast(`已添加 ${added.length} 个附件`);
+      if (next.length > current.length) toast(`已添加 ${next.length - current.length} 个附件`);
     } catch (error) {
       toast(error instanceof Error ? error.message : '无法添加附件');
     }
@@ -1049,6 +1045,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
   const addDroppedPaths = async (paths: string[]) => {
     if (isArchived || !paths.length) return;
+    const epoch = sessionEpoch.current.value;
     const slots = Math.max(0, MAX_ATTACHMENTS - attachments.length);
     if (paths.length > slots) toast(`每次任务最多添加 ${MAX_ATTACHMENTS} 个附件，已忽略多余文件`);
     const added: AttachmentData[] = [];
@@ -1056,26 +1053,37 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (attachments.some(item => item.path === path) || added.some(item => item.path === path)) continue;
       try { added.push(await readAttachment(path, includeVideoAudio)); } catch (error) { toast(error instanceof Error ? error.message : String(error)); }
     }
-    const next = [...attachments, ...added];
+    if (epoch !== sessionEpoch.current.value || revisionRef.current !== editorRevision) return toast('输入已变化，请重新拖入文件');
+    const current = composerInput.current.attachments;
+    const next = [...current, ...added.filter(item => !current.some(existing => existing.path === item.path))];
     try { validateAttachments(next); } catch (error) { return toast(error instanceof Error ? error.message : String(error)); }
     setAttachments(next);
     if (added.length) toast(`已拖入 ${added.length} 个附件`);
   };
 
-  const addClipboardFiles = async (files: File[]) => {
+  const pasteQueue = useRef(Promise.resolve());
+  const addClipboardFiles = async (files: File[], text: string, start: number, end: number, epoch: number) => {
     if (isArchived || !files.length) return;
-    const epoch = sessionEpoch.current.value;
-    const slots = Math.max(0, MAX_ATTACHMENTS - attachments.length);
+    if (epoch !== sessionEpoch.current.value) return;
+    if (files.length + composerInput.current.attachments.length > MAX_ATTACHMENTS) return toast(`每次任务最多添加 ${MAX_ATTACHMENTS} 个附件，原输入已保留`);
     const added: AttachmentData[] = [];
-    for (const file of files.slice(0, slots)) {
-      try { added.push(await readAttachmentBlob(file, file.name || `粘贴图片-${Date.now()}.png`)); } catch (error) { toast(error instanceof Error ? error.message : String(error)); }
+    for (const file of files) {
+      added.push(await readAttachmentBlob(file, file.name || `粘贴图片-${Date.now()}.png`));
     }
-    if (epoch !== sessionEpoch.current.value) { toast('会话已变化，请重新粘贴附件'); return; }
-    const next = [...attachments, ...added];
-    try { validateAttachments(next); } catch (error) { return toast(error instanceof Error ? error.message : String(error)); }
+    if (epoch !== sessionEpoch.current.value || revisionRef.current !== editorRevision) { toast('输入已变化，请重新粘贴附件'); return; }
+    const current = composerInput.current;
+    if (text && current.draft !== draft) return toast('读取附件时输入已变化，请重新粘贴图文');
+    const next = [...current.attachments, ...added];
+    validateAttachments(next);
+    if (text) {
+      updateDraftText(draftFiles.text.slice(0, start) + text + draftFiles.text.slice(end));
+      promptHistory.edited();
+      requestAnimationFrame(() => {
+        if (epoch === sessionEpoch.current.value) textareaRef.current?.setSelectionRange(start + text.length, start + text.length);
+      });
+    }
+    composerInput.current = { ...current, attachments: next };
     setAttachments(next);
-    if (files.length > slots) toast(`每次任务最多添加 ${MAX_ATTACHMENTS} 个附件，已忽略多余文件`);
-    else if (added.length) toast(`已从剪贴板添加 ${added.length} 个附件`);
   };
 
   useEffect(() => {
@@ -1087,7 +1095,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (event.payload.type === 'drop') { setDraggingAttachments(false); void addDroppedPaths(event.payload.paths); }
     })).then(value => { if (disposed) value(); else unlisten = value; }).catch(() => undefined);
     return () => { disposed = true; unlisten?.(); };
-  }, [attachments, isArchived, includeVideoAudio]);
+  }, [attachments, isArchived, includeVideoAudio, editorRevision]);
 
   // 逐步审批：每个运行中的会话都保留自己的确认状态。
   const [pendingApprovals, setPendingApprovals] = useState<Record<string, PendingApproval>>({});
@@ -1203,9 +1211,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
   const setupIssue = firstConversation ? newConversationSetupIssue({ kind: state.draftKind, workspacePath: setupWorkspacePath,
     model: selectedGeneration?.model || state.model || agentProfiles.find(agent => agent.id === selectedAgentId)?.model || '' }) : '';
   useEffect(() => {
-    setDevelopmentSnapshot({ mode: wishLimits || currentRuntime?.wish ? 'fullauto' : state.exec, workspacePath, agentId: selectedAgentId,
+    setDevelopmentSnapshot({ mode: state.exec, workspacePath, agentId: selectedAgentId,
       pendingCount: pendingApproval ? 1 : 0, lastRequest: requestSnapshots[currentRunKey] });
-  }, [state.exec, workspacePath, selectedAgentId, pendingApproval, requestSnapshots, currentRunKey, wishLimits, currentRuntime?.wish]);
+  }, [state.exec, workspacePath, selectedAgentId, pendingApproval, requestSnapshots, currentRunKey]);
   const boundReasoning = agentProfiles.find(agent => agent.id === selectedAgentId)?.reasoningLevel;
   const reasoningCapability = getReasoningCapability(modelSelection);
   const modelWarning = modelWarnings[currentRunKey];
@@ -1507,7 +1515,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     }))) return toast('请先处理当前输入或等待任务结束，再使用示例');
     const credentialText = [resend?.text ?? quickStartPrompt ?? queued?.text ?? draft, ...(resend ? resend.references ?? resend.source.references ?? [] : queued?.references ?? references).map(item => item.text)].find(containsPastedCredential);
     if (!retry && credentialText && interceptCredential(credentialText, !resend && !queued && credentialText === draft)) {
-      if (!queued) setReferences(items => items.filter(item => !containsPastedCredential(item.text)));
+      if (!queued && !resend) setReferences(items => items.filter(item => !containsPastedCredential(item.text)));
       if (queued) setRequestQueue(items => items.filter(item => item.id !== queued.id));
       return;
     }
@@ -1539,9 +1547,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     const workspacePath = queued?.context.workspacePath ?? sendContext.workspacePath;
     const hasSession = Boolean(s.id);
     const isArchived = Boolean(s.archivedAt);
-    const interactionMode = limits || !s.id ? 'execute' : s.interactionMode ?? 'execute';
+    const interactionMode = !s.id ? 'execute' : s.interactionMode ?? 'execute';
     const conversationOnly = interactionMode === 'chat';
-    const executionMode = limits ? 'fullauto' : state.exec;
+    if (limits && conversationOnly) return toast('请先选择开发执行方式，再开启许愿');
+    const executionMode = state.exec;
     let accessPreferences = executionPreferenceOptions({ accessScope: 'project', computerEnabled: false });
     if (!conversationOnly) {
       try { accessPreferences = executionPreferenceOptions(getExecutionPreferences()); }
@@ -1559,9 +1568,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     }
     if (isArchived) return toast('已归档会话为只读，请先从更多菜单恢复');
     if (resend) {
-      if (resend.sessionId !== s.id || !s.messages.some(message => message.id === resend.source.id && message.text === resend.source.text)) return toast('原消息已变化，请重新选择');
+      if (resend.sessionId !== s.id || !s.messages.some(message => message.t === 'user' && message.id === resend.source.id && message.runId === resend.source.runId
+        && message.text === resend.source.text && JSON.stringify(message.attachments) === JSON.stringify(resend.source.attachments)
+        && JSON.stringify(message.references) === JSON.stringify(resend.source.references))) return toast('原消息已变化，请重新选择');
       if (sessionSending || runsRef.current.has(runKey(state.mode as Mode, s.id))) return toast('请先停止当前任务再重试');
-      if (resend.source.attachments?.length && !resend.attachments) return toast('原附件不能自动重放，请重新添加附件后发送');
+      if (resend.source.attachments?.length && !resend.attachments) return toast('原附件尚未加载，请再试一次');
+      if (attachments.length && !samePendingModel(resend.recipient, requestedRoute)) return toast('模型已变化，请核对后重发');
     }
     if (!limits && !conversationOnly && !retry && !queued && !resend && quickStartPrompt === undefined && !editingMessage) {
       const generationRoute = routeComposerGeneration({ prompt: draft.trim(),
@@ -1620,6 +1632,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             } } });
             dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode, id, message: { id: crypto.randomUUID(), t: 'user', text: source, time: nowStr() } } });
             promptHistory.remember(source, info.path);
+            bumpEditorRevision();
             currentDraft.current = ''; setDraft(''); sessionDrafts.current.delete(draftKey);
             setShowAutocomplete(false); setShowCommandAutocomplete(false);
           }, (message, origin, success) => {
@@ -1648,6 +1661,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       }]);
       if (limits) configureWish();
       promptHistory.remember(draft, workspacePath);
+      bumpEditorRevision();
       setDraft(''); setAttachments([]); setReferences([]);
       setShowAutocomplete(false); setShowCommandAutocomplete(false);
       textareaRef.current?.focus();
@@ -1898,6 +1912,11 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       return;
     }
     const currentBalance = getProviderOverride(effectiveProviderId);
+    const attachmentTarget = { providerId: effectiveProviderId, model: effectiveModel, baseUrl: currentBalance.baseUrl, protocol: currentBalance.protocol };
+    if (resend && attachments.length && (!samePendingModel(resend.recipient, attachmentTarget)
+      || resend.recipient?.baseUrl !== attachmentTarget.baseUrl || resend.recipient?.protocol !== attachmentTarget.protocol)) {
+      return toast('附件接收方已变化，请核对模型和地址后重发');
+    }
     if (currentBalance.balance !== undefined && (currentBalance.budget ?? 0) > 0 && currentBalance.balance <= (currentBalance.budget ?? 0)) {
       toast(`${provider.name} 余额不足：剩余 ¥${currentBalance.balance.toFixed(2)}`);
     }
@@ -1966,7 +1985,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     };
     let preparedTurn: Awaited<ReturnType<typeof prepareSessionTurn>>;
     try {
-      sentAttachments = await retainMessageAttachments(attachments, controller.signal);
+      sentAttachments = await retainMessageAttachments(withImageLabels(attachments), controller.signal, attachmentTarget);
       if (discardCancelledPreparation()) return;
       // 目录及模型授权完成后，两类只读上下文互不依赖。合并时保持原顺序。
       const [referenceText, webResult]: [string | null, Awaited<ReturnType<typeof collectExplicitWebContexts>>] =
@@ -2063,6 +2082,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           && visibleSessionRef.current.id === runSessionId;
         if ((inSourceDraft || inRunSession) && visibleSessionRef.current.mode === runMode) {
           const remaining = remainingComposerInput(composerInput.current, submittedInput);
+          bumpEditorRevision();
           if (!hasSession) savedComposerDraft.acknowledge(submittedInput.draft);
           composerInput.current = remaining;
           currentDraft.current = remaining.editing?.draft ?? remaining.draft;
@@ -2089,8 +2109,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       wish,
       settled: new Promise(resolve => { settleRun = resolve; }),
       stream: createStreamBatch(patch => {
-        if (patch.streamText?.trim()) runtime.activity.publish({ phase: 'responding', detail: '模型正在输出回复' });
-        else if (patch.streamThinking?.trim()) runtime.activity.publish({ phase: 'thinking', detail: '模型正在返回思考摘要，可在对话中展开查看' });
+        const embeddedThought = patch.streamText?.includes('<') && assistantPresentation(patch.streamText, '', true).pending;
+        if (patch.streamText?.trim() && !embeddedThought) runtime.activity.publish({ phase: 'responding', detail: '模型正在输出回复' });
+        else if (embeddedThought || patch.streamThinking?.trim()) runtime.activity.publish({ phase: 'thinking', detail: '模型正在返回思考摘要' });
         dispatch({ type: 'SET_SESSION_STREAM_PATCH', payload: { mode: runMode, id: runSessionId, ...patch } });
       }),
       retryWaits: new Map(),
@@ -2119,13 +2140,23 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
     // 用户消息、开发过程各占一条，计划卡随后追加；旧工具卡仍可读取。
     const nextIndex = { value: activityIndex + 1 };
+    // 操作发生前就地归档该次请求。正文与摘要必须同时清理，否则下轮会重播上一轮的内容。
+    const finishModelOutput = (keepBody = true) => {
+      const { streamText = '', streamThinking = '' } = runtime.stream.snapshot();
+      if (streamText || streamThinking) {
+        const { body, thinking } = assistantPresentation(streamText, streamThinking);
+        runtime.activity.modelOutput(keepBody ? body : '', thinking);
+        runtime.retainedPromptThinking = thinking || undefined;
+      }
+      runtime.stream.clear();
+      dispatch({ type: 'SET_SESSION_STREAM_PATCH', payload: { mode: runMode, id: runSessionId, streamText: '', streamThinking: '' } });
+    };
 
     /** 单步审批仅挂起发起请求的会话，不阻塞其他并行任务。 */
     const requestApproval = (request: ApprovalRequest): Promise<ApprovalDecision> => {
       const approvalAt = performance.now();
-      runtime.stream.clear();
+      finishModelOutput(false);
       runtime.activity.publish({ phase: 'waiting', detail: '操作需要确认，请查看对话中的审批卡' });
-      dispatch({ type: 'SET_SESSION_STREAM', payload: { mode: runMode, id: runSessionId, streamText: '' } });
       return new Promise<ApprovalDecision>((resolve) => {
         runtime.approvalResolver = decision => { measureTurnPhase('approval', approvalAt); resolve(decision); };
         setPendingApprovals(previous => ({ ...previous, [executionKey]: {
@@ -2173,6 +2204,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       if (recalled.snapshot?.warning) { toast(recalled.snapshot.warning); }
 
       const onPlanReady = (draft: PlanDraft): Promise<PlanDecision> => {
+        finishModelOutput(false);
         runtime.activity.publish({ phase: 'waiting', detail: '计划已生成，等待你批准后执行' });
         const block: PlanBlock = draft.record ?? {
           summary: draft.summary,
@@ -2182,8 +2214,6 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         const index = nextIndex.value++;
         runtime.planRuntime = { block, index };
         dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode: runMode, id: runSessionId, message: { t: 'plan', plan: block, time: nowStr() } } });
-        runtime.stream.clear();
-        dispatch({ type: 'SET_SESSION_STREAM_PATCH', payload: { mode: runMode, id: runSessionId, streamText: '', streamThinking: '' } });
         toast('计划已生成，确认后再动手');
         return new Promise<PlanDecision>((resolve) => { runtime.planResolver = resolve; });
       };
@@ -2191,14 +2221,12 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       const result = await runAgent(finalMessage, {
         onActionPrompt: prompt => {
           if (runtime.controller.signal.aborted || runsRef.current.get(executionKey) !== runtime) return Promise.resolve(undefined);
-          runtime.stream.flush();
-          runtime.activity.modelOutput(runtime.stream.snapshot().streamText || ''); runtime.stream.clear();
+          finishModelOutput();
           runtime.activity.publish({ phase: 'waiting', detail: '等待您的选择' });
           const record: ActionPromptRecord = { ...prompt, id: crypto.randomUUID(), status: 'pending' };
           const index = nextIndex.value++;
           dispatch({ type: 'APPEND_SESSION_MESSAGE', payload: { mode: runMode, id: runSessionId,
             message: { t: 'tools', actionPrompt: record, thinking: runtime.retainedPromptThinking, time: nowStr(), taskWorkspacePath: executionWorkspacePath } } });
-          dispatch({ type: 'SET_SESSION_STREAM_PATCH', payload: { mode: runMode, id: runSessionId, streamText: '', streamThinking: '' } });
           setRunRevision(value => value + 1);
           return new Promise(resolve => { runtime.actionPrompt = { record, index, resolve: value => {
             const action = record.actions.find(item => item.value === value);
@@ -2227,7 +2255,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         apiKey: key,
         mode: executionMode,
         maxIterations: executionConfig.roundBudget ?? agentSettings.executionRoundBudget,
-        longDevelopment: executionMode === 'fullauto' && !retry ? {
+        longDevelopment: (limits || executionMode === 'fullauto') && !retry ? {
           request: text,
           extendRounds: executionConfig.roundBudget === undefined && agentSettings.executionRoundBudget === DEFAULT_EXECUTION_ROUND_BUDGET,
           onStage: longDevelopment => runtime.activity.publish({ phase: 'thinking', detail: '继续推进当前开发任务', longDevelopment }),
@@ -2295,6 +2323,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         onRetryWait: event => {
           if (runsRef.current.get(executionKey) !== runtime) return;
           if (event.phase === 'waiting' && !runtime.controller.signal.aborted) {
+            runtime.stream.rate.reset();
             runtime.retryWaits.set(event.id, event);
             runtime.activity.publish({ phase: 'thinking', detail: event.source === 'history-replay'
               ? '正在兼容旧工具记录：保留历史结果，不重跑旧操作，按原预算续接一次'
@@ -2315,24 +2344,22 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             detail: `正在修正工具格式 (${event.attempt}/${event.maxAttempts})…` });
           setRunRevision(value => value + 1);
         },
-        onFailover: event => runtime.activity.failover(formatFailoverEvent(event,
-          id => getProviderOverride(id).displayName || providerById(id).name || id)),
+        onFailover: event => {
+          runtime.stream.rate.reset();
+          runtime.activity.failover(formatFailoverEvent(event,
+            id => getProviderOverride(id).displayName || providerById(id).name || id));
+        },
         onModelRequest: request => {
-          runtime.stream.flush();
-          runtime.activity.modelOutput(runtime.stream.snapshot().streamText || '');
-          runtime.stream.clear();
+          finishModelOutput();
+          runtime.retainedPromptThinking = undefined;
           if (request) setRequestSnapshots(previous => ({ ...previous, [runKey(runMode, runSessionId)]: request }));
-          dispatch({ type: 'SET_SESSION_STREAM', payload: { mode: runMode, id: runSessionId, streamText: '' } });
           runtime.activity.publish({ phase: 'thinking', detail: '正在等待模型响应' });
         },
         onSubAgentUpdate: (batchId, task) => runtime.activity.subAgentUpdated(batchId, task),
         onBatchProgress: progress => runtime.activity.batchProgress(progress),
         onToolStart: (tool) => {
           runtime.awaitingChoiceReply = false;
-          runtime.stream.flush();
-          runtime.activity.modelOutput(runtime.stream.snapshot().streamText || '');
-          runtime.stream.clear();
-          dispatch({ type: 'SET_SESSION_STREAM', payload: { mode: runMode, id: runSessionId, streamText: '' } });
+          finishModelOutput();
           runtime.activity.toolStarted(tool, isVerificationCommand(tool));
         },
         onStream: (partial) => {
@@ -2342,8 +2369,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           }
           runtime.stream.push({ streamText: partial });
         },
-        onThinking: (thinking) => {
-          if (thinking.trim()) runtime.retainedPromptThinking = thinking;
+        onCurrentThinking: thinking => {
           runtime.stream.push({ streamThinking: thinking });
         },
         onToolCall: (tool, toolResult) => {
@@ -2652,6 +2678,38 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     return <ResponseMetrics message={msg} />;
   };
 
+  const attachmentRecipient = () => {
+    const { baseUrl, protocol } = getProviderOverride(conversationRoute.providerId);
+    return { ...conversationRoute, baseUrl, protocol };
+  };
+  const attachmentRecipientLabel = () => {
+    const { providerId, model, baseUrl } = attachmentRecipient();
+    const label = `${providerById(providerId).name} · ${model}`;
+    try { return baseUrl ? `${label} · ${new URL(baseUrl).host}` : label; } catch { return label; }
+  };
+  const retryUserMessage = async (source: Message) => {
+    if (sessionSending || preparingSend.current || replayPending.current || inlineEdit) return toast('请先结束本次编辑或任务');
+    const message = { source, sessionId: s.id, text: source.text || '' };
+    if (!source.attachments?.length) return send(undefined, undefined, undefined, undefined, message);
+    const epoch = sessionEpoch.current.value, workspaceEpoch = workspaceResolutionRef.current;
+    const recipient = attachmentRecipient();
+    replayPending.current = true;
+    try {
+      const slots = await restoreAttachmentSlots(source.attachments);
+      const sameTarget = await sameAttachmentRecipient(source.attachments, recipient);
+      if (sessionEpoch.current.value !== epoch || workspaceEpoch !== workspaceResolutionRef.current
+        || !referenceMounted.current || preparingSend.current || runsRef.current.has(runKey(state.mode, s.id))) return;
+      const data = slots.flatMap(slot => 'data' in slot ? [slot.data] : []);
+      if (data.length !== slots.length || !sameTarget) {
+        setInlineEdit({ source, sessionId: s.id, initialSlots: slots });
+        if (!sameTarget) toast('原接收方未知或已变化，请核对附件发送目标');
+        return;
+      }
+      return send(undefined, undefined, undefined, undefined, { ...message, attachments: data, recipient });
+    } catch (error) { toast(error instanceof Error ? error.message : '原附件读取失败，请编辑后重试'); }
+    finally { replayPending.current = false; }
+  };
+
   const messageActions = (message: Message, index: number) => <MessageActions message={message} readOnly={isArchived}
     onCopy={() => {
       const current = getAppSnapshot().sessions[state.mode].find(session => session.id === s.id);
@@ -2673,10 +2731,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     onEdit={message.t === 'user' ? () => {
       if (visibleSessionRef.current.id !== s.id || visibleSessionRef.current.mode !== state.mode || !s.messages.some(item => item.id === message.id && item.runId === message.runId && item.text === message.text)) return;
       if (sessionSending) return toast('请先停止当前任务并等待安全收尾，再编辑重发');
-      if (attachments.length || references.length) return toast('请先发送或移除当前附件和引用，再编辑历史消息');
+      if (inlineEdit || replayPending.current) return toast('请先结束本次编辑或重发');
       setInlineEdit({ source: message, sessionId: s.id });
     } : undefined}
-    onRetry={message.t === 'user' ? () => { void send(undefined, undefined, undefined, undefined, { source: message, sessionId: s.id, text: message.text || '' }); } : undefined}
+    onRetry={message.t === 'user' ? () => { void retryUserMessage(message); } : undefined}
     onFork={message.t === 'user' ? () => forkFromMessage(message) : undefined} />;
 
   const handleFailureAction = (message: Message, index: number, action: FailureAction) => {
@@ -2804,6 +2862,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               {inlineEdit?.sessionId === s.id && inlineEdit.source.id === msg.id
                 ? <InlineMessageEditor key={msg.id} text={msg.text || ''} busy={sendPreparing || sessionSending} workspacePath={workspacePath} commands={availableCommands}
                   originalAttachments={msg.attachments} originalReferences={msg.references} onCancel={() => setInlineEdit(null)}
+                  initialSlots={inlineEdit.initialSlots} recipient={attachmentRecipient()} recipientLabel={attachmentRecipientLabel()}
                   onSend={(text, extras) => { void send(undefined, undefined, undefined, undefined, { ...inlineEdit, text, ...extras }); }} />
                 : <>{msg.references?.map((reference, position) => <MessageQuote key={position} reference={reference}
                     onLocate={referenceIndex(s, reference) >= 0 ? () => { void locateReference(reference); } : undefined} />)}
@@ -2927,7 +2986,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
   const blocks = useMemo(() => conversationBlocks(turnHistory.messages), [turnHistory.messages]);
   const savedThinking = useMemo(() => new Map(blocks.filter(block => block.kind === 'assistant').map(block => [
-    block, block.items.map(({message}) => assistantPresentation(message.text || '', message.thinking || '').thinking),
+    block, remainingAssistantThinking(
+      block.items.map(({message}) => assistantPresentation(message.text || '', message.thinking || '').thinking),
+      block.items.findLast(item => item.message.activity)?.message.activity?.entries,
+    ),
   ])), [blocks]);
   const promptMatches = showAutocomplete || showCommandAutocomplete ? [] : promptHistory.matches(draft);
   const historyBoundary = blocks.findLast(block => block.kind === 'history');
@@ -2996,6 +3058,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           <i className="dot" />
           {s.id ? s.badge[1] : '待开始'}
         </span>
+        {currentRuntime && <StreamRate source={currentRuntime.stream.rate} />}
         <div className="flex-sp" />
         <span className="chat-meta">{s.id ? s.meta : '连接模型后开始'}</span>
         <ChatTaskNavigation key={`navigation:${state.mode}:${s.id}:${s.workspacePath || ''}`} session={s} scrollRef={scrollRef}
@@ -3061,10 +3124,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               ? renderMessage(block.items[0].message, block.items[0].index)
               : (() => {
                 const hasProcess = block.items.some(item => item.message.t === 'activity');
-                const thinking = mergeAssistantThinking([
-                  ...(savedThinking.get(block) ?? []),
-                  ...(block === lastBlock ? [assistantPresentation(sessionStreamText, sessionStreamThinking, sessionSending).thinking] : []),
-                ], block === lastBlock && sessionSending);
+                const thinking = block === lastBlock && sessionSending
+                  ? assistantPresentation(sessionStreamText, sessionStreamThinking, true).thinking
+                  : savedThinking.get(block) ?? '';
                 const activity = block.items.findLast(item => item.message.activity)?.message.activity;
                 const result = block.items.findLast(item => ['text', 'agent', 'done', 'error'].includes(item.message.t))?.message;
                 const historyReference = turnHistoryReference(block, turnHistory.continuation);
@@ -3089,7 +3151,7 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
                       <summary className="assistant-process-summary"><I name="i-zap" size={12} /><span>{message.t === 'tools' ? '工具调用记录' : '执行计划'}</span></summary>
                       <div className="assistant-process-content">{renderMessage(message, index)}</div>
                     </details>
-                    : renderMessage(message, index, thinking, block === lastBlock && sessionSending && Boolean(sessionStreamThinking) && !currentRuntime?.awaitingChoiceReply, hasProcess,
+                    : renderMessage(message, index, thinking, block === lastBlock && sessionSending && Boolean(thinking) && !currentRuntime?.awaitingChoiceReply, hasProcess,
                       inConclusion && message === result ? review : undefined);
                   if (!reasoning && !content) return null;
                   return <div key={message.id || index}
@@ -3173,8 +3235,19 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             archived: isArchived, busy: sessionSending || sendPreparing || workspaceSelecting || runsRef.current.size >= MAX_PARALLEL_RUNS, editing: Boolean(editingMessage) })}
           onSelect={fillQuickStart} />}
         {savedComposerDraft.candidate && !editingMessage && !isArchived && <DraftRecoveryNotice savedAt={savedComposerDraft.candidate.savedAt}
-          disabled={sendPreparing} restoreDisabled={Boolean(draft.trim())} onRestore={() => {
-            const value = savedComposerDraft.restore(); if (value !== undefined) { replaceHistoryPrompt(value); toast('已恢复文字草稿；附件和引用请重新核对。'); }
+          disabled={sendPreparing || savedComposerDraft.busy} restoreDisabled={Boolean(draft || attachments.length || references.length)} onRestore={() => {
+            const epoch = sessionEpoch.current.value;
+            void savedComposerDraft.restoreInput(() => {
+              const input = composerInput.current;
+              return epoch === sessionEpoch.current.value && !preparingSend.current && !currentDraft.current
+                && !input.draft && !input.editing && !input.attachments.length && !input.references.length;
+            }, input => {
+              bumpEditorRevision();
+              replaceHistoryPrompt(input.text);
+              setAttachments(input.attachments);
+              setReferences(input.references);
+              toast('已恢复草稿，请核对后发送。');
+            });
           }} onDiscard={savedComposerDraft.discard} />}
         {savedComposerDraft.error && <p className="hint" role="status">{savedComposerDraft.error}</p>}
         <ComposerSurface>
@@ -3194,10 +3267,14 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             <textarea aria-label={`引用内容 ${index + 1}`} value={reference.text} onChange={event => { if (interceptCredential(event.target.value)) return; setReferences(items => items.map((item, i) => i === index ? { ...item, text: event.target.value } : item)); }} onPaste={event => { if (interceptCredential(event.clipboardData.getData('text/plain'))) event.preventDefault(); }} />
           </details>)}
           <div className="chips" id="chipsRow">
-            {attachments.map((item) => (
-              <AttachmentCard key={item.path} attachment={item}
-                onRemove={() => setAttachments(current => current.filter(candidate => candidate.path !== item.path))} />
-            ))}
+            <OrderedAttachments items={attachments} onChange={setAttachments} onReference={label => {
+              const field = textareaRef.current;
+              if (!field) return;
+              const start = field.selectionStart, end = field.selectionEnd;
+              updateDraftText(draftFiles.text.slice(0, start) + label + draftFiles.text.slice(end));
+              promptHistory.edited();
+              requestAnimationFrame(() => { field.focus(); field.setSelectionRange(start + label.length, start + label.length); });
+            }} />
             {(state.chips ?? s.chips).map((c: string, i: number) => (
               <span key={i} className="chip">
                 {c}
@@ -3234,6 +3311,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
           {wishLimits && !isArchived && <WishControls value={wishLimits} onChange={configureWish} disabled={sendPreparing} />}
           <ComposerEditor
             pasteKey={draftKey}
+            editHistory={{ draft, attachments, references, revision: editorRevision, restore: next => {
+              setDraft(next.draft); setAttachments(next.attachments ?? []); setReferences(next.references ?? []);
+              promptHistory.edited(); setShowAutocomplete(false); setShowCommandAutocomplete(false);
+            } }}
             id="chatInput"
             ref={textareaRef}
             rows={1}
@@ -3266,8 +3347,10 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
               const files = Array.from(event.clipboardData.files);
               if (files.length) {
                 event.preventDefault();
-                if (pasted) updateDraftText(draftFiles.text.slice(0, event.currentTarget.selectionStart) + pasted + draftFiles.text.slice(event.currentTarget.selectionEnd));
-                void addClipboardFiles(files);
+                const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+                const epoch = sessionEpoch.current.value;
+                pasteQueue.current = pasteQueue.current.then(() => addClipboardFiles(files, pasted, start, end, epoch))
+                  .catch(error => { toast(error instanceof Error ? error.message : '粘贴失败，原输入已保留'); });
               }
             }}
             onKeyDown={(e) => {
@@ -3365,13 +3448,13 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
             <span className="cg-composer-divider" aria-hidden="true" />
             <ComposerSlot name="execution"><ComposerExecutionControl conversationOnly={interactionMode === 'chat'} wish={Boolean(wishLimits)}
               onChoose={enabled => {
-                configureWish(enabled ? wishLimits ?? DEFAULT_WISH : undefined);
+                if (enabled !== undefined) configureWish(enabled ? wishLimits ?? DEFAULT_WISH : undefined);
                 if (enabled && selectedGeneration) {
                   setGenerationSelection(undefined); conversationGeneration.dismiss();
                   toast('许愿需要执行开发工具，已切回文本模型');
                 }
                 if (enabled) window.requestAnimationFrame(() => textareaRef.current?.focus());
-                if (!enabled && hasSession && interactionMode === 'chat') {
+                if (enabled === undefined && hasSession && interactionMode === 'chat') {
                   dispatch({ type: 'UPDATE_SESSION', payload: { id: s.id, patch: { interactionMode: 'execute' } } });
                 }
               }} disabled={sessionSending || sendPreparing || workspaceSelecting || isArchived} /></ComposerSlot>
@@ -3449,7 +3532,6 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
       {/* 逐步审批：Agent 要求改动工作区时确认 */}
       {pendingApproval && (
         <ModalApproval
-          companionRun={{ sessionKey: currentRunKey, runId: agentActivities.get(currentRunKey)?.runId ?? -1 }}
           pending={pendingApproval}
           onApprove={() => resolveApproval('approve')}
           onReject={() => resolveApproval('reject')}

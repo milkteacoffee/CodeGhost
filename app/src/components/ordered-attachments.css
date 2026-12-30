@@ -1,0 +1,8 @@
+.attachment-image-label { flex: none; padding: 3px 4px; border-radius: 5px; color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.attachment-image-label:hover, .attachment-image-label:focus-visible { background: var(--surface-2); color: var(--ink); outline: 1px solid var(--accent); }
+.attachment-sort-item { display: inline-flex; align-items: center; max-width: 100%; gap: 2px; border-radius: 9px; }
+.attachment-sort-item[draggable=true] { cursor: grab; }
+.attachment-sort-item[data-over=true] { outline: 2px solid var(--accent, #58a6ff); outline-offset: 2px; }
+.attachment-sort-handle { display: inline-flex; align-items: center; color: var(--ink-3); padding: 6px 3px; border-radius: 6px; cursor: grab; font-size: 12px; user-select: none; touch-action: none; }
+.attachment-sort-handle:active { cursor: grabbing; }
+.attachment-sort-handle:hover, .attachment-sort-handle:focus-visible { color: var(--ink); background-color: var(--surface-2); outline: 1px solid var(--accent, #58a6ff); }

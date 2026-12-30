@@ -9,12 +9,12 @@ import { restoreMessageAttachment, type SavedAttachment } from '../api/messageRe
 
 export interface AttachmentPreview {
   name: string; size: number; kind: string; content?: string; mime?: string; notice?: string; preview?: string; path?: string;
-  resourceId?: string;
+  resourceId?: string; imageLabel?: string;
 }
 
 /** 只展示已由用户附加的内容。clipboard 地址是标识，不能作为文件路径读取。 */
-export function AttachmentCard({ attachment, onRemove }: {
-  attachment: AttachmentPreview; onRemove?: () => void;
+export function AttachmentCard({ attachment, onRemove, removeLabel = '移除附件', disabled }: {
+  attachment: AttachmentPreview; onRemove?: () => void; removeLabel?: string; disabled?: boolean;
 }) {
   const [failedSource, setFailedSource] = useState<string>();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [notice, setNotice] = useState('');
@@ -48,10 +48,11 @@ export function AttachmentCard({ attachment, onRemove }: {
     }}>
       <HoverCard.Trigger asChild><button type="button" className="attachment-card-trigger" aria-label={`预览附件 ${attachment.name}`}
         disabled={loading} onClick={() => { void openPreview(); }}>
-        {available ? <img className="attachment-thumbnail" src={source} alt="图片预览" onError={() => setFailedSource(source)} /> : <Icon size={18} aria-hidden="true" />}
+        {!onRemove && isImage && attachment.imageLabel && <span>图 {attachment.imageLabel}</span>}
+        {available ? <img className="attachment-thumbnail" draggable={false} src={source} alt="图片预览" onError={() => setFailedSource(source)} /> : <Icon size={18} aria-hidden="true" />}
         {isImage ? !available && <span>{loading ? '正在读取原图…' : attachment.resourceId ? '点击加载原图' : '这张图片未保留预览'}</span> : <span><strong>{attachment.name}</strong></span>}
       </button></HoverCard.Trigger>
-      {onRemove && <ActionButton className="attachment-remove" aria-label={`移除附件 ${attachment.name}`} onClick={onRemove}><X size={13} /></ActionButton>}
+      {onRemove && <ActionButton className="attachment-remove" disabled={disabled} aria-label={`${removeLabel} ${attachment.name}`} onClick={onRemove}><X size={13} /></ActionButton>}
     </div>
     <HoverCard.Portal><HoverCard.Content className="attachment-preview" side="top" sideOffset={8} collisionPadding={12}>
       {source && failedSource !== source && <img src={source} alt={attachment.name} onError={() => setFailedSource(source)} />}

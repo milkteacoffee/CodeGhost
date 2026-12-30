@@ -1,12 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './keyring';
-import { validateAttachments, type AttachmentData } from './attachments';
+import { MAX_ATTACHMENTS, validateAttachments, type AttachmentData } from './attachments';
 
 const PREFIX = 'codeghost.message-resource.';
 // 双重JSON转义后仍小于IDE单帧上限，避免多行文本复制到插件时截断。
 const CHUNK_CHARS = 64 * 1024;
 const MAX_RESOURCE_CHARS = 60 * 1024 * 1024;
-export interface SavedAttachment { name: string; kind: AttachmentData['kind']; size: number; notice?: string; preview?: string; resourceId?: string }
+export interface SavedAttachment { imageLabel?: string; name: string; kind: AttachmentData['kind']; size: number; notice?: string; preview?: string; resourceId?: string; recipient?: string }
+export type AttachmentSlot = { data: AttachmentData } | { missing: SavedAttachment };
+export interface AttachmentRecipient { providerId: string; model: string; baseUrl?: string; protocol?: string }
 const browserResources = new Map<string, string>();
 let externalReader: ((key: string) => Promise<string | null>) | undefined;
 /** IDE通过本地核心按块读取；解除绑定不会影响随后安装的读取通道。 */
@@ -32,8 +34,9 @@ function resourceKey(id: string) {
 }
 
 /** 原资源独立分块保存，历史仅带引用；启动和普通配置同步不得加载原图。 */
-export async function retainMessageAttachments(attachments: readonly AttachmentData[], signal?: AbortSignal): Promise<SavedAttachment[]> {
+export async function retainMessageAttachments(attachments: readonly AttachmentData[], signal?: AbortSignal, target?: AttachmentRecipient): Promise<SavedAttachment[]> {
   validateAttachments(attachments);
+  const recipient = target && attachments.length ? await recipientKey(target) : undefined;
   const saved: SavedAttachment[] = [];
   const written: Array<{ key: string; value: string }> = [];
   const persist = async (key: string, value: string) => {
@@ -51,7 +54,8 @@ export async function retainMessageAttachments(attachments: readonly AttachmentD
     }
     await persist(key, JSON.stringify({ version: 1, chars: raw.length, hashes }));
     const { name, kind, size, notice, preview } = attachment;
-    saved.push({ name, kind, size, notice, preview, resourceId: id });
+    saved.push({ name, kind, size, notice, preview, resourceId: id,
+      ...(kind === 'image' && attachment.imageLabel ? { imageLabel: attachment.imageLabel } : {}), ...(recipient ? { recipient } : {}) });
   }
   return saved;
   } catch (error) {
@@ -84,4 +88,39 @@ export async function restoreMessageAttachment(attachment: SavedAttachment,
   const result = JSON.parse(content) as AttachmentData; validateAttachments([result]);
   if (result.name !== attachment.name || result.kind !== attachment.kind || result.size !== attachment.size) throw new Error('消息资源与原记录不符');
   return result;
+}
+
+// 仅保存目标摘要，避免把用户配置中的地址写入历史。
+const recipientKey = (target: AttachmentRecipient) =>
+  digest(JSON.stringify([target.providerId, target.model, target.baseUrl || '', target.protocol || '']));
+
+export async function sameAttachmentRecipient(saved: readonly SavedAttachment[], target: AttachmentRecipient) {
+  if (!saved.length) return true;
+  const key = await recipientKey(target);
+  return saved.every(item => item.recipient === key);
+}
+
+/** 串行按原位读取，避免多个大文件同时解码。缺件只占据自己的位置，不用同名文件或预览代替。 */
+export async function restoreAttachmentSlots(saved: readonly SavedAttachment[], signal?: AbortSignal): Promise<AttachmentSlot[]> {
+  if (saved.length > MAX_ATTACHMENTS) throw new Error('原附件数量超限，请分批发送');
+  const slots: AttachmentSlot[] = [], loaded: AttachmentData[] = [];
+  for (const item of saved) {
+    signal?.throwIfAborted();
+    try {
+      const data = await restoreMessageAttachment(item);
+      validateAttachments([...loaded, data]);
+      loaded.push(data);
+      slots.push({ data });
+    } catch { slots.push({ missing: item }); }
+  }
+  signal?.throwIfAborted();
+  return slots;
+}
+
+export function moveAttachment<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || !Number.isInteger(from) || !Number.isInteger(to)
+    || from < 0 || from >= items.length || to < 0 || to >= items.length) return items;
+  const next = [...items];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
 }

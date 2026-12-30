@@ -27,7 +27,7 @@
 .memory-editor-form .btn { justify-content: center; }
 .memory-conflict { padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .convention-memory { display: grid; gap: 8px; min-width: 0; font-size: var(--text-control); color: var(--ink); overflow-wrap: anywhere; }
-.convention-memory p { margin: 0; line-height: 1.6; color: var(--ink-2); font-size: var(--text-caption); }
+.convention-memory p { margin: 0; line-height: 1.6; color: var(--ink-2); font-size: 13px; }
 .convention-memory p[role="alert"] { color: var(--danger); }
 .convention-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .convention-actions > span { margin-right: auto; color: var(--ink-3); font-size: var(--text-caption); }
@@ -35,8 +35,11 @@
 .convention-sources li { padding: 10px 0; }
 .convention-sources li + li { border-top: 1px solid var(--hairline); }
 .convention-sources span { color: var(--ink-3); margin-right: 6px; font-size: var(--text-caption); }
-.convention-sources code { font: var(--text-caption)/1.6 var(--font-mono); }
+.convention-sources code { font: 500 13px/1.6 var(--font-mono); }
 .convention-sources p { margin-top: 4px; white-space: pre-line; }
+.convention-sources summary { width: fit-content; margin-top: 4px; cursor: pointer; color: var(--ink-2); font-size: 13px; line-height: 1.8; }
+.convention-sources summary:hover { color: var(--ink); }
+.convention-sources summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes memory-slide-in { from { transform: translateX(30px); opacity: .4; } to { transform: translateX(0); opacity: 1; } }
 @keyframes memory-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .memory-drawer, .memory-drawer-overlay { animation: none; } }

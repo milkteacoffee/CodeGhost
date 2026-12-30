@@ -117,12 +117,13 @@ try {
     window.approvalHost=document.createElement('div');document.body.append(approvalHost);
     window.approvalRoot=createRoot(approvalHost);window.approvalDecisions=0;
     window.beforeApprovalComfort=JSON.parse(localStorage.getItem('codeghost.companion.memory.v1')).interactions.comfort;
-    approvalRoot.render(React.createElement(ModalApproval,{pending:{summary:'模拟审批：node --version',toolName:'exec_command',highRisk:true,detail:'只读版本查询'},companionRun:{sessionKey:'work:companion-fixture',runId:companionModule.agentActivities.get('work:companion-fixture').runId},onApprove:()=>{window.approvalDecisions++},onReject:()=>{window.approvalDecisions++},onApproveAll:()=>{window.approvalDecisions++}}));
+    approvalRoot.render(React.createElement(ModalApproval,{pending:{summary:'模拟审批：node --version',toolName:'exec_command',highRisk:true,mandatory:true,detail:'只读版本查询'},onApprove:()=>{window.approvalDecisions++},onReject:()=>{window.approvalDecisions++},onApproveAll:()=>{window.approvalDecisions++}}));
   `);
-  browser('wait', '.approval-companion');
-  browser('click', '[aria-label="审批时陪我一会儿"]');
-  evaluate(`check(window.approvalDecisions===0,'弹窗内陪伴不触发任何审批回调');check(document.querySelector('.approval-companion').textContent.includes('仍未执行'),'弹窗明确仍未执行');check(companionModule.agentActivities.get('work:companion-fixture').phase==='waiting'&&panel.dataset.reaction==='comfort','真实遮罩内点击仍只回应陪伴');check(JSON.parse(localStorage.getItem('codeghost.companion.memory.v1')).interactions.comfort===beforeApprovalComfort+1,'一次点击只记录一次陪伴');`);
-  browser('screenshot', path.join(evidence, 'approval-comfort.png'));
+  browser('wait', '.approval-policy');
+  evaluate(`check(!document.querySelector('.approval-companion'),'陪伴留在精灵面板');check(!document.querySelector('.approval-policy').open,'审批规则默认收起');`);
+  browser('click', '.approval-policy summary');
+  evaluate(`check(window.approvalDecisions===0,'查看规则不触发审批回调');check(document.querySelector('.approval-policy').open,'展开审批规则');check(companionModule.agentActivities.get('work:companion-fixture').phase==='waiting','查看规则不改变审批状态');check(JSON.parse(localStorage.getItem('codeghost.companion.memory.v1')).interactions.comfort===beforeApprovalComfort,'查看规则不写入陪伴记忆');`);
+  browser('screenshot', path.join(evidence, 'approval-policy.png'));
   evaluate(`approvalRoot.unmount();approvalHost.remove();`);
   evaluate(`window.otherRun = window.companionModule.agentActivities.begin('work:background', 'D:/other'); window.otherRun.publish({ phase: 'error', detail: '后台错误' });`);
   phase('waiting');

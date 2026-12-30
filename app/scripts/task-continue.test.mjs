@@ -6,6 +6,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { selectSessionDirectory } from '../src/api/sessionProjectBinding.ts';
 import * as taskCompletion from '../src/api/taskCompletion.ts';
 
 let nativeCalls = 0;
@@ -44,7 +45,7 @@ function fixture(type = 'text', taskWorkspacePath = 'D:/project-a') {
   const calls = { focus: 0, scroll: 0, native: [], drafts: [], toasts: [], dispatches: [], props: [] };
   let nextWorkspace = session.workspacePath;
   const workspacePathKey = path => path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
-  const box = { exports: {}, require, ...taskCompletion,
+  const box = { exports: {}, require, selectSessionDirectory, firstConversation: false, ...taskCompletion,
     s: session, state: { mode: 'work', recentWorkspacePaths: [] }, workspacePath: session.workspacePath,
     visibleSessionRef: { current: { id: 'one', mode: 'work' } }, latestState: { current: { mode: 'work', session } },
     curSession: live => live.session, workspacePathKey, currentRunKey: 'work:one',
@@ -72,6 +73,10 @@ function fixture(type = 'text', taskWorkspacePath = 'D:/project-a') {
     window: { dispatchEvent() {} }, Event: class {},
     dispatch: action => {
       calls.dispatches.push(action);
+      if (action.type === 'START_NEW_SESSION') {
+        box.latestState.current.session = action.payload.workspacePath === session.workspacePath
+          ? session : { id: 'new', messages: [], workspacePath: action.payload.workspacePath };
+      }
       if (action.type === 'UPDATE_SESSION') box.latestState.current.session = { ...box.latestState.current.session, ...action.payload.patch };
     },
   };
@@ -81,7 +86,8 @@ function fixture(type = 'text', taskWorkspacePath = 'D:/project-a') {
     return calls.props.at(-1);
   };
   const markup = props => renderToStaticMarkup(React.createElement(TaskArtifacts, props));
-  const rerender = () => { box.s = box.latestState.current.session; box.workspacePath = nextWorkspace; return render(); };
+  // 原结果仍来自旧会话，切换项目只改变当前工作目录，不能把原结果塞进新会话。
+  const rerender = () => { box.s = box.latestState.current.session.id === session.id ? box.latestState.current.session : { ...session, workspacePath: nextWorkspace }; box.workspacePath = nextWorkspace; return render(); };
   return { box, calls, message, render, markup, rerender, changeWorkspace: path => box.changeWorkspace(path) };
 }
 

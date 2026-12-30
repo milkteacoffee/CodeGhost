@@ -8,7 +8,7 @@ import './response-metrics.css';
 /** 默认折叠，PC与IDE使用同一排版、单位和详细来源说明。 */
 export function ResponseMetrics({ message }: { message: ResponseMetricsData }) {
   const items = responseMetricItems(message);
-  if (!items.length) return null;
+  if (!items.length && !message.longDevelopment && !message.usageByRoute?.length) return null;
   return <details className="task-usage">
     <summary>用量与耗时</summary>
     <div className="response-metrics" aria-label="本轮模型用量与耗时">

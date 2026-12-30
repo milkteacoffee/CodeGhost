@@ -1253,9 +1253,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .approval-summary span { min-width: 0; overflow-wrap: anywhere; }
 .approval-tip, .execution-environment { margin: 10px 0; color: var(--ink-2); font-size: var(--text-caption); line-height: 1.65; overflow-wrap: anywhere; }
 .approval-detail { min-width: 0; max-width: 100%; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: var(--r-sm); background: var(--canvas); color: var(--ink-2); font: var(--text-caption)/1.65 var(--font-mono); }
-.approval-companion { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hairline); }
-.approval-companion button { flex: none; }
-.approval-companion span { color: var(--ink-2); font-size: var(--text-caption); line-height: 1.6; }
+.approval-modal .approval-policy { margin-top: 8px; color: var(--ink-2); font-size: 13px; line-height: 1.65; }
+.approval-policy summary { width: fit-content; padding-block: 3px; cursor: pointer; }
+.approval-policy summary:hover { color: var(--ink); }
+.approval-policy p { margin: 4px 0 0; }
+.approval-modal :is(summary, pre):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* 上下文设置弹窗内容 */
 .ctx-label-input {
@@ -1271,14 +1273,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   outline: none; transition: border-color .2s;
 }
 .ctx-input:focus { border-color: var(--accent); }
-.ctx-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ctx-input[aria-invalid="true"] { border-color: var(--danger); }
+.ctx-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
 .ctx-preset { padding: 5px 9px; border: 1px solid var(--hairline-2); border-radius: var(--r-sm); color: var(--ink-2); font: var(--text-caption) var(--font-mono); }
 .ctx-preset:hover, .ctx-preset[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
-.ctx-hint { line-height: 1.65; overflow-wrap: anywhere; }
-.ctx-hint p { margin-top: 6px; }
-.ctx-hint {
-  margin-top: 8px; font-size: var(--text-caption); color: var(--ink-4);
-}
+.ctx-hint { line-height: 1.65; overflow-wrap: anywhere; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+.ctx-hint > div { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.ctx-hint p { margin: 2px 0 0; text-wrap: balance; }
 
 /* 模型中心 */
 .modal-models { display: flex; gap: 0; padding: 0; }

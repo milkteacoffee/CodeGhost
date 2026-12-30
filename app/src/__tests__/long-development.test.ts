@@ -254,6 +254,18 @@ function wishTask(tokens = 200_000) {
   return { wish, options, controller };
 }
 
+test('边问边审开启许愿后沿用本次预算和原有逐项审批，拒绝不写文件', async t => {
+  const { wish, options } = wishTask();
+  t.after(() => wish.dispose());
+  let approvals = 0;
+  const result = await run([write(1)], { ...options, mode: 'autoedit', onApprovalRequest: async () => { approvals++; return 'reject'; } });
+  assert.equal(approvals, 1);
+  assert.equal(files.size, 0);
+  assert.equal(result.rejectedCalls, 1);
+  assert.equal(result.longDevelopment?.targetMs, wish.durationMs);
+  assert.match(JSON.stringify(sentBodies[0]), /本轮为许愿模式/);
+});
+
 test('许愿检查失败后继续修复复验，目标通过即交付，覆盖文字中的最低时长', async t => {
   const { wish, options } = wishTask();
   t.after(() => { wish.dispose(); checkFails = false; });

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import catalog from '../data/builtinSkills.generated.json';
 import { getAgentSettings, type AgentSettings } from './agentSettings';
-import { conventionItems, conventionPrompt, isCodingMemory, safeConventionLine, type ConventionEntry, type ConventionMemory } from './conventionNotes';
+import { conventionPrompt, conventionSummary, isCodingMemory, safeConventionLine, validCheckHint, type ConventionEntry, type ConventionMemory } from './conventionNotes';
 import { readProjectInstructions, splitSkillDocument, type ProjectInstructionFile } from './instructions';
 import { permissionPolicyFor, type PermissionPolicy } from './permissionPolicy';
 import { compareExchangePersistentItem, readPersistentItem } from './persistentKv';
@@ -17,7 +17,8 @@ export const CONVENTIONS_CHANGED_EVENT = 'codeghost:project-conventions';
 const skillName = 'codeghost-alibaba-style';
 const builtin = catalog.find(skill => skill.name === skillName);
 const fallback = builtin ? splitSkillDocument(builtin.content).body.split(/\r?\n\r?\n/)[0] : '';
-type Source = Omit<ConventionEntry, 'items'> & { content?: string };
+const summaryRevision = 2;
+type Source = Omit<ConventionEntry, 'items' | 'check'> & { content?: string };
 interface Scan { files: Source[]; partial: boolean }
 
 function storageKey(workspacePath: string): string {
@@ -38,9 +39,10 @@ function parseMemory(raw: string | null): ConventionMemory | null {
   if (!raw || raw.length > 256_000) return null;
   try {
     const memory: ConventionMemory = JSON.parse(raw);
-    if (typeof memory.partial !== 'boolean' || !Number.isSafeInteger(memory.updatedAt)
+    if (memory.revision !== summaryRevision || typeof memory.partial !== 'boolean' || !Number.isSafeInteger(memory.updatedAt)
       || !Array.isArray(memory.entries) || memory.entries.length > 54
       || !memory.entries.every(file => validSource(file) && Array.isArray(file.items) && file.items.length <= 16
+        && (file.check === undefined || file.kind === 'guide' && validCheckHint(file.check))
         && file.items.every(item => typeof item === 'string' && item.length <= 200 && safeConventionLine(item)))) return null;
     return memory;
   } catch { return null; }
@@ -92,12 +94,12 @@ async function collect(workspacePath: string, instructions: ProjectInstructionFi
     if (cached) { entries.push(cached); continue; }
     if (typeof content !== 'string') { partial = true; continue; }
     if (!content.trim()) continue;
-    const items = conventionItems(kind, path, content).filter(safeConventionLine);
-    entries.push({ path, kind, stamp, items });
+    const summary = conventionSummary(kind, path, content);
+    entries.push({ path, kind, stamp, ...summary, items: summary.items.filter(safeConventionLine) });
   }
   signal?.throwIfAborted();
   if (old && old.partial === partial && JSON.stringify(old.entries) === JSON.stringify(entries)) return old;
-  const memory: ConventionMemory = { entries, partial, updatedAt: Date.now() };
+  const memory: ConventionMemory = { entries, partial, updatedAt: Date.now(), revision: summaryRevision };
   await replace(key, raw, JSON.stringify(memory));
   return memory;
 }

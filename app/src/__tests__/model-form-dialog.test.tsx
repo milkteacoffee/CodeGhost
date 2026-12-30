@@ -24,8 +24,11 @@ test('文件导航的首尾、未知文件和忙碌态不允许越界，单来�
     navigation={{ items: [{ path: 'a.ts' }, { path: 'b.ts' }], busy, onSelect: () => {} }}><p>内容</p></FilePreviewNavigation>);
   assert.match(render('a.ts'), /aria-label="上一个文件"[^>]*disabled/);
   assert.match(render('b.ts'), /aria-label="下一个文件"[^>]*disabled/);
-  assert.match(render('missing.ts'), /—.*2/);
-  assert.match(render('a.ts', true), /aria-label="切换预览文件"[^>]*disabled/);
+  for (const html of [render('missing.ts'), render('a.ts', true)]) {
+    assert.match(html, /aria-label="上一个文件"[^>]*disabled/);
+    assert.match(html, /aria-label="下一个文件"[^>]*disabled/);
+  }
+  assert.match(render('a.ts', true), /role="tab"[^>]*disabled/);
   const single = renderToStaticMarkup(<FilePreviewNavigation path="a.ts"><p>内容</p></FilePreviewNavigation>);
   assert.doesNotMatch(single, /切换预览文件|预览文件列表/);
   assert.match(single, /内容/);

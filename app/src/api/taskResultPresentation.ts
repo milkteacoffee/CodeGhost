@@ -3,6 +3,7 @@ import { summarizeArtifacts } from './artifacts';
 import { taskNeedsDelivery, taskVerification, type TaskFollowupKind } from './taskCompletion';
 import type { TaskInterruption } from './taskOutcome';
 import { longDevelopmentPauseText } from './longDevelopment';
+import { formatDuration, formatTokenCount } from '../lib/displayUnits';
 
 const interruptions: Record<TaskInterruption, string> = {
   'execution-limit': '执行次数已用完，任务未完成',
@@ -41,11 +42,20 @@ export function taskResultPresentation(message: Message) {
     failed ? `${failed} 项操作失败` : '', pending ? `${pending} 项操作未完成` : ''].filter(Boolean);
   const followup: TaskFollowupKind | undefined = interruption ? 'task-resume' : deliveryMissing ? 'delivery'
     : verification?.status === 'failed' ? 'verification' : verification?.status === 'not-run' ? 'verification-check' : undefined;
-  const hasExecution = Boolean(artifacts.length || verification || deliveryMissing || interruption || commandWarnings || message.longDevelopment);
-  return { generated, generatedTotal: allGenerated.length, detailArtifacts: artifacts.filter(artifact => !featured.has(artifact)),
+  const detailArtifacts = artifacts.filter(artifact => !featured.has(artifact));
+  const hasExecution = Boolean(detailArtifacts.length || verification || deliveryMissing || interruption || commandWarnings || message.longDevelopment);
+  const hasSecondaryAction = Boolean(message.runId && interruption && deliveryMissing);
+  const hasUsage = Boolean(message.usage || message.durationMs !== undefined || message.usageByRoute?.length
+    || message.requestCosts?.requests || message.longDevelopment);
+  const summary = [detailArtifacts.length ? summarizeArtifacts(artifacts) : '',
+    message.durationMs !== undefined ? formatDuration(message.durationMs) : '',
+    message.usage ? `${message.usage.estimated ? '≈' : ''}${formatTokenCount(message.usage.inputTokens + message.usage.outputTokens)} Token` : '',
+  ].filter(Boolean).join(' · ');
+  return { generated, generatedTotal: allGenerated.length, detailArtifacts,
     severity: message.taskInterruption === 'edit-failed' || message.taskInterruption === 'summary-failed'
       || artifacts.some(artifact => artifact.kind === 'change' && artifact.status === 'failed') ? 'error' : 'warning',
     warning: warnings.join(' · '), followup, hasExecution,
-    hasDetails: hasExecution || Boolean(message.usage) || message.durationMs !== undefined,
-    label: hasExecution ? '执行详情' : '用量详情', summary: artifacts.length ? summarizeArtifacts(artifacts) : '' };
+    hasDetails: hasExecution || hasUsage || generated.length > 0,
+    hasEvidence: hasUsage || detailArtifacts.length > 0 || Boolean(verification) || hasSecondaryAction,
+    label: detailArtifacts.length || verification ? '执行详情' : hasSecondaryAction ? '交付与操作' : '用量详情', summary };
 }

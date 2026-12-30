@@ -1057,15 +1057,18 @@ export function ModalCtx() {
         </div>
         <div className="modal-body">
           <Tooltip label="可参考的信息上限" description="决定模型能同时参考多少信息。" placement="right">
-            <label className="ctx-label-input">设置对话可参考的信息上限</label>
+            <label className="ctx-label-input" htmlFor="context-limit">可参考的信息量</label>
           </Tooltip>
           <input
             type="text"
             inputMode="numeric"
             aria-label="对话上限数值"
+            aria-describedby="context-limit-hint"
+            aria-invalid={parseContextLimit(val) === null}
+            id="context-limit"
             className="ctx-input"
             value={val}
-            autoFocus
+            data-dialog-initial
             onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) ok();
@@ -1073,14 +1076,13 @@ export function ModalCtx() {
             }}
           />
           <div className="ctx-presets" role="group" aria-label="常用对话上限">
-            {CONTEXT_PRESETS.map(item => <Tooltip key={item.value} label={`填入 ${item.value.toLocaleString()}`} description="点击使用常用数值，也可直接修改；保存后生效。">
+            {CONTEXT_PRESETS.map(item => <Tooltip key={item.value} label={`填入 ${item.value.toLocaleString()}`} description="可继续修改，保存后生效。">
               <button type="button" className="ctx-preset" aria-pressed={Number(val) === item.value} onClick={() => setVal(String(item.value))}>{item.label}</button>
             </Tooltip>)}
           </div>
-          <div className="ctx-hint">
-            <div>当前上限：{state.ctxMax.toLocaleString()}</div>
-            <div>可设置范围：1,000至2,000,000</div>
-            <p>接近上限时，会整理较早对话记忆；不改变模型限制。</p>
+          <div className="ctx-hint" id="context-limit-hint">
+            <div><span>当前上限 {state.ctxMax.toLocaleString()}</span><span>范围 1,000 至 2,000,000</span></div>
+            <p>接近上限会整理较早对话记忆，不改变模型限制。</p>
           </div>
         </div>
         <div className="modal-foot">

@@ -4,11 +4,12 @@
 // HTML 预览用 sandbox iframe（空沙箱）+ 文档内 CSP 双重限制，
 // 既不执行脚本也不发起外部请求。清洗掉的类别会在下方如实列出。
 // ══════════════════════════════════════════════════
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CollapsibleDetails } from './CollapsibleDetails';
 import { invoke } from '@tauri-apps/api/core';
 import { getLoginBrowser } from '../api/browserPreference';
 import { checkTaskPreview, scriptRunHint, taskPreviewAvailability, taskScriptArtifact, taskWebArtifact, type TaskPreview } from '../api/taskCompletion';
+import { ResultSummaryContext } from './resultSummaryContext';
 import { taskInterruptionText, type TaskInterruption } from '../api/taskOutcome';
 import { artifactActionFailure, artifactFileActions, isArtifactFile, performArtifactFileAction, primaryOpenArtifact, type ArtifactFileAction } from '../api/artifactOpen';
 import { groupTaskArtifacts, summarizeArtifacts, type TaskArtifact } from '../api/artifacts';
@@ -56,6 +57,7 @@ export function TaskArtifacts({ artifacts, workspacePath, completion, children, 
   };
   children?: ReactNode;
 }) {
+  const summary = useContext(ResultSummaryContext);
   const list = useMemo(() => artifacts ?? [], [artifacts]);
   const generated = useMemo(() => list.filter(artifact => artifact.generated), [list]);
   const featuredGenerated = useMemo(() => new Set(generated.slice(0, 8).map(artifact => artifact.id)), [generated]);
@@ -159,7 +161,9 @@ export function TaskArtifacts({ artifacts, workspacePath, completion, children, 
     return () => { projectRuntimeSerial.current++; };
   }, [projectRuntimeIdentity]);
 
-  if (!list.length && !completion) return null;
+  if (!list.length && !completion) return children ?? null;
+  const showContinue = !summary || (Boolean(canOpen || detailCount) && !interruption && !completion?.deliveryMissing);
+  const showActions = completion && (!summary || canOpen || !completion.undoDisabled || showContinue);
 
   const togglePreview = (artifact: TaskArtifact) => {
     if (!artifact.path || !artifact.preview) return;
@@ -297,11 +301,11 @@ export function TaskArtifacts({ artifacts, workspacePath, completion, children, 
 
   return (
     <section className="task-artifacts" aria-label={completion ? '本轮结果' : '任务成果'}>
-      <div className="task-artifacts-head">
+      {!summary && <div className="task-artifacts-head">
         <I name="i-doc" size={12} />
         <strong>{completion ? '交付与操作' : '任务成果'}</strong>
         <span className="task-artifacts-summary">{summarizeArtifacts(list)}</span>
-      </div>
+      </div>}
       {generated.length > 0 && <div className="generated-results" aria-label="多模态生成成果">
         {generated.slice(0, 8).map(artifact => <div className="generated-result" key={artifact.id} data-kind={generatedLabel(artifact)}>
           <div className="generated-result-heading"><span className="generated-kind">{generatedLabel(artifact)}</span><strong>{artifact.path?.split(/[\\/]/).pop() || artifact.title}</strong><span className="generated-state">{STATUS_LABEL[artifact.status]}</span></div>
@@ -317,31 +321,31 @@ export function TaskArtifacts({ artifacts, workspacePath, completion, children, 
         </div>)}
         {generated.length > 8 && <span className="hint">另有 {generated.length - 8} 份成果，文件路径列在下方。</span>}
       </div>}
-      {completion && <div className="task-completion-actions">
-        <Tooltip label="打开看看" description={canOpen ? openDescription : '本轮没有可打开的文件或本机网页地址。'}>
+      {showActions && <div className="task-completion-actions">
+        {(!summary || canOpen) && <Tooltip label="打开看看" description={canOpen ? openDescription : '本轮没有可打开的文件或本机网页地址。'}>
           <button type="button" className="btn task-artifacts-open-primary" disabled={completion.disabled || openBusy || fileAction?.pending || !canOpen} onClick={event => { if (event.detail < 2) void openResult(); }}>打开看看</button>
-        </Tooltip>
-        <Tooltip label="撤销这次修改" description={completion.undoReason}>
+        </Tooltip>}
+        {(!summary || !completion.undoDisabled) && <Tooltip label="撤销这次修改" description={completion.undoReason}>
           <button type="button" className="btn" disabled={completion.undoDisabled} onClick={completion.onUndo}>撤销这次修改</button>
-        </Tooltip>
-        <Tooltip label="接着改" description={completion.continueReason || '回到输入框，告诉我还想改哪里。'}>
+        </Tooltip>}
+        {showContinue && <Tooltip label="接着改" description={completion.continueReason || '回到输入框，告诉我还想改哪里。'}>
           <button type="button" className="btn" disabled={completion.disabled || Boolean(completion.continueReason)} onClick={completion.onContinue}>接着改</button>
-        </Tooltip>
+        </Tooltip>}
         {browserTarget && <Tooltip label="配置网页浏览器" description="自动检测已安装的 Edge/Chrome，弹出确认后才保存。也可选择系统默认浏览器。">
           <button type="button" className="btn" disabled={completion.disabled || openBusy || fileAction?.pending} onClick={() => void webBrowser.configure()}>配置网页浏览器…</button>
         </Tooltip>}
       </div>}
       <WebBrowserDialog controller={webBrowser} />
       {webBrowser.notice && <div className="hint task-completion-notice" role="status" aria-label="网页浏览器状态">{webBrowser.notice}</div>}
-      {completion?.continueReason && <div className="hint task-completion-notice" role="status" aria-label="接着改提示">{completion.continueReason}</div>}
-      {completion && interruption && <div className="task-resume-next-step" role="status" aria-label="任务未完成提示">
+      {!summary && completion?.continueReason && <div className="hint task-completion-notice" role="status" aria-label="接着改提示">{completion.continueReason}</div>}
+      {summary !== 'task-resume' && completion && interruption && <div className="task-resume-next-step" role="status" aria-label="任务未完成提示">
         <p>{interruption}</p>
         {completion.onPrepareResume && <Tooltip label={resumeLabel} description={completion.resumeReason || '只填写下一轮要求，不会自动发送、执行或提高预算；发送后可能产生模型用量。'}>
           <button type="button" className="btn" disabled={completion.disabled || Boolean(completion.resumeReason)} onClick={completion.onPrepareResume}>{resumeLabel}</button>
         </Tooltip>}
         {completion.resumeReason && <p className="hint">{completion.resumeReason}</p>}
       </div>}
-      {completion?.deliveryMissing && <div className="task-delivery-next-step" role="status" aria-label="项目交付提示">
+      {summary !== 'delivery' && completion?.deliveryMissing && <div className="task-delivery-next-step" role="status" aria-label="项目交付提示">
         <p>还没有确认满足当前要求的文件变更，当前回复不能替代项目成果。原文件仍可查看；可以准备下一轮要求，继续完成原任务。</p>
         {completion.onPrepareDelivery && <Tooltip label="准备补交成果" description={completion.deliveryReason || '只填写下一轮要求，不会自动发送或修改文件；发送后可能产生模型用量。'}>
           <button type="button" className="btn" disabled={completion.disabled || Boolean(completion.deliveryReason)} onClick={completion.onPrepareDelivery}>准备补交成果</button>

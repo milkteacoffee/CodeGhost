@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_WISH, MAX_WISH_MINUTES, MAX_WISH_TOKENS, WishRun, validWishLimits } from '../api/wish';
+import {
+  DEFAULT_WISH, MAX_WISH_MINUTES, MAX_WISH_TOKENS, WishRun, validWishLimits, wishMinutesFromInput, wishTimeInput,
+} from '../api/wish';
 import { createRequestReporter, type RequestObservation } from '../api/requestObservation';
 
 const response: RequestObservation = {
@@ -18,6 +20,35 @@ test('时间和 Token 必须是范围内的正整数，不能隐式扩大或降�
   }
   assert.equal(validWishLimits({ ...DEFAULT_WISH, tokens: MAX_WISH_TOKENS + 1 }), false);
   assert.throws(() => new WishRun({ minutes: MAX_WISH_MINUTES + 1, tokens: 1 }, new AbortController()), /无效/);
+});
+
+test('小时输入精确换算整分钟，旧任务保留原有时长', () => {
+  assert.deepEqual(wishTimeInput(DEFAULT_WISH.minutes), { minutes: 30, unit: 'hours', text: '0.5' });
+  assert.deepEqual(wishTimeInput(7), { minutes: 7, unit: 'minutes', text: '7' });
+  for (const [hours, minutes] of [['0.5', 30], ['1.25', 75], ['2', 120], ['2.05', 123], ['168', 10080]] as const) {
+    assert.equal(wishMinutesFromInput(hours, 'hours'), minutes);
+  }
+  for (let minutes = 1; minutes <= MAX_WISH_MINUTES; minutes++) {
+    for (const unit of ['hours', 'minutes'] as const) {
+      assert.equal(wishMinutesFromInput(wishTimeInput(minutes, unit).text, unit), minutes);
+    }
+  }
+  for (const text of ['', '-0.5', '0', '0.01', '1.001', '168.01', 'Infinity', 'NaN']) {
+    assert.equal(wishMinutesFromInput(text, 'hours'), 0);
+  }
+  for (const text of ['', '-1', '0', '1.25', '10081']) assert.equal(wishMinutesFromInput(text, 'minutes'), 0);
+});
+
+test('超过一天的许愿精确到分钟，提示与执行终止时间一致', t => {
+  let now = 0;
+  const run = new WishRun({ minutes: wishMinutesFromInput('24.5', 'hours'), tokens: 1500 }, new AbortController(), () => now);
+  t.after(() => run.dispose());
+  assert.match(run.summary(), /24 小时 30 分/);
+  assert.match(run.instructions(), /最多 24 小时 30 分/);
+  now = 24.5 * 3_600_000 - 1;
+  run.check();
+  now += 1;
+  assert.throws(() => run.check(), /已到开发时限/);
 });
 
 test('先扣预计输入，按回执累计实际输入输出，同一请求只计一次，达到上限取消任务', t => {

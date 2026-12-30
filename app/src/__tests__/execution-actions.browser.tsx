@@ -166,10 +166,11 @@ async function run() {
   assert(document.querySelector('.cg-execution-trigger')?.textContent === '纯对话', '历史纯对话被误标为先出计划');
   document.querySelector<HTMLButtonElement>('.cg-execution-trigger')!.click();
   await wait(() => document.querySelector('.cg-execution-menu'), '纯对话执行菜单未展开');
-  document.querySelectorAll<HTMLButtonElement>('.cg-execution-menu [role=menuitemradio]')[3].click();
-  await wait(() => document.querySelector('.cg-wish-controls'), '纯对话未能进入单次许愿');
-  document.querySelector<HTMLButtonElement>('[aria-label="退出许愿模式"]')!.click(); await pause(80);
-  assert(document.querySelector('.cg-execution-trigger')?.textContent === '纯对话', '取消许愿意外改变了历史会话权限');
+  const chatWish = document.querySelector<HTMLButtonElement>('.cg-execution-menu [role=menuitemcheckbox]')!;
+  assert(chatWish.disabled, '纯对话不能通过许愿直接启用工具');
+  chatWish.click();
+  assert(!document.querySelector('.cg-wish-controls') && document.querySelector('.cg-execution-trigger')?.textContent === '纯对话', '许愿意外改变了历史会话权限');
+  document.querySelector<HTMLButtonElement>('.cg-execution-trigger')!.click(); await pause(80);
   window.__interaction.dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: 'work', id: 'interaction-session-0', patch: { interactionMode: 'execute' } } });
   window.__interaction.dispatch({ type: 'SET', payload: { exec: 'autoedit' } });
   await pause(100);
@@ -177,7 +178,8 @@ async function run() {
   const openModes = async () => {
     trigger().click();
     await wait(() => document.querySelector('.cg-execution-menu'), '执行方式未展开');
-    const items = [...document.querySelectorAll<HTMLButtonElement>('.cg-execution-menu [role=menuitemradio]')];
+    const items = [...document.querySelectorAll<HTMLButtonElement>('.cg-execution-menu [role^=menuitem]')];
+    assert(items[3].getAttribute('role') === 'menuitemcheckbox', '许愿必须独立于权限组');
     assert(items.map(item => item.querySelector('strong')?.textContent).join('/') === '边问边审/先出计划/放手去做/许愿模式', '执行方式名称或顺序不符');
     for (const item of items) {
       const box = item.getBoundingClientRect();
@@ -185,26 +187,30 @@ async function run() {
     }
     return items;
   };
-  const enterWish = async () => {
+  const enterWish = async (auto = false) => {
     const items = await openModes();
-    assert(items[0].getAttribute('aria-checked') === 'true', '原模式未勾选');
+    assert(items[auto ? 2 : 0].getAttribute('aria-checked') === 'true', '原模式未勾选');
     items[3].click();
     await wait(() => document.querySelector('.cg-wish-controls') && !document.querySelector('.cg-execution-menu'), '许愿设置缺失');
-    assert(window.__interaction.read().exec === 'autoedit' && trigger().textContent === '许愿模式', '许愿权限覆盖全局');
+    assert(window.__interaction.read().exec === (auto ? 'fullauto' : 'autoedit') && trigger().textContent === (auto ? '放手去做' : '边问边审'), '许愿权限覆盖全局');
     assert(document.querySelector('#chatInput')?.getAttribute('aria-label') === '期望目标', '没有提示输入验收目标');
-    const [minutes, tokens] = document.querySelectorAll<HTMLInputElement>('.cg-wish-fields input');
-    assert(minutes.value === '30' && tokens.value === '200000', '新任务未载入默认值');
-    return { minutes, tokens };
+    const [duration, tokens] = document.querySelectorAll<HTMLInputElement>('.cg-wish-fields input');
+    const unit = document.querySelector<HTMLSelectElement>('.cg-wish-fields select')!;
+    assert(duration.value === '0.5' && unit.value === 'hours' && tokens.value === '200000', '新任务未载入默认值');
+    return { duration, unit, tokens };
   };
   const change = async (field: HTMLInputElement, value: string) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event('input', { bubbles: true })); await pause(40);
   };
-  const { minutes, tokens } = await enterWish();
+  const { duration, unit, tokens } = await enterWish();
   await wait(() => document.activeElement?.id === 'chatInput', '选择许愿后焦点没有回到目标输入框');
-  await change(minutes, '0');
+  await change(duration, '0');
   assert(document.querySelector('.cg-wish-controls [role=alert]') && document.querySelector<HTMLButtonElement>('.send-btn')?.disabled, '无效时长未拦截');
-  await change(minutes, '7'); await change(tokens, '10');
+  await change(duration, '2');
+  unit.value = 'minutes'; unit.dispatchEvent(new Event('change', { bubbles: true })); await pause(40);
+  assert(duration.value === '120', '两小时切换到分钟后时长错误');
+  await change(duration, '7'); await change(tokens, '10');
   const beforeWish = requests;
   const session = () => window.__interaction.read().sessions.work.find(s => s.id === 'interaction-session-0')!;
   await send('修复登录超时并通过回归');
@@ -213,7 +219,8 @@ async function run() {
   assert(session().status === 'pending' && session().badge[1] === '许愿暂停', '额度不足被误报为执行失败');
   assert(requests === beforeWish && !document.querySelector('.cg-wish-controls') && trigger().textContent === '边问边审', '预算不足仍外发请求或遗留本次权限');
   report.checks.push('四种方式、许愿设置与校验、额度不足零发送、单次权限恢复');
-  const second = await enterWish();
+  (await openModes())[2].click(); await pause(100);
+  const second = await enterWish(true);
   await change(second.tokens, '45000');
   const goal = '改进列表排序并补齐回归测试';
   choiceTools = 0;
@@ -227,6 +234,7 @@ async function run() {
   await wait(() => session().status !== 'run' && !document.querySelector('.cg-wish-progress'), '停止后运行未结束');
   await pause(450);
   assert(requests === beforeWish + 2 && session().messages.some(item => item.text?.includes('已手动停止')), '停止后仍继续或缺少停止说明');
+  (await openModes())[0].click(); await pause(100);
   await enterWish();
   window.__interaction.dispatch({ type: 'SET', payload: { sessionId: 'interaction-session-1' } }); await pause(120);
   assert(!document.querySelector('.cg-wish-controls') && window.__interaction.read().exec === 'autoedit', '许愿配置泄漏到其他会话');
@@ -236,10 +244,11 @@ async function run() {
   assert(trigger().textContent === '边问边审', '退出后没有恢复上一次执行方式');
   report.checks.push('期望目标和上限送达、自动选择、运行中剩余额度、停止、跨会话隔离与退出');
   const checkGoal = '用 node --check 检查 solution.js 的语法并报告结果。';
+  (await openModes())[2].click(); await pause(100);
   for (const scenario of ['unverified', 'verify'] as const) {
     wishScenario = scenario;
     const start = requests;
-    await enterWish();
+    await enterWish(true);
     await send(checkGoal);
     await wait(() => requests > start && session().status !== 'run' && !document.querySelector('.cg-wish-progress'), '许愿检查没有结束');
     const result = session().messages.findLast(item => item.longDevelopment?.wish);
@@ -252,15 +261,19 @@ async function run() {
         && !result.longDevelopment?.pause, '验证通过后没有及时交付 ' + JSON.stringify({ checks, requests: requests - start,
         status: session().status, verification: result?.verification?.status }));
     }
-    assert(trigger().textContent === '边问边审', '许愿结束后未恢复常规模式');
+    assert(trigger().textContent === '放手去做', '许愿结束后未保留授权方式');
   }
   wishScenario = undefined;
   report.checks.push('模型口头报喜不能通过，检查回执通过后复核交付、用量独立结算、恢复常规模式');
   (window as any).__wishCapture = async (view: string, themeMode: 'dark' | 'light') => {
     window.__interaction.dispatch({ type: 'SET', payload: { themeMode } });
     await pause(120);
-    if (view === 'menu') await openModes();
-    else document.querySelectorAll<HTMLButtonElement>('.cg-execution-menu [role=menuitemradio]')[3].click();
+    if (view === 'menu') {
+      document.querySelector<HTMLButtonElement>('[aria-label="退出许愿模式"]')?.click();
+      await pause(50);
+      await openModes();
+    }
+    else document.querySelector<HTMLButtonElement>('.cg-execution-menu [role=menuitemcheckbox]')!.click();
     await pause(160);
     if (view !== 'menu') {
       const fields = document.querySelector<HTMLElement>('.cg-wish-controls')!;

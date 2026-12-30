@@ -9,9 +9,11 @@ export interface ConventionEntry {
   kind: 'guide' | 'config' | 'helper' | 'instruction';
   stamp: string;
   items: string[];
+  check?: { line: number; method: string };
 }
 
 export interface ConventionMemory {
+  revision?: number;
   entries: ConventionEntry[];
   partial: boolean;
   updatedAt: number;
@@ -32,33 +34,60 @@ export function isCodingMemory(title: string, content: string, pinned?: boolean)
   return !!content.trim() && (styleHeading.test(title) || !!pinned && coding.test(title + '\n' + content));
 }
 
-function guideNotes(path: string, text: string): string[] {
+// 只记文档中的验收入口和行号，不将代码块、脚本参数或可执行命令写入索引。
+const checkHeading = /^(?:项目)?(?:测试|单元测试|验收|验证|运行测试|tests?|testing|running tests|verification|validation)$/i;
+function checkLabel(line: string): string | undefined {
+  const plain = line.replace(/^(?:[-+*]|\d+[.)])\s+/, '').replace(/^\x60([^\x60]+)\x60$/, '$1');
+  if (/^(?:python3? -m )?pytest$/.test(plain)) return 'Python / pytest';
+  if (plain === 'node --test') return 'Node.js 测试';
+  const match = /^(npm|pnpm|yarn|bun) (?:run )?((?:tests?|lint|typecheck|check)(?::(?:unit|integration|e2e|ci))?)$/.exec(plain)
+    ?? /^(cargo) (test|check|clippy)$/.exec(plain)
+    ?? /^(go) (test|vet)(?: \.\/\.\.\.)?$/.exec(plain);
+  if (match) return match[1] + ' / ' + match[2];
+}
+
+export function validCheckHint(check: NonNullable<ConventionEntry['check']>): boolean {
+  if (!check || !Number.isSafeInteger(check.line) || check.line < 1 || typeof check.method !== 'string') return false;
+  return check.method === 'Node.js 测试' || check.method === 'Python / pytest'
+    || checkLabel(check.method.replace(' / ', ' ')) === check.method;
+}
+
+function guideNotes(path: string, text: string, guide: boolean): Pick<ConventionEntry, 'items' | 'check'> {
   const readme = /^readme\.md$/i.test(path);
   let styleDepth = 0;
+  let checkDepth = 0;
+  let check: ConventionEntry['check'];
   const notes = new Set<string>();
   let fence = '';
   let comment = false;
-  for (const raw of text.split('\n')) {
+  for (const [index, raw] of text.split('\n').entries()) {
     const line = raw.trim();
     if (line.includes('<!--')) comment = true;
     if (comment) { if (line.includes('-->')) comment = false; continue; }
     const marker = line.match(/^(?:~{3,}|\x60{3,})/)?.[0][0];
     if (marker) { if (!fence || fence === marker) fence = fence ? '' : marker; continue; }
-    if (fence) continue;
-    const heading = line.match(/^(#{1,6})\s/);
+    const heading = !fence && line.match(/^(#{1,6})\s/);
     if (heading) {
+      if (heading[1].length <= checkDepth) checkDepth = 0;
+      if (guide && !checkDepth && checkHeading.test(line.slice(heading[0].length).trim())) checkDepth = heading[1].length;
       if (heading[1].length <= styleDepth) styleDepth = 0;
       if (!styleDepth && styleHeading.test(line)) styleDepth = heading[1].length;
       continue;
     }
+    if (checkDepth) {
+      const method = !check && line.length <= 80 && checkLabel(line);
+      if (method) check = { line: index + 1, method };
+      if (method || /^(?:(?:[-+*]|\d+[.)])\s+)?\x60?(?:npm|pnpm|yarn|bun|pytest|python3?|node|cargo|go)\b/.test(line)) continue;
+    }
+    if (fence || notes.size === 8) continue;
     if (readme && !styleDepth && !styleHeading.test(line)) continue;
     if (line.length > 200 || /^#|^---|^\/\//.test(line)) continue;
     const plain = line.replace(/^(?:[-+*]|\d+[.)])\s+/, '').trim();
     if (plain.length < 3 || !safeConventionLine(plain) || !(coding.test(plain) || styleHeading.test(plain))) continue;
     notes.add(plain);
-    if (notes.size === 8) break;
+    if (notes.size === 8 && (!guide || check)) break;
   }
-  return [...notes];
+  return { items: [...notes], ...(check ? { check } : {}) };
 }
 
 function configNotes(text: string): string[] {
@@ -76,10 +105,14 @@ function configNotes(text: string): string[] {
   return [...items];
 }
 
+export function conventionSummary(kind: ConventionEntry['kind'], path: string, content: string): Pick<ConventionEntry, 'items' | 'check'> {
+  if (kind === 'helper') return { items: extractHelperNames(path, content) };
+  if (kind === 'config') return { items: configNotes(content) };
+  return guideNotes(path, content, kind === 'guide');
+}
+
 export function conventionItems(kind: ConventionEntry['kind'], path: string, content: string): string[] {
-  if (kind === 'helper') return extractHelperNames(path, content);
-  if (kind === 'config') return configNotes(content);
-  return guideNotes(path, content);
+  return conventionSummary(kind, path, content).items;
 }
 
 export function hasConventions(entries: ConventionEntry[]): boolean {
@@ -101,6 +134,10 @@ export function conventionPrompt(memory: ConventionMemory, query: string, fallba
   }
   if (memory.partial) add('扫描不完整，动手前请定向补查。');
   if (fallback && !hasConventions(memory.entries)) add((memory.partial ? '补查确认后，' : '') + fallback);
+  for (const { kind, path, check } of memory.entries) {
+    if (kind === 'guide' && check && validCheckHint(check) && estimateTextTokens(path) <= 40
+      && add(`验收参考 ${path}:${check.line} · ${check.method}（先核对当前项目清单）`)) break;
+  }
   const question = query.slice(0, 512);
   const helpers = memory.entries.filter(entry => entry.kind === 'helper')
     .flatMap(({ path, items }) => items.map(name => ({ path, name, score: helperRelevance(question, path, name) })))

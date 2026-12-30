@@ -7,6 +7,9 @@ import { projectTaskCompletion } from '../src/api/taskOutcome.ts';
 import { taskNeedsDelivery } from '../src/api/taskCompletion.ts';
 
 const developmentRequests = [
+  '调研生成报告的方案，然后实现导出功能', '先调研一下，再帮我写个脚本', '研究文档，保存到 README.md',
+  'Research options and create a file', '调研一下,修复排序函数',
+  '先调研一下，然后在项目里添加登录页面', '调研后把按钮改大一点',
   '帮我做个待办网页', '做一个个人主页', '请做一款小游戏', '做套文件整理工具', '帮我做网页',
   '帮我写段排序代码', '写一段排序算法', '写个排序函数', '写份产品设计文档',
   '把按钮改大一点', '请把字体改小一点', '帮我把首页背景改成白色',
@@ -25,6 +28,8 @@ for (const request of developmentRequests) {
 }
 
 for (const request of [
+  '你去调研一下，我需要在本机生成年度报告，看看有哪些工具', '请调研代码优化工具',
+  '继续调研一下如何生成文档', 'Research how to build reports',
   '解释一下怎么做个网页', '怎么把按钮改大一点', '帮我分析一下把字体改小的影响',
   '做个网页的步骤是什么？', '把按钮改大有什么影响？', '写段排序代码会怎么运行？',
   '只给我代码，不要保存文件', '帮我做个网页示例', '帮我写段排序代码，但不要写入文件',
@@ -142,7 +147,7 @@ for (const [name, report] of [
 });
 
 test('真实Agent对日常制作请求的纯文字回复保持尚未交付，判定不追加模型或文件请求', async () => {
-  const disk = new Map(); const nativeCalls = []; const hooks = [];
+  const disk = new Map(); const nativeCalls = []; const hooks = []; const expectedCalls = [];
   Object.assign(globalThis, { localStorage: {
     getItem: key => disk.get(key) ?? null,
     setItem: (key, value) => disk.set(key, value),
@@ -150,6 +155,9 @@ test('真实Agent对日常制作请求的纯文字回复保持尚未交付，判
   } });
   const { createPersistentKvFixture } = await import('../src/__tests__/persistent-kv-fixture.ts');
   const invoke = createPersistentKvFixture(async (command, args) => {
+    // 任务起止会核对工作区。提供稳定的合成版本，避免误入“版本不可用”的复验分支。
+    if (command === 'workspace_code_version' && args.workspacePath === 'D:/fixture/intent')
+      return { fingerprint: 'a'.repeat(64), files: 1, scope: 'non-ignored-workspace', capturedAt: 1 };
     nativeCalls.push({ command, args });
     if (command === 'path_exists' && args.path === '.codeghost/permissions.json' && args.workspacePath === 'D:/fixture/intent')
       return { success: true, data: false };
@@ -170,9 +178,15 @@ test('真实Agent对日常制作请求的纯文字回复保持尚未交付，判
     for (const [request, required] of [
       ['帮我做个待办网页', true], ['帮我写段排序代码', true], ['把按钮改大一点', true],
       ['解释一下怎么做个网页', false], ['只给我代码，不要保存文件', false],
+      ['你去调研一下，我需要在本机生成年度报告，看看有哪些工具', false], ['调研一下，然后在项目里添加登录页面', true],
       ...readOnlyRequests.map(request => [request, false]), ...mixedRequests.map(request => [request, true]),
     ]) {
       let requests = 0; hooks.length = 0;
+      const workspacePath = 'D:/fixture/intent';
+      const firstTask = !expectedCalls.length;
+      expectedCalls.push({ command: 'path_exists', args: { path: '.codeghost/permissions.json', workspacePath, executionMode: undefined } });
+      if (firstTask) expectedCalls.push({ command: 'discover_local_components', args: { workspacePath } });
+      expectedCalls.push({ command: 'model_trace_policy', args: {} });
       globalThis.fetch = async () => {
         assert.equal(++requests, 1, '交付判断不应额外请求模型');
         return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '已经完成。' } }] })}\n\ndata: [DONE]\n\n`,
@@ -183,12 +197,12 @@ test('真实Agent对日常制作请求的纯文字回复保持尚未交付，判
         onHook: hook => hooks.push(hook.event) });
       assert.equal(result.delivery.required, required, request);
       assert.deepEqual(result.delivery.changedPaths, []);
-      assert.equal(projectTaskCompletion(result, result.toolCalls).badge[1], required ? '尚未交付' : '已完成', request);
+      assert.equal(projectTaskCompletion(result, result.toolCalls).badge[1], required ? '尚未交付' : '已回复', request);
       assert.deepEqual(hooks, [required ? 'task_error' : 'task_complete'], request);
       assert.equal(requests, 1); assert.equal(result.toolCalls, 0);
       if (required) assert.match(result.text, /^尚未交付/);
     }
-    assert.deepEqual(nativeCalls, [{ command: 'path_exists', args: { path: '.codeghost/permissions.json', workspacePath: 'D:/fixture/intent' } }],
-      '仅有一次合成权限策略存在性查询，没有凭据、文件内容读取或实际文件操作');
+    assert.deepEqual(nativeCalls, expectedCalls,
+      '每轮只核对合成权限和追踪策略，首次查询本机组件，没有凭据、文件内容读取或实际文件操作');
   } finally { saveAgentSettings(settings); }
 });

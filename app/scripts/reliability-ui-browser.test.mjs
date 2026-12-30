@@ -86,7 +86,7 @@ try {
   await waitFor("Boolean(document.querySelector('.workspace-version-status'))");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.workspace-version-status code')].map(code => code.textContent)"), ['bbbbbbbbbb', 'aaaaaaaaaa']);
   checks.push('内容变化使可见徽章失效，右栏检查详情可核对当前版本和验证基准');
-  await evaluate("document.querySelector('.failure-usage-summary summary').click()");
+  await evaluate("document.querySelector('.failure-usage-summary .settings-disclosure-trigger').click()");
   assert.match(await evaluate("document.querySelector('.failure-usage-summary').textContent"), /2 次待对账/);
   checks.push('费用默认为小字，展开可看未知金额说明');
   await evaluate("[...document.querySelectorAll('.draft-recovery-notice button')].find(b => b.textContent === '清空').click()");

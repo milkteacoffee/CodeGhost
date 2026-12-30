@@ -37,6 +37,7 @@ let requestCount = 0;
 };
 
 const streamedThinking: string[] = [];
+const currentThinking: string[] = [];
 (await import('./persistent-kv-fixture')).installPersistentKvFixture();
 const { runAgent } = await import('../api/agent');
 const { reasoningRequestOptions } = await import('../api/chat');
@@ -48,6 +49,7 @@ const result = await runAgent('删除文件', {
   maxIterations: 1,
   allowedTools: ['read_file'],
   onThinking: value => streamedThinking.push(value),
+  onCurrentThinking: value => currentThinking.push(value),
 });
 
 assert.equal(requestCount, 2, '工具轮达到上限后追加一次禁用工具的总结请求');
@@ -58,6 +60,7 @@ assert.deepEqual(result.delivery.changedPaths, [], '被拒绝的删除不能记�
 assert.equal(result.mutated, false, '工具白名单拒绝删除后不得标记工作区已修改');
 assert(result.thinking.includes('先检查工具权限。') && result.thinking.includes('汇总已有结果。'), '跨模型轮次累计思考过程');
 assert.equal(streamedThinking.at(-1), result.thinking, '最终思考回调与返回值一致');
+assert.deepEqual(currentThinking, ['先检查工具权限。', '汇总已有结果。'], '桌面只接收当前请求的摘要，不回放之前工具轮的内容');
 assert(result.usage.inputTokens > 0 && result.usage.outputTokens > 0, '供应商未报告 usage 时使用本地估算补齐');
 assert.deepEqual(reasoningRequestOptions('qwen', 'qwen3.7-plus', '高'), { enable_thinking: true }, '百炼 Qwen 开启原生思考');
 assert.deepEqual(reasoningRequestOptions('qwen', 'qwen3.7-plus'), { enable_thinking: false }, '关闭思考时显式关闭百炼 Qwen 原生思考');
@@ -72,11 +75,11 @@ const hasReplyMetrics = (source: string) => source.includes("import { ResponseMe
 assert(hasReplyMetrics(chat) && metrics.includes('response-metrics') && metrics.includes('responseMetricItems(message)'), '回复卡接入双端共享的用量与耗时组件');
 assert.equal(hasReplyMetrics(chat.replace('<ResponseMetrics message={msg} />', 'null')), false, '负控制：组件未渲染不能只凭导入通过');
 const metricItems = responseMetricItems({ usage: { inputTokens: 1_250, outputTokens: 2_500_000 }, durationMs: 2_000 });
-assert.deepEqual(metricItems.slice(0, 3).map(({ label, value }) => [label, value]), [['输入', '1.25K'], ['输出', '2.5M'], ['耗时', '2 秒']], '回复卡按量级展示输入、输出数字及 K/M 与耗时');
+assert.deepEqual(metricItems.slice(0, 3).map(({ label, value }) => [label, value]), [['输入', '1.25K'], ['输出', '2.5M'], ['执行阶段耗时', '2 秒']], '回复卡按量级展示输入、输出数字及 K/M 与耗时');
 assert.deepEqual(responseMetricItems({}), [], '未知用量与耗时不伪造为零');
 const reasoning = fs.readFileSync('src/components/ReasoningMarkdown.tsx', 'utf8');
 const hasReasoningPresentation = (source: string) => source.includes('<ReasoningDetails text={displayThinking}')
-  && reasoning.includes("live ? '最新思考摘要' : '查看思考摘要'") && reasoning.includes('<ReasoningMarkdown text={display} live={live} />');
+  && reasoning.includes("open ? '收起思考摘要' : '展开思考摘要'") && reasoning.includes('<ReasoningMarkdown text={display} live={live} />');
 assert(chat.includes('SET_SESSION_STREAM_THINKING') && chat.includes('thinking: result.thinking')
   && hasReasoningPresentation(developmentActivity), '深度思考流式展示并随回复持久化');
 assert.equal(hasReasoningPresentation(developmentActivity.replace('<ReasoningDetails text={displayThinking}', '<RemovedReasoning text={displayThinking}')), false, '负控制：不能只保留思考状态却移除展示入口');

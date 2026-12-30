@@ -76,14 +76,14 @@ export function matchPromptHistory(history: readonly string[], query: string): s
 export interface PromptHistoryCursor { index: number; draft: string }
 export function navigatePromptHistory(input: {
   history: readonly string[]; cursor: PromptHistoryCursor; draft: string; key: string;
-  selectionStart: number; selectionEnd: number;
+  selectionStart: number; selectionEnd: number; explicit?: boolean;
 }): { value: string; cursor: PromptHistoryCursor } | undefined {
   const { history, cursor, draft, key, selectionStart, selectionEnd } = input;
   if (!['ArrowUp', 'ArrowDown'].includes(key) || !history.length || selectionStart !== selectionEnd) return;
   const firstLine = !draft.slice(0, selectionStart).includes('\n');
   const lastLine = !draft.slice(selectionEnd).includes('\n');
-  if (key === 'ArrowUp' && ((cursor.index < 0 && !firstLine) || cursor.index >= history.length - 1)) return;
-  if (key === 'ArrowDown' && (cursor.index < 0 || !lastLine)) return;
+  if (key === 'ArrowUp' && ((!input.explicit && cursor.index < 0 && !firstLine) || cursor.index >= history.length - 1)) return;
+  if (key === 'ArrowDown' && (cursor.index < 0 || (!input.explicit && !lastLine))) return;
   const index = cursor.index + (key === 'ArrowUp' ? 1 : -1);
   const savedDraft = cursor.index < 0 ? draft : cursor.draft;
   return { value: index < 0 ? savedDraft : history[index], cursor: { index, draft: savedDraft } };

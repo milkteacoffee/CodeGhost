@@ -38,13 +38,15 @@ export function ReasoningDetails({ text, live = false, updating = live, disclosu
   const [open, setOpen] = useExecutionDisclosure(false, (live ? 'live' : 'ended') + (lifecycle ? ':' + lifecycle : ''), disclosureKey);
   const [copyStatus, setCopyStatus] = useState('');
   const body = useRef<HTMLDivElement>(null), following = useRef(true);
+  const preview = useRef<HTMLDivElement>(null);
   const display = thinkingDisplayText(text, live);
   useLayoutEffect(() => {
+    if (preview.current) preview.current.scrollTop = preview.current.scrollHeight;
     if (live && open && following.current && body.current) body.current.scrollTop = body.current.scrollHeight;
-  }, [display, live, open]);
+  }, [display, live, open, updating]);
   if (!display) return null;
   return <div className={live ? 'reasoning-latest' : undefined}><CollapsibleDetails className={`reasoning-panel ${live ? 'live' : ''}`} open={open}
-    onOpenChange={next => { following.current = true; setOpen(next); }} collapseLabel="收起思考摘要" summary={<><I name="i-bulb" size={12} /><span>{open ? '收起思考摘要' : live ? '展开最新思考摘要' : '展开思考摘要'}</span>
+    onOpenChange={next => { following.current = true; setOpen(next); }} collapseLabel="收起思考摘要" summary={<><I name="i-bulb" size={12} /><span>{open ? '收起思考摘要' : '展开思考摘要'}</span>
       {live && <span className="reasoning-live">{updating ? '生成中…' : '已更新'}</span>}
     </>}>
     {open && <div ref={body} className="reasoning-content" onScroll={event => {
@@ -52,5 +54,5 @@ export function ReasoningDetails({ text, live = false, updating = live, disclosu
     }}><button type="button" className="reasoning-copy" onClick={() => {
       void copyText(text).then(() => setCopyStatus('已复制保留的思考摘要'), () => setCopyStatus('未复制，请选择摘要后复制'));
     }}>复制思考摘要</button><span className="sr-only" role="status">{copyStatus}</span><ReasoningMarkdown text={display} live={live} /></div>}
-  </CollapsibleDetails>{live && updating && !open && <div className="reasoning-latest-text reasoning-preview">{display}</div>}</div>;
+  </CollapsibleDetails>{live && updating && !open && <div ref={preview} className="reasoning-latest-text reasoning-preview">{display}</div>}</div>;
 }

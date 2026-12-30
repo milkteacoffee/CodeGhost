@@ -23,14 +23,15 @@ const memory = new Map<string, string>();
 const dirty = new Map<string, string | null>();
 const issues = new Map<string, PersistenceIssue>();
 const listeners = new Set<() => void>();
-const flushers = new Set<() => void>();
+type PersistentFlusher = (keys?: readonly string[]) => void | Promise<void>;
+const flushers = new Set<PersistentFlusher>();
 const externalRevisions: Record<string, string> = {};
 const EXTERNAL_SYNC_FAILURE = '跨端同步读取失败，原记录与未保存内容已保留';
 const externalFailures = new Map<string, PersistenceIssue>();
 const readFailures = new Map<string, PersistenceIssue>();
 const recovery = createStorageRecovery();
 const readRecovery = createStorageRecovery();
-export function registerPersistentFlusher(flush: () => void): () => void { flushers.add(flush); return () => { flushers.delete(flush); }; }
+export function registerPersistentFlusher(flush: PersistentFlusher): () => void { flushers.add(flush); return () => { flushers.delete(flush); }; }
 const jsonKeys = new Set(['codeghost.provider-config.v1', 'codeghost.model-routing.v1', 'codeghost.sessions',
   'codeghost.workbench.v1',
   'codeghost.prefs.v1', 'codeghost.agent-settings.v1', 'codeghost.verification-memory.v1', 'codeghost.project-memory.v1', 'codeghost.user-memory.v1', 'codeghost.daily-memory.v1',
@@ -64,7 +65,7 @@ const sharedEvents: Record<string, string> = {
 
 function reflectAtomic(key: string, committed: string | null): void {
   // 派生索引始终按项目从原生存储读取，避免在 JS 内存和 localStorage 中重复保留所有项目。
-  if (key.startsWith('codeghost.project-conventions.')) return;
+  if (key.startsWith('codeghost.project-conventions.') || key.startsWith('codeghost.message-resource.')) return;
   if (dirty.has(key)) committed = dirty.get(key)!;
   const value = (atomicChanges.get(key) ?? []).reduce((current, change) => change.update(current), committed);
   if (value === null) memory.delete(key); else memory.set(key, value);
@@ -382,14 +383,14 @@ export async function hydratePersistentKv(): Promise<void> {
 }
 
 export async function flushPersistentKv(keys?: readonly string[]): Promise<void> {
-  for (const flush of flushers) flush();
+  await Promise.all(Array.from(flushers, flush => flush(keys)));
   let snapshot: Promise<void>;
   do { snapshot = pending; await snapshot; await recovery.wait(keys); } while (snapshot !== pending);
   const unsaved = [...new Set([...dirty.keys(), ...atomicChanges.keys()])].filter(key => !keys || keys.includes(key));
   if (unsaved.length) throw new PersistentKvFlushError(unsaved);
 }
 export async function retryPersistentKv(): Promise<void> {
-  for (const flush of flushers) flush();
+  await Promise.all(Array.from(flushers, flush => flush()));
   let settled: Promise<void>;
   do { settled = pending; await settled; } while (settled !== pending);
   if (!hydrated) await hydratePersistentKv();

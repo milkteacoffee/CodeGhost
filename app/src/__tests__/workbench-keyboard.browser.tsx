@@ -7,6 +7,7 @@ import { PromptEnhancementSettingsCard } from '../components/PromptEnhancementSe
 import '../components/composer-shared.css';
 
 export function KeyboardFixture() {
+  const [wish, setWish] = useState(false);
   const [mode, setMode] = useState('plan');
   const [menu, setMenu] = useState<ContextMenuPosition | null>(null);
   const [draft, setDraft] = useState('合成需求');
@@ -14,7 +15,7 @@ export function KeyboardFixture() {
   const [saveFailure, setSaveFailure] = useState(false);
   const [configure, setConfigure] = useState(false);
   const [settings, setSettings] = useState({ template: '{{prompt}}' });
-  return <main><ExecutionModeMenu value={mode} onChange={setMode} />
+  return <main><ExecutionModeMenu value={mode} wish={wish} onChange={id => id === 'wish' ? setWish(!wish) : setMode(id)} />
     <button onContextMenu={event => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }); }}>右键目标</button>
     <ContextMenu position={menu} onClose={() => setMenu(null)} label="键盘菜单">
       <input aria-label="菜单中的文本" /><button role="menuitem" onClick={() => setMenu(null)}>完成菜单操作</button>

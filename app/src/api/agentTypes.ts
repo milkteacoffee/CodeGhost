@@ -214,6 +214,8 @@ export interface AgentOptions {
   onStream?: (text: string) => void;
   /** 接收供应商返回的思考摘要；不支持该字段的模型不会伪造内容。 */
   onThinking?: (text: string) => void;
+  /** 实时界面只接收本次请求的可见摘要，避免每次增量都重建所有轮次的文本。 */
+  onCurrentThinking?: (text: string) => void;
   /** 较早上下文被安全摘要化后触发；界面用它提示用户。 */
   onContextCompacted?: (event: ContextCompaction) => void;
   /** 本次运行建立了回滚点时回调，供 UI 展示「可回滚」入口。 */

@@ -15,7 +15,7 @@ export async function checkProjectConventions({ page, output, check }) {
       return { partial: fixture.mode === 'partial', files: fixture.mode === 'normal' ? [
         { path: 'docs/代码规范.md', kind: 'guide', content: '组件命名使用大驼峰。', stamp: 'a'.repeat(64) },
         { path: '.editorconfig', kind: 'config', content: 'indent_size = 2', stamp: 'b'.repeat(64) },
-        { path: 'src/api/orders.ts', kind: 'helper', content: 'export function loadOrder() {}', stamp: 'c'.repeat(64) },
+        { path: 'src/api/orders.ts', kind: 'helper', content: 'export function loadOrder() {}\nexport function saveOrder() {}', stamp: 'c'.repeat(64) },
       ] : [] };
     };
     window.__TAURI_INTERNALS__.invoke = window.__TAURI__.core.invoke = invoke;
@@ -46,6 +46,12 @@ export async function checkProjectConventions({ page, output, check }) {
     await refresh.focus();
     await page.keyboard.press('Enter');
     await panel.getByText('loadOrder').waitFor({ timeout: 5000 });
+    const more = panel.locator('summary[aria-label="src/api/orders.ts 另 1 项"]');
+    assert.equal(await panel.getByText('saveOrder').isVisible(), false);
+    await more.press('Enter');
+    await panel.getByText('saveOrder').waitFor({ timeout: 2000 });
+    await more.press('Space');
+    assert.equal(await panel.getByText('saveOrder').isVisible(), false);
     assert.deepEqual(await scans(), [root]);
     for (const value of ['AGENTS.md', '优先使用已有封装', 'docs/代码规范.md', '大驼峰', 'indent_size=2', 'src/api/orders.ts']) {
       assert.ok((await panel.innerText()).includes(value), value);

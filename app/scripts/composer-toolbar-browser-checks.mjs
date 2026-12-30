@@ -46,8 +46,9 @@ export async function verifyComposerToolbar({ page, output, check }) {
         assert.equal(await page.locator('.cg-execution-menu').count(), 0);
       }
       await execution.click();
-      await page.getByRole('menuitemradio', { name: /许愿模式/ }).click();
-      assert.equal(await execution.textContent(), '许愿模式');
+      await page.getByRole('menuitemcheckbox', { name: /许愿模式/ }).click();
+      assert.equal(await execution.textContent(), '放手去做');
+      assert.equal(await page.locator('.cg-wish-controls').count(), 1);
       assert.equal(await page.evaluate(() => window.__newConversation.snapshot().exec), 'fullauto');
       assert.equal(await input.inputValue(), draft);
       await page.getByRole('button', { name: '退出许愿模式' }).click();

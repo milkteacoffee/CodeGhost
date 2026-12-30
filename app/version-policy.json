@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.8",
+  "sourceVersion": "0.0.6.9",
   "sourceDate": "2026-12-30",
-  "sourceTitle": "首次开发前整理项目规范与常用方法，按任务复用，缺少规范时参考内置阿里编码规范"
+  "sourceTitle": "按小时许愿，实时查看生成速度，支持图文排序、草稿恢复和历史重发"
 }

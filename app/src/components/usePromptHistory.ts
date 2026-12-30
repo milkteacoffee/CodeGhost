@@ -48,13 +48,17 @@ export function usePromptHistory(workspace: string, conversationKey = '') {
   const edited = () => { browse.current.index = -1; setDismissed(null); };
   const matches = (draft: string) => focused.current && !composing && dismissed !== draft ? matchPromptHistory(history, draft) : [];
   const handleKey = (event: KeyboardEvent<HTMLTextAreaElement>, draft: string, replace: (value: string) => void) => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    // 普通方向键交给文本框，只有空草稿或主动浏览历史时才接管。
+    const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+    if (event.altKey && !arrow) return false;
+    if (arrow && !event.altKey && draft && (browse.current.index < 0 || browse.current.draft)) return false;
     const input = event.currentTarget;
     const choices = matches(draft);
     if (event.key === 'Escape' && choices.length) { setDismissed(draft); event.preventDefault(); return true; }
     if (event.key === 'Tab' && choices.length) { event.preventDefault(); replace(choices[0]); edited(); return true; }
     const next = navigatePromptHistory({ history, cursor: browse.current, draft, key: event.key,
-      selectionStart: input.selectionStart, selectionEnd: input.selectionEnd });
+      selectionStart: input.selectionStart, selectionEnd: input.selectionEnd, explicit: event.altKey });
     if (!next) return false;
     browse.current = next.cursor;
     event.preventDefault(); replace(next.value); setDismissed(null);

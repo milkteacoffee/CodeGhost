@@ -13,7 +13,7 @@ import { formatPreparationFailure } from '../src/api/failurePresentation.ts';
 import { abortable } from '../src/api/requestDeadline.ts';
 import { containsPastedCredential } from '../src/api/pasteConfig/chatGuard.ts';
 import { normalizeTaskExecution } from '../src/api/taskExecutionConfig.ts';
-import { pendingTaskLimit } from '../src/api/pendingTaskQueue.ts';
+import { pendingTaskLimit, samePendingModel } from '../src/api/pendingTaskQueue.ts';
 import { createBackgroundWorkStore } from '../src/api/backgroundWork.ts';
 import { hasModelAccess } from '../src/api/providerConfig.ts';
 import { retainMessageAttachments } from '../src/api/messageResources.ts';
@@ -85,6 +85,7 @@ export function fixture({ newSession = false, editing = null, apiKey = 'offline-
   const box = {
     draftInteractionMode: 'execute', draftAccessScope: undefined, computerSelection: undefined,
     setComputerSelection: value => { box.computerSelection = value; log.push({ type: 'COMPUTER_SELECTION', value }); }, sessionProjectRoot,
+    performance, wishLimits: undefined, latestWish: { current: undefined }, measureTurnPhase: () => {},
     isTauri: () => false, getAppSnapshot: () => box.latestState.current,
     backgroundWork: createBackgroundWorkStore(), executionPreferenceOptions,
     getExecutionPreferences: () => ({ accessScope: 'project', computerEnabled: false }),
@@ -92,7 +93,7 @@ export function fixture({ newSession = false, editing = null, apiKey = 'offline-
     conversationGeneration: { getSnapshot: () => undefined }, selectedGeneration: undefined, generatingInSession: false,
     routeComposerGeneration: () => ({ action: 'text' }),
     ...preferences, remainingComposerInput, matchesComposerContinuation, continuationReference, referenceIndex, unsubmittedTurnPatch, formatPreparationFailure, abortable, hasModelAccess, retainMessageAttachments, Symbol, AbortController: Controller, crypto: globalThis.crypto,
-    normalizeTaskExecution, pendingTaskLimit, draftTaskExecution: normalizeTaskExecution(),
+    normalizeTaskExecution, pendingTaskLimit, samePendingModel, draftTaskExecution: normalizeTaskExecution(),
     state, s: session, draft: input.draft, draftKey: sourceKey, sessionSending: false, editingMessage: editing,
     draftAttachments: input.attachments, references: input.references, selectedAgentId: '', agentProfiles: [],
     workspacePath, currentDraft: { current: input.draft }, composerInput: { current: input },
@@ -120,20 +121,21 @@ export function fixture({ newSession = false, editing = null, apiKey = 'offline-
     expandSlashCommand: text => expandSlashCommand(text, agentSettings),
     selectedModelRoute: route => ({ providerId: route.providerId || 'fixture', model: route.model || 'fixture' }),
     providerById: () => ({ name: 'fixture' }), getTurnProviderSnapshot: () => ({ hasAuthorizedFallback }),
-    getApiKey: async () => { apiKeyReads++; return apiKey; }, getProviderOverride: () => ({}),
+    getModelCredential: () => box.getApiKey(), getApiKey: async () => { apiKeyReads++; return apiKey; }, getProviderOverride: () => ({}),
     parseAllReferences: async () => [], collectExplicitWebContexts: async () => ({ contexts: [], errors: [] }),
+    withImageLabels: items => items,
     buildUserContentWithAttachments: text => text,
     createTaskUsageBudget: (decide, id) => { const budget = new TaskUsageBudget(undefined, decide, id); budgets.push(budget); return budget; },
     setRunCheckpoints: () => { log.push({ type: 'CHECKPOINTS' }); }, taskWorkspacesOverlap: () => false,
     prepareSessionTurn: async () => { preparationCalls++; entered.resolve(); await gate.promise; return { messages: [], history: [] }; },
     setEditingMessage: value => update('editing', value), setReferences: value => update('references', value),
-    setDraft: value => update('draft', value), setAttachments: value => update('attachments', value),
+    bumpEditorRevision: () => {}, setDraft: value => update('draft', value), setAttachments: value => update('attachments', value),
     setShowAutocomplete: () => {}, setShowCommandAutocomplete: () => {}, nowStr: () => '12:00',
     setRequestQueue: updater => { box.queueRef.current = updater(box.queueRef.current); },
     dispatch: action => log.push(action), toast: message => log.push({ type: 'TOAST', message }),
   };
   box.latestState = { current: state };
-  box.sendContext = { state, s: session, workspacePath: box.workspacePath, selectedAgentId: '' };
+  box.sendContext = { state, s: session, route: box.selectedModelRoute(state), workspacePath: box.workspacePath, selectedAgentId: '' };
   vm.runInNewContext(code, box);
   return { box, log, controllers, budgets, entered: entered.promise, release: gate.resolve, sentAttachment, sentReference, workspaceCalls: () => workspaceCalls, workspaceName: () => workspaceName, apiKeyReads: () => apiKeyReads, preparationCalls: () => preparationCalls, interceptedCredentials,
     input: () => input, edit: patch => { for (const [key, value] of Object.entries(patch)) update(key, value); },

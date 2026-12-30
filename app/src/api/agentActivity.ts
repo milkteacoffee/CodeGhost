@@ -15,6 +15,7 @@ import { restoreSubAgentActions, subAgentModelLabel, type SubAgentAction } from 
 import { subAgentFailureSummary } from './subAgentFailure';
 import { SUB_AGENT_STAGE_LABELS } from './subAgentRecovery';
 import type { LongDevelopmentProgress } from './longDevelopment';
+import { redactCredentialText } from './credentialRedaction';
 
 export type ActivityPhase = 'idle' | 'thinking' | 'reading' | 'coding' | 'running' | 'verifying' | 'responding' | 'waiting' | 'stopping' | 'done' | 'attention' | 'error' | 'stopped';
 
@@ -69,6 +70,8 @@ export interface ActivityEntry {
   finishedAt?: number;
   exitCode?: number;
   summary?: string;
+  /** 仅用于模型进展，保留当次请求提供的可见摘要。 */
+  thinking?: string;
   changed?: boolean | 'unknown';
   /**
    * 启动后台进程时从输出里识别出的本机预览地址。
@@ -81,7 +84,7 @@ type ActivityTool = { name: string; arguments: Record<string, unknown> };
 type ActivityResult = { success: boolean; changed?: boolean; result?: unknown; error?: string };
 
 export interface RunActivityHandle {
-  modelOutput: (text: string) => void;
+  modelOutput: (text: string, thinking?: string) => void;
   batchProgress: (progress: BatchProgress) => void;
   publish: (update: ActivityUpdate) => void;
   failover: (detail: string) => void;
@@ -158,14 +161,16 @@ export function createActivityStore(clock: () => number = Date.now, processHandl
       commit({ ...next, entries, updatedAt: time, finishedAt: ended ? time : undefined });
     };
     return {
-      modelOutput: text => {
+      modelOutput: (text, thinking = '') => {
         const previous = current();
         const content = cleanActivityMarkdown(text, text.length).trim();
-        if (!previous || !content) return;
+        const thought = cleanActivityMarkdown(redactCredentialText(thinking), 48_000).trim();
+        if (!previous || (!content && !thought)) return;
         const time = Math.max(previous.updatedAt, clock());
         const summary = content.length > 6000 ? content.slice(0, 6000) + '\n（原 ' + content.length + ' 字符，保留前 6000 字符）' : content;
         commit({ ...previous, updatedAt: time, entries: [...closePhases(previous.entries, time), {
-          id: ++entrySequence, kind: 'commentary', phase: 'responding', label: '模型进展', summary,
+          id: ++entrySequence, kind: 'commentary', phase: 'responding', label: '模型进展', summary: summary || undefined,
+          thinking: thought || undefined,
           status: 'completed', startedAt: time, finishedAt: time,
         }] });
       },

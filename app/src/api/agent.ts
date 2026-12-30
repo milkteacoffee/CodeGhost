@@ -698,7 +698,8 @@ async function runAgentCore(
   if (mode === 'plan') {
     return runPlanMode(userMessage, { ...options, maxIterations });
   }
-  const longDevelopment = mode === 'fullauto' && !options.isSubAgent && !options.readOnlySubAgent && !options.hostReadOnly ? options.longDevelopment : undefined;
+  const longDevelopment = (mode === 'fullauto' || options.taskUsageBudget?.wish) && !options.isSubAgent && !options.readOnlySubAgent
+    && !options.hostReadOnly && options.interactionMode !== 'chat' ? options.longDevelopment : undefined;
   const wish = longDevelopment && options.taskUsageBudget?.wish;
   const duration = longDevelopment && (wish?.durationMs ?? requestedDevelopmentDuration(longDevelopment.request));
 
@@ -850,6 +851,7 @@ async function runAgentCore(
     thinkingParts,
     onStream: options.onStream,
     onThinking: options.onThinking,
+    onCurrentThinking: options.onCurrentThinking,
     onContextCompacted: options.onContextCompacted, contextEpochState: options.contextEpochState, onContextEpoch: options.onContextEpoch,
     onContextUsage: options.onContextUsage,
     onInterruptedContext: options.onInterruptedContext,
@@ -988,7 +990,8 @@ interface LoopArgs {
   /** 复用的思考摘要累加器，计划调研和执行阶段共享。 */
   thinkingParts: string[];
   onStream?: (text: string) => void;
-  onThinking?: (text: string) => void;
+  onThinking?: AgentOptions['onThinking'];
+  onCurrentThinking?: AgentOptions['onCurrentThinking'];
   onContextCompacted?: (event: ContextCompaction) => void;
   contextEpochState?: AgentOptions['contextEpochState'];
   onContextEpoch?: AgentOptions['onContextEpoch'];
@@ -1255,6 +1258,10 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
     if (!longDevelopment) return formatThinkingParts(args.thinkingParts, active);
     const shown = formatThinkingParts(args.thinkingParts, thinkingTail(active));
     return omittedThinkingRounds ? `已省略 ${omittedThinkingRounds} 轮较早的思考摘要\n\n${shown}` : shown;
+  };
+  const publishThinking = (active: string) => {
+    args.onCurrentThinking?.(longDevelopment ? thinkingTail(active) : active);
+    args.onThinking?.(thinkingPreview(active));
   };
   const recordThinking = (value: string) => {
     appendThinkingPart(args.thinkingParts, longDevelopment ? thinkingTail(value) : value);
@@ -1724,7 +1731,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       effectiveProvider === args.providerId ? args.apiKey : undefined,
       (thinking) => {
         roundThinking = thinking;
-        args.onThinking?.(thinkingPreview(thinking));
+        publishThinking(thinking);
       },
       args.reasoningLevel,
       { cacheTaskTracker:args.cacheTaskTracker,toolHistoryReplay, reconnectInterruptedStreams: !args.isSubAgent, replaceInterruptedDraft: !args.isSubAgent,
@@ -1736,7 +1743,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
       if (correction) {
         correctingToolFormat = correction.event;
         onStream?.('');
-        args.onThinking?.(thinkingPreview(''));
+        publishThinking('');
         messages.push({ role: 'system', content: correction.prompt });
         iteration--;
         continue;
@@ -1750,13 +1757,13 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
         // 失败请求没有推进工作轮次；仅多给一次恢复请求，总请求数仍有硬上限。
         iteration--;
         onStream?.('');
-        args.onThinking?.(thinkingPreview(''));
+        publishThinking('');
         continue;
       }
       if (!args.workspacePath || args.isSubAgent || totalIterations >= hardIterationLimit || iteration >= maxIterations
         || !readStageRecovery.recover(error, signal)) throw error;
       onStream?.('');
-      args.onThinking?.(thinkingPreview(''));
+      publishThinking('');
       messages.push({ role: 'system', content: READ_STAGE_RECOVERY_PROMPT });
       await waitForReadStageRecovery(effectiveProvider, effectiveModel, signal, args.onRetryWait);
       continue;
@@ -2795,7 +2802,7 @@ async function runToolLoop(args: LoopArgs): Promise<LoopResult> {
         effectiveProvider === args.providerId ? args.apiKey : undefined,
         (thinking) => {
           summaryThinking = thinking;
-          args.onThinking?.(thinkingPreview(thinking));
+          publishThinking(thinking);
         },
         args.reasoningLevel,
         { cacheTaskTracker:args.cacheTaskTracker,toolHistoryReplay, logSessionId: args.sessionId, contextEpoch: args.contextEpochState?.read(), maxContextTokens: args.maxContextTokens, onContextUsage: args.onContextUsage, economyUpgrade: args.economyUpgrade, requireDeclaredCapabilities: args.requireDeclaredCapabilities, taskUsageBudget: args.taskUsageBudget, localeEnhancement: args.localeEnhancement, onRetryWait: args.onRetryWait, onFailover: args.onFailover, onRequestCompleted: observeRequest },
@@ -3015,6 +3022,7 @@ async function runPlanMode(
       executionGrant: options.executionGrant,
       onStream: () => {},
       onThinking: options.onThinking,
+      onCurrentThinking: options.onCurrentThinking,
       onContextCompacted: options.onContextCompacted, contextEpochState: options.contextEpochState, onContextEpoch: options.onContextEpoch,
       onContextUsage: options.onContextUsage,
       onInterruptedContext: options.onInterruptedContext,
@@ -3154,9 +3162,14 @@ async function runPlanMode(
 
   if (routing.strategy === 'architect-executor') options.onModelRoute?.({ ...executor, phase: 'executor', status: 'started' });
 
+  // 只有已获批准的执行阶段参与打磨，调研阶段和执行阶段共用本轮预算。
+  const approvedWish = !options.isSubAgent && !options.readOnlySubAgent && !options.hostReadOnly && options.interactionMode !== 'chat'
+    ? options.taskUsageBudget?.wish : undefined;
   const exec = await runToolLoop({
     cacheTaskTracker:options.cacheTaskTracker,
     messages: execMessages,
+    longDevelopment: approvedWish && options.longDevelopment
+      ? { ...options.longDevelopment, duration: approvedWish.durationMs, wish: approvedWish } : undefined,
     usagePurpose: options.usagePurpose,
     taskUsageBudget: options.taskUsageBudget, localeEnhancement: options.localeEnhancement,
     contextTask: executionTask,
@@ -3174,6 +3187,7 @@ async function runPlanMode(
     thinkingParts,
     onStream: options.onStream,
     onThinking: options.onThinking,
+    onCurrentThinking: options.onCurrentThinking,
     onContextCompacted: options.onContextCompacted, contextEpochState: options.contextEpochState, onContextEpoch: options.onContextEpoch,
     onContextUsage: options.onContextUsage,
     onInterruptedContext: options.onInterruptedContext,
@@ -3202,7 +3216,7 @@ async function runPlanMode(
     onBatchProgress: options.onBatchProgress,
     reasoningLevel: options.reasoningLevel,
     allowedMcpServerIds: options.allowedMcpServerIds,
-    autoVerifyAfterEdits: options.autoVerifyAfterEdits,
+    autoVerifyAfterEdits: approvedWish ? true : options.autoVerifyAfterEdits,
     requireWorkspaceDelivery: options.requireWorkspaceDelivery,
     workspaceDeliveryRequest: options.workspaceDeliveryRequest,
     deliverySeed: options.continuationState?.delivery,
@@ -3232,6 +3246,7 @@ async function runPlanMode(
 
   return {
     text: exec.text,
+    longDevelopment: exec.longDevelopment,
     planIncomplete: exec.planIncomplete,
     budgetExhausted: exec.budgetExhausted,
     stalled: exec.stalled,

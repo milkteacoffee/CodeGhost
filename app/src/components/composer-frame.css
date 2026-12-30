@@ -1,3 +1,5 @@
+.cg-context-menu [role="menuitem"] kbd { margin-inline-start: auto; color: var(--ink-3); font: inherit; font-size: 11px; }
+
 #app[data-theme] .composer > .composer-box {
   background: var(--surface-1);
   border: 0;

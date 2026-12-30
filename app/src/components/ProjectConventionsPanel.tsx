@@ -56,15 +56,15 @@ export function ProjectConventionsPanel({ workspacePath, settings, onChange }: {
   return <SettingsDisclosure className="agent-settings-group" label="代码规范与常用方法" icon="i-doc" summary={summary}>
     <div className="convention-memory">
       <div className="memory-editor-option">
-        <span>自动整理规范与常用方法（全局）</span>
+        <span>自动整理（所有项目）</span>
         <Switch aria-label="自动整理规范与常用方法（全局）" checked={settings.projectRulesEnabled && enabled}
           disabled={!settings.projectRulesEnabled || Boolean(busy)}
           onCheckedChange={projectConventionsEnabled => onChange({ projectConventionsEnabled })} />
       </div>
-      <p>{!settings.projectRulesEnabled ? '项目规则已关闭，暂停扫描和使用规范摘要。'
-        : !enabled ? '已暂停整理和使用摘要。项目指令仍按原有规则读取。'
-        : !workspacePath ? '选择项目后可查看该项目的规范与常用方法。'
-        : '首次执行任务时在本机整理，后续按需提供摘要。项目指令仍单独读取。'}</p>
+      <p>{!settings.projectRulesEnabled ? '项目规则已关闭，暂停整理和使用摘要。'
+        : !enabled ? '已暂停整理和使用摘要。仍会读取项目指令。'
+        : !workspacePath ? '选择项目后可查看规范与常用方法。'
+        : '首次任务在本机整理，之后按需使用摘要。项目指令单独读取。'}</p>
       {available && <>
         <div className="convention-actions">
           {memory && <span>更新于 {new Date(memory.updatedAt).toLocaleString('zh-CN')}</span>}
@@ -79,7 +79,11 @@ export function ProjectConventionsPanel({ workspacePath, settings, onChange }: {
         {entries.length > 0 && <ul className="convention-sources" aria-label="规范与方法来源">
           {entries.map(entry => <li key={entry.path}>
             <div><span>{labels[entry.kind]}</span> <code>{entry.path}</code></div>
-            <p>{entry.items.join(entry.kind === 'helper' ? '、' : '\n') || '请查看原文件。'}</p>
+            <p>{entry.items[0] || '请查看原文件。'}</p>
+            {entry.items.length > 1 && <details>
+              <summary tabIndex={0} aria-label={`${entry.path} 另 ${entry.items.length - 1} 项`}>另 {entry.items.length - 1} 项</summary>
+              <p>{entry.items.slice(1).join(entry.kind === 'helper' ? '、' : '\n')}</p>
+            </details>}
           </li>)}
         </ul>}
       </>}

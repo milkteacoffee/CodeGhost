@@ -94,8 +94,8 @@
 #app .chat .assistant-response .response-markdown h3.md-heading { font-size: 1.12em; }
 #app .chat .composer .cg-composer-toolbar .icon-btn:hover { background: var(--desktop-hover); }
 #app[data-theme] .modal.approval-modal {
-  width: min(460px, calc(100vw - 36px));
-  max-height: calc(100vh - 56px);
+  width: min(520px, calc(100% - 36px));
+  max-height: calc(100% - 36px);
   border-radius: 10px;
   border: 1px solid var(--desktop-stroke);
 }

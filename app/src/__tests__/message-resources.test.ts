@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { retainMessageAttachments, restoreMessageAttachment, configureMessageResourceReader } from '../api/messageResources';
+import { retainMessageAttachments, restoreMessageAttachment, configureMessageResourceReader, restoreAttachmentSlots, sameAttachmentRecipient, moveAttachment } from '../api/messageResources';
 import type { AttachmentData } from '../api/attachments';
 
 const image: AttachmentData = { name: '合成图片.png', path: 'clipboard://fixture.png', kind: 'image', mime: 'image/png', size: 3, content: 'AQID' };
@@ -78,3 +78,32 @@ test('异常大序列化及回收失败保持真实失败，不把半成品当�
 });
 
 function textResource(): AttachmentData { return { name: 'fixture.txt', kind: 'text', mime: 'text/plain', path: 'clipboard://text', size: 1, content: 'x' }; }
+
+test('重发按原序恢复同名同大小的不同原图，隔离缺失、篡改或仅有预览的旧记录', async () => {
+  const disk = nativeDisk();
+  const other = { ...image, content: 'BQYH' };
+  const saved = await retainMessageAttachments([image, textResource(), other]);
+  assert.deepEqual(await restoreAttachmentSlots(saved), [{ data: image }, { data: textResource() }, { data: other }]);
+  disk.set('codeghost.message-resource.' + saved[1].resourceId + '.0', JSON.stringify('变更'));
+  const legacy = { ...saved[0], resourceId: undefined, preview: 'data:image/jpeg;base64,AQID' };
+  const slots = await restoreAttachmentSlots([...saved, legacy]);
+  assert.deepEqual(slots, [{ data: image }, { missing: saved[1] }, { data: other }, { missing: legacy }]);
+  const moved = moveAttachment(slots, 2, 0);
+  assert.deepEqual(moved, [slots[2], slots[0], slots[1], slots[3]]);
+  assert.deepEqual(moveAttachment(moved, 0, 2), slots);
+  for (const index of [-1, 4, NaN, 0.5]) assert.equal(moveAttachment(slots, 0, index), slots);
+  await assert.rejects(restoreAttachmentSlots(saved, AbortSignal.abort()), { name: 'AbortError' });
+});
+
+test('历史附件只向已确认的原模型直接重发，目标变化或旧版本请求重新确认', async () => {
+  nativeDisk();
+  const route = { providerId: 'example', model: 'v1', baseUrl: 'https://relay.example.invalid/v1', protocol: 'one' };
+  const saved = await retainMessageAttachments([image, textResource()], undefined, route);
+  assert.equal(JSON.stringify(saved).includes(route.baseUrl), false);
+  assert.equal(await sameAttachmentRecipient(saved, route), true);
+  for (const change of [{ model: 'v2' }, { providerId: 'other' }, { protocol: 'two' }, { baseUrl: 'https://other.example.invalid' }]) {
+    assert.equal(await sameAttachmentRecipient(saved, { ...route, ...change }), false);
+  }
+  assert.equal(await sameAttachmentRecipient(await retainMessageAttachments([image]), route), false);
+  assert.equal(await sameAttachmentRecipient([], route), true);
+});

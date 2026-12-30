@@ -46,7 +46,13 @@ export function workspaceDeliveryIntent(request: string): boolean | undefined {
   const question = /^(?:(?:请|帮我|麻烦|能否|能帮我|可以)\s*)*(?:解释|讲解|介绍|分析|评估|审查|查看|阅读|读取|检查|梳理|讨论|比较|为什么|如何|怎么|怎样|如果|假如|要是)|^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:explain|review|read|inspect|analy[sz]e|compare|what|why|how)\b/i;
   const explanation = /^(?:(?:请|帮我|麻烦)\s*)*做(?:一)?(?:个|份)?(?:简单|简短|详细|快速)?(?:比喻|类比|比较|对比|解释|说明|总结|分析|评估|审查|讨论|介绍|回答)(?!(?:工具|应用|程序|软件|脚本|页面|网页|模块|组件|文档))/;
   const questionSuffix = /^[^，。；！？\n]*(?:的步骤是什么|有什么影响|会怎么(?:运行|工作|执行)|是什么意思)[？?]?$/;
-  const followupAction = new RegExp(`(?:然后|并且|并|再|接着|[，。；！？]\\s*|\\bthen\\b|\\band\\b)\\s*(?:请|帮我)?\\s*(?:${action.source})`, 'i');
+  const followupAction = new RegExp(`(?:然后|并且|并|再|接着|同时|[，,。；;！？!\\n]|\\bthen\\b|\\band\\b)\\s*(?:请|帮我|直接|实际|动手)*\\s*(?:${action.source})`, 'i');
+  // 调研对象本身可能包含“生成报告”“代码优化”等动作词。只有另行要求制作时才期待文件。
+  const research = /^(?:(?:请|你|帮我|先|继续|去|只|仅|做个|做一下)\s*)*(?:调研|调查|查找|研究|搜索)|^(?:please\s+)?(?:research|investigate|look into)\b/i;
+  if (research.test(text) && !followupAction.test(text) && !/(?:写入|保存到|落盘|输出到)/.test(text)) {
+    const next = text.split(/(?:调研后|调查后|研究后|查找后|之后|然后|接着|并且|同时|\bthen\b)/i).slice(1);
+    if (!next.some(clause => !negatedAction.test(clause.trim()) && action.test(clause))) return false;
+  }
   if ((question.test(text) || explanation.test(text) || questionSuffix.test(text)) && !followupAction.test(text)) return false;
   return requestClauses(text).some(clause => !negatedAction.test(clause) && action.test(clause)) ? true : undefined;
 }

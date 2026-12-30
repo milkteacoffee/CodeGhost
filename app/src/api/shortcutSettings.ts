@@ -38,7 +38,8 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
 
 const PROTECTED_SHORTCUTS = new Set([
   'Ctrl+A', 'Ctrl+C', 'Ctrl+F', 'Ctrl+P', 'Ctrl+S', 'Ctrl+V', 'Ctrl+X', 'Ctrl+Y', 'Ctrl+Z',
-  'Ctrl+Shift+P', 'Alt+F4',
+  'Ctrl+Shift+P', 'Ctrl+Shift+V', 'Ctrl+Shift+Z', 'Alt+Up', 'Alt+Down', 'Alt+F4',
+  'Meta+A', 'Meta+C', 'Meta+V', 'Meta+X', 'Meta+Z', 'Shift+Meta+V', 'Shift+Meta+Z',
 ]);
 
 function normalizeKey(key: string): string {

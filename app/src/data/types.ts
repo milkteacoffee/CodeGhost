@@ -186,7 +186,7 @@ export interface Message {
   compaction?: import('../api/compactionProgress').CompactionProgress;
   /** 工具卡是否仍处于实时增长状态（调研 / 执行进行中）。 */
   live?: boolean;
-  attachments?: Array<{ name: string; kind: 'text' | 'image' | 'video' | 'audio'; size: number; notice?: string; preview?: string; resourceId?: string }>;
+  attachments?: import('../api/messageResources').SavedAttachment[];
 }
 
 export interface SessionFile {

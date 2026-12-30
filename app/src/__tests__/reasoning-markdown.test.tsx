@@ -38,7 +38,8 @@ test('代码中的星号、转义和未闭合的流式代码保持原文，不�
 test('实时与历史思考默认收起，原文未解析挂载，用户按需查看完整摘要', () => {
   for (const live of [true, false]) {
     const markup = renderToStaticMarkup(<ReasoningDetails text={'**保留完整摘要**'.repeat(100)} live={live} />);
-    assert.ok(markup.includes(live ? '展开最新思考摘要' : '展开思考摘要'));
+    assert.ok(markup.includes('展开思考摘要'));
+    assert.doesNotMatch(markup, /最新思考/);
     assert.ok(!markup.includes('reasoning-content'));
     assert.equal(markup.includes('保留完整摘要'), live);
     assert.ok(!/<details[^>]*\sopen(?:=|\s|>)/.test(markup));
@@ -46,7 +47,7 @@ test('实时与历史思考默认收起，原文未解析挂载，用户按需�
   }
 });
 
-test('最新预览只作纯文本视觉line-clamp，保留全文不挂Markdown、不逐token播报', () => {
+test('实时预览使用两行可滚动纯文本，保留全文不挂Markdown、不逐token播报', () => {
   const text = '**未解析标题**\n<script>window.bad=true</script>\n![远程](https://example.invalid/a.png)\n[链接](javascript:alert(1))\n' + '尾部完整字符'.repeat(600);
   const markup = renderToStaticMarkup(<ReasoningDetails text={text} live />);
   assert.match(markup, /reasoning-latest-text reasoning-preview/);
@@ -55,11 +56,12 @@ test('最新预览只作纯文本视觉line-clamp，保留全文不挂Markdown�
   assert.match(markup, /&lt;script&gt;window.bad=true&lt;\/script&gt;/);
   assert.doesNotMatch(markup, /<strong>|<script|<img|<a\b|reasoning-markdown|reasoning-content|aria-live|role="status"/);
   const css = readFileSync(new URL('../components/reasoning-markdown.css', import.meta.url), 'utf8');
-  assert.match(css, /-webkit-line-clamp:\s*2/);
+  assert.doesNotMatch(css, /-webkit-line-clamp:/);
+  assert.match(css, /max-height:\s*3.3em/);
   assert.match(css, /white-space:\s*pre-wrap/);
   const settled = renderToStaticMarkup(<ReasoningDetails text={text} live updating={false} />);
   assert.match(settled, /已更新/);
-  assert.doesNotMatch(settled, /生成中…|aria-live/);
+  assert.doesNotMatch(settled, /生成中…|aria-live|reasoning-preview/);
   assert.equal(renderToStaticMarkup(<ReasoningDetails text="<think>  </think>" live />), '');
 });
 
@@ -68,6 +70,7 @@ test('完整摘要懒挂载后才有复制按钮，复制仅用当前保留文�
   const exports: { ReasoningDetails?: (props: { text: string; live: boolean; disclosureKey: string }) => React.ReactElement } = {};
   let open = false;
   let markdownMounts = 0;
+  let updateLayout: () => void = () => {};
   const original = '**完整摘要**\n\n' + '保留正文 '.repeat(200);
   const code = ts.transpileModule(readFileSync(new URL('../components/ReasoningMarkdown.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -75,8 +78,8 @@ test('完整摘要懒挂载后才有复制按钮，复制仅用当前保留文�
   runInNewContext(code, {
     exports,
     require: (name: string) => {
-      if (name === 'react') return { memo: (component: unknown) => component, useEffect() {}, useLayoutEffect() {},
-        useState: () => ['', () => undefined], useRef: () => ({ current: null }) };
+      if (name === 'react') return { memo: (component: unknown) => component, useEffect() {}, useLayoutEffect(effect: () => void) { updateLayout = effect; },
+        useState: () => ['', () => undefined], useRef: (value: unknown) => ({ current: value }) };
       if (name === 'react/jsx-runtime') return jsxRuntime;
       if (name.includes('thinkingContent')) return { thinkingDisplayText: (value: string) => value.trim() };
       if (name.includes('useExecutionDisclosure')) return { useExecutionDisclosure: (_initial: boolean, lifecycle: string, identity: string) => {
@@ -93,6 +96,15 @@ test('完整摘要懒挂载后才有复制按钮，复制仅用当前保留文�
     },
   });
   const closed = exports.ReasoningDetails!({ text: original, live: true, disclosureKey: 'window:session:turn:thinking' });
+  const preview = React.Children.toArray((closed.props as { children: React.ReactNode }).children)
+    .find(child => React.isValidElement<{className: string}>(child) && child.props.className?.includes('reasoning-preview'));
+  assert.ok(React.isValidElement<{ref: {current: {scrollHeight: number; scrollTop: number}}}>(preview));
+  const viewport = preview.props.ref.current = { scrollHeight: 400, scrollTop: 0 };
+  updateLayout();
+  assert.equal(viewport.scrollTop, 400, '实时预览第一次显示就应跟随段尾');
+  viewport.scrollHeight = 600;
+  updateLayout();
+  assert.equal(viewport.scrollTop, 600, '有新的文字换行后应继续跟随段尾');
   renderToStaticMarkup(closed);
   assert.equal(markdownMounts, 0);
   assert.doesNotMatch(renderToStaticMarkup(closed), /复制思考摘要/);

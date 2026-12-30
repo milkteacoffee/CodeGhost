@@ -23,6 +23,9 @@ const configured = module.setShortcut('models', 'Ctrl+Alt+M');
 assert.equal(configured.models, 'Ctrl+Alt+M', '自定义快捷键持久化');
 assert.throws(() => module.setShortcut('history', 'Ctrl+Alt+M'), /已用于/, '拒绝命令间快捷键冲突');
 assert.throws(() => module.setShortcut('history', 'Ctrl+C'), /保留快捷键/, '拒绝覆盖复制等系统快捷键');
+for (const key of ['Ctrl+Shift+V', 'Ctrl+Shift+Z', 'Alt+Up', 'Alt+Down', 'Meta+X', 'Shift+Meta+Z']) {
+  assert.throws(() => module.setShortcut('history', key), /保留快捷键/, '拒绝覆盖编辑快捷键 ' + key);
+}
 assert.equal(module.setShortcut('new', '').new, '', '允许清除非必要快捷键');
 assert.deepEqual(module.resetShortcutSettings(), module.DEFAULT_SHORTCUTS, '可恢复全部默认快捷键');
 

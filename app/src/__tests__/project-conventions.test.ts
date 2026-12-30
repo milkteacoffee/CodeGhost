@@ -41,7 +41,7 @@ Object.assign(globalThis, {
 });
 
 const { readConventionMemory, refreshConventionMemory, clearConventionMemory, projectConventionContext } = await import('../api/projectConventions');
-const { conventionItems, conventionPrompt, CONVENTION_TOKEN_LIMIT } = await import('../api/conventionNotes');
+const { conventionItems, conventionPrompt, conventionSummary, CONVENTION_TOKEN_LIMIT } = await import('../api/conventionNotes');
 const { estimateTextTokens } = await import('../api/textTokenEstimate');
 const { persistentSetItem } = await import('../api/persistentKv');
 const { EMPTY_POLICY } = await import('../api/permissionPolicy');
@@ -194,4 +194,48 @@ test('配置仅保留白名单，长规范按相关性限量，保留命中方�
   assert.match(prompt, /金额小数位校验统一交给工具类/);
   assert.match(prompt, /formatPrice/);
   console.log('长规范新增摘要估算 Token', estimateTextTokens(prompt));
+});
+
+test('开发指南复用验收方法与行号，不执行脚本、不占用编码规范兜底或复制指令', async () => {
+  const source = { ...guide, path: 'CONTRIBUTING.md', stamp: '7'.repeat(64),
+    content: '## 运行测试\n~~~sh\npnpm run test:unit\nnpm test --user private-info\n~~~' };
+  scan = () => ({ files: [source], partial: false });
+  const prompt = await context();
+  assert.match(prompt, /验收参考 CONTRIBUTING.md:3 · pnpm \/ test:unit/);
+  assert.match(prompt, /阿里编码规范/);
+  assert.ok(estimateTextTokens(prompt) <= CONVENTION_TOKEN_LIMIT);
+  assert.doesNotMatch(disk.get(key())!, /pnpm run|private-info/);
+  const saved = await readConventionMemory(root);
+  const { path, stamp, kind } = source;
+  scan = () => ({ files: [{ path, stamp, kind }], partial: false });
+  assert.equal(await context(), prompt);
+  assert.deepEqual(await readConventionMemory(root), saved);
+  scan = empty;
+  assert.doesNotMatch(await projectConventionContext('D:/other', '运行测试', [], EMPTY_POLICY), /test:unit/);
+  assert.doesNotMatch(await context(), /验收参考/);
+});
+
+test('仅提取测试章节完整的已知方法，旧索引与损坏的索引重建', async () => {
+  const path = 'docs/开发指南.md';
+  const content = '# Testing\n~~~sh\ncargo test\n~~~';
+  assert.equal(conventionSummary('guide', path, content).check?.method, 'cargo / test');
+  for (const [method, label] of [['python3 -m pytest', 'Python / pytest'], ['node --test', 'Node.js 测试'],
+    ['go test ./...', 'go / test'], ['npm test', 'npm / test']]) {
+    const summary = conventionSummary('guide', path, '## 测试\n- `' + method + '`\n- npm test --user private-info');
+    assert.deepEqual(summary, { items: [], check: { line: 2, method: label } });
+  }
+  assert.equal(conventionSummary('instruction', 'AGENTS.md', content).check, undefined);
+  for (const sample of ['# Install\nnpm test', '# 测试\n# 已弃用\npytest', '## 测试\n<!-- cargo test -->',
+    '# 测试\n~~~sh\nnpm test && another\nnpm run test:custom\npytest --example\n~~~']) {
+    assert.equal(conventionSummary('guide', path, sample).check, undefined);
+  }
+  scan = () => ({ files: [{ ...guide, path, content }], partial: false });
+  await context();
+  const memory = (await readConventionMemory(root))!;
+  for (const corrupted of [{ ...memory, revision: undefined },
+    { ...memory, entries: [{ ...memory.entries[0], check: { method: 'unknown', line: 1 } }] }]) {
+    disk.set(key(), JSON.stringify(corrupted));
+    assert.match(await context(), /cargo \/ test/);
+    assert.deepEqual(prior.at(-1), []);
+  }
 });

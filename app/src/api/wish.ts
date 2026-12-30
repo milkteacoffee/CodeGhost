@@ -5,14 +5,46 @@ export interface WishLimits { minutes: number; tokens: number }
 export interface WishUsage { tokenLimit: number; usedTokens: number; estimated: boolean }
 export type WishStop = 'time' | 'tokens' | 'insufficient';
 export const DEFAULT_WISH: WishLimits = { minutes: 30, tokens: 200_000 };
-export const MAX_WISH_MINUTES = 7 * 24 * 60;
+export const MAX_WISH_HOURS = 7 * 24;
+export const MAX_WISH_MINUTES = MAX_WISH_HOURS * 60;
 export const MAX_WISH_TOKENS = 1_000_000_000;
+
+export type WishTimeUnit = 'hours' | 'minutes';
+
+export function validWishMinutes(minutes: number) {
+  return Number.isSafeInteger(minutes) && minutes > 0 && minutes <= MAX_WISH_MINUTES;
+}
+
+export function validWishTokens(tokens: number) {
+  return Number.isSafeInteger(tokens) && tokens > 0 && tokens <= MAX_WISH_TOKENS;
+}
+
+/** 保留队列和执行器原有的整分钟约定。只消除浮点乘法误差，不凑整用户的上限。 */
+export function wishMinutesFromInput(text: string, unit: WishTimeUnit) {
+  const amount = Number(text);
+  if (unit === 'minutes') return validWishMinutes(amount) ? amount : 0;
+  const minutes = Math.round(amount * 60);
+  return validWishMinutes(minutes) && minutes / 60 === amount ? minutes : 0;
+}
+
+/** 不能精确表示为两位小数小时的历史时长，保留原分钟显示。 */
+export function wishTimeInput(minutes: number, unit: WishTimeUnit = minutes % 3 === 0 ? 'hours' : 'minutes') {
+  const text = validWishMinutes(minutes) ? String(unit === 'hours' ? minutes / 60 : minutes) : '';
+  return { minutes, unit, text };
+}
+
+/** 通用耗时格式在一天以上会省略分钟。许愿的上限和剩余时间始终按总小时数显示。 */
+export function formatWishDuration(ms: number) {
+  if (ms < 86_400_000) return formatDuration(ms);
+  const hours = Math.floor(ms / 3_600_000);
+  const minutes = Math.floor(ms / 60_000) % 60;
+  return `${hours} 小时${minutes ? ` ${minutes} 分` : ''}`;
+}
 
 export function validWishLimits(value: unknown): value is WishLimits {
   if (!value || typeof value !== 'object') return false;
   const { minutes, tokens } = value as WishLimits;
-  return Number.isSafeInteger(minutes) && minutes > 0 && minutes <= MAX_WISH_MINUTES
-    && Number.isSafeInteger(tokens) && tokens > 0 && tokens <= MAX_WISH_TOKENS;
+  return validWishMinutes(minutes) && validWishTokens(tokens);
 }
 
 export function wishUsageLabel(usage: WishUsage) {
@@ -85,10 +117,10 @@ export class WishRun {
     if (this.used >= this.tokenLimit) this.stop('tokens');
   }
   summary() {
-    return `许愿模式 · ${formatDuration(this.elapsedMs)} / ${formatDuration(this.durationMs)} · ${wishUsageLabel(this.usage())}`;
+    return `许愿模式 · ${formatWishDuration(this.elapsedMs)} / ${formatWishDuration(this.durationMs)} · ${wishUsageLabel(this.usage())}`;
   }
   instructions() {
-    return `本轮为许愿模式。以本次用户消息中的期望目标为准，先明确可验证的验收条件，自主执行、检查、修复并复验。每次通过检查后对照目标寻找缺口，仍有缺口就继续打磨。完成时说明实际成果、验证证据和未覆盖项。仅有口头判断不能交付。使用 exec_command 并设置 verification: true 进行相关验证。最多 ${formatDuration(this.durationMs)}、${this.tokenLimit} Token（含输入和输出），达标即停，不凑时间、不重复通过的检查、不扩展范围。权限、禁止规则和费用限制仍有效。`;
+    return `本轮为许愿模式。以本次用户消息中的期望目标为准，先明确可验证的验收条件，自主执行、检查、修复并复验。每次通过检查后对照目标寻找缺口，仍有缺口就继续打磨。完成时说明实际成果、验证证据和未覆盖项。仅有口头判断不能交付。使用 exec_command 并设置 verification: true 进行相关验证。最多 ${formatWishDuration(this.durationMs)}、${this.tokenLimit} Token（含输入和输出），达标即停，不凑时间、不重复通过的检查、不扩展范围。权限、禁止规则和费用限制仍有效。`;
   }
   continuation() {
     return `${this.summary()}。对照本次期望目标继续处理缺口，修复后做针对性验证。没有当前版本的有效验证回执时不能宣称达标。有实际阻碍请说明，禁止空转或重复已通过的检查。`;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ComposerEditor } from './ComposerFrame';
 import type { PendingTask } from '../api/pendingTaskQueue';
 import { MAX_PENDING_TASKS, samePendingModel, type PendingModelRoute } from '../api/pendingTaskQueue';
 import './task-composer.css';
@@ -70,7 +71,8 @@ export function PendingTaskQueue({ items, currentRoute, disabled, onRemove, onEd
         {editingId === item.id && <form className="pending-task-edit" onSubmit={event => {
           event.preventDefault(); if (onEdit(item.id, text)) { setEditingId(''); }
         }}>
-          <textarea aria-label="编辑待执行任务" value={text} disabled={locked}
+          <ComposerEditor aria-label="编辑待执行任务" value={text} disabled={locked} localPaste pasteKey={item.id}
+            editHistory={{ draft: text, restore: next => setText(next.draft) }}
             onChange={event => setText(event.target.value)} autoFocus />
           <small>保存后保持暂停，点击“继续”再参与排队；附件和引用保留。</small>
           <div><button type="button" onClick={() => setEditingId('')}>取消编辑</button>

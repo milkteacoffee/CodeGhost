@@ -210,7 +210,7 @@ export const DevelopmentActivity = memo(function DevelopmentActivity({ activity,
     return () => window.clearInterval(timer);
   }, [activity.ended, visible]);
   const operationEntries = activity.entries.filter(entry => (entry.kind !== 'phase' || Boolean(entry.tool))
-    && (entry.kind !== 'commentary' || splitThinkingContent(entry.summary || '').segments.length > 0));
+    && (entry.kind !== 'commentary' || entry.thinking || splitThinkingContent(entry.summary || '').segments.length > 0));
   // 较早的失败始终留在过程内，不随最近记录分页一起隐藏。
   const rows = operationEntries.filter((entry, index) => entry.kind !== 'subagent'
     && (index >= operationEntries.length - limit || entry.status === 'running' || entry.status === 'pending' || isExceptionalEntry(entry)));
@@ -244,7 +244,12 @@ export const DevelopmentActivity = memo(function DevelopmentActivity({ activity,
         {groupToolEntries(rows).map(group => group.kind === 'batch'
           ? <ActivityBatch key={group.key} batch={group} workspace={activity.workspacePath} currentTime={currentTime} disclosureKey={disclosureKey} />
           : group.entry.kind === 'commentary'
-            ? <li key={group.key} className="development-commentary" aria-label="模型进展"><I name="i-chat" size={13} /><div className="development-commentary-content"><AssistantContent text={group.entry.summary || ''} /></div></li>
+            ? <li key={group.key} className="development-commentary" aria-label="模型进展"><I name="i-chat" size={13} /><div className="development-commentary-content">
+                {group.entry.thinking && <ReasoningDetails text={group.entry.thinking}
+                  lifecycle={activity.phase === 'waiting' ? `waiting:${activity.entries.at(-1)?.id}` : undefined}
+                  disclosureKey={disclosureKey && `${disclosureKey}:thinking:${group.entry.id}`} />}
+                {group.entry.summary && <AssistantContent text={group.entry.summary} />}
+              </div></li>
             : <ActivityStrip key={group.key} entry={group.entry} workspace={activity.workspacePath} currentTime={currentTime} disclosureKey={disclosureKey} />)}
       </ol>}
       {children}

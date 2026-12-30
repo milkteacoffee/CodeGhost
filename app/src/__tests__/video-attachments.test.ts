@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildVideoContentParts, collectAudioInputs } from '../api/attachmentContent';
+import { buildUserContentWithAttachments, buildVideoContentParts, collectAudioInputs, withImageLabels } from '../api/attachmentContent';
 import { MAX_VIDEO_ATTACHMENT_BYTES, readAttachment, readAttachmentBlob, validateAttachments, type AttachmentData } from '../api/attachments';
 
 const video: AttachmentData = { name: 'clip.mp4', path: 'D:/fixture/clip.mp4', kind: 'video', mime: 'video/mp4', content: '', size: 90 * 1024 * 1024,
@@ -23,6 +23,17 @@ assert.ok(!JSON.stringify(model).includes('video/mp4'), '不得把视频原文�
 const image: AttachmentData = { name: 'image.png', path: 'image.png', kind: 'image', mime: 'image/png', size: 1, content: 'AA==' };
 assert.deepEqual(buildVideoContentParts([image]), []);
 assert.deepEqual(buildVideoContentParts([]), []);
+const [a, b] = withImageLabels([image, { ...image, content: 'AQ==' }]);
+const doc: AttachmentData = { name: 'x.txt', path: 'x.txt', kind: 'text', mime: 'text/plain', size: 3, content: 'doc' };
+const ordered = buildUserContentWithAttachments('按图 B 改图 A', [b, doc, video, a]);
+assert.ok(Array.isArray(ordered));
+assert.deepEqual(ordered.slice(0, 3), [{ type: 'text', text: '按图 B 改图 A' }, { type: 'text', text: '[图 B]' },
+  { type: 'image_url', image_url: { url: 'data:image/png;base64,AQ==' } }]);
+assert.match(JSON.stringify(ordered[3]), /untrusted-reference-only.*doc/);
+assert.deepEqual(ordered.slice(4, -2), model);
+assert.deepEqual(ordered.slice(-2), [{ type: 'text', text: '[图 A]' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } }]);
+assert.deepEqual(withImageLabels([b, b, { ...a, imageLabel: 'not-a-label' }]).map(item => item.imageLabel), ['B', 'A', 'C']);
+assert.match(String(buildUserContentWithAttachments('问', [doc])), /doc[\s\S]*---\n\n问$/);
 await assert.rejects(() => readAttachmentBlob(new Blob(['video'], { type: 'video/mp4' }), 'clip.mp4'), /本机 ffmpeg/);
 const wave = Buffer.alloc(48); wave.write('RIFF'); wave.write('WAVE', 8);
 const audio: AttachmentData = { name: 'clip.mp4.audio.wav', path: `${video.path}#audio:0`, kind: 'audio',

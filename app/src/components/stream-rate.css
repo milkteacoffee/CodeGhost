@@ -1,0 +1,12 @@
+.chat-head .stream-rate {
+  flex: none;
+  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+@container workbench (max-width: 440px) {
+  #app .chat .chat-head:has(.stream-rate) .badge-run { font-size: 0; gap: 0; }
+  .chat-head .chat-title-editor ~ .stream-rate { display: none; }
+}

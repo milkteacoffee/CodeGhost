@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ try {
   await page.getByRole('menuitemradio', { name: /边问边审/ }).focus(); await page.keyboard.press('Enter');
   await page.getByRole('button', { name: '执行方式：边问边审', exact: true }).waitFor(); report.checks.push('执行菜单Enter键选择');
   await page.getByRole('button', { name: '执行方式：边问边审', exact: true }).press('Enter');
-  const wish = page.getByRole('menuitemradio', { name: /许愿模式/ });
+  const wish = page.getByRole('menuitemcheckbox', { name: /许愿模式/ });
   await page.locator('.cg-execution-menu [aria-checked=true]:focus').waitFor();
   await page.keyboard.press('End');
   assert.ok(await wish.evaluate(node => document.activeElement === node),
@@ -35,7 +35,9 @@ try {
   await page.keyboard.press('ArrowDown');
   assert.ok(await page.getByRole('menuitemradio', { name: /边问边审/ }).evaluate(node => document.activeElement === node));
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('Enter');
-  await page.getByRole('button', { name: '执行方式：许愿模式', exact: true }).waitFor();
+  await page.getByRole('button', { name: '执行方式：边问边审', exact: true }).press('Enter');
+  assert.equal(await wish.getAttribute('aria-checked'), 'true');
+  await page.keyboard.press('Escape');
   report.checks.push('四项执行菜单方向键循环与许愿选择');
   await page.getByRole('button', { name: '右键目标', exact: true }).click({ button: 'right' });
   const input = page.getByLabel('菜单中的文本'); await input.focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.type('test'); assert.equal(await input.inputValue(), 'test');

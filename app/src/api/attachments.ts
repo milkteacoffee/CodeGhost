@@ -5,6 +5,7 @@ import { AUDIO_INPUT_NOTICE, AUDIO_MIME, MAX_AUDIO_ATTACHMENT_BYTES, audioBlobFo
 export { MAX_AUDIO_ATTACHMENT_BYTES } from './audioAttachments';
 
 export interface AttachmentData {
+  imageLabel?: string;
   name: string;
   path: string;
   kind: 'text' | 'image' | 'video' | 'audio';

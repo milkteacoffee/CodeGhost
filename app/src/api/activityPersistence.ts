@@ -49,6 +49,8 @@ export function restoreActivity(value: unknown): RunActivity | undefined {
       exitCode: typeof row.exitCode === 'number' && Number.isFinite(row.exitCode) ? Math.trunc(row.exitCode) : undefined,
       // 刻意不恢复 previewUrl：它与 processHandle 一样只对本次生命周期的真实进程有效，
       // 重启后那个开发服务器已经不在，留着会给出一个打不开的预览入口。
+      thinking: row.kind === 'commentary' && typeof row.thinking === 'string'
+        ? cleanActivityMarkdown(redactCredentialText(row.thinking), 48_000) || undefined : undefined,
       summary: wasRunning ? '未收到最终结果；请核对工作区，退出时间未知' : row.kind === 'commentary' && typeof row.summary === 'string'
         ? cleanActivityMarkdown(row.summary) || undefined : text(row.summary) || undefined }];
   });

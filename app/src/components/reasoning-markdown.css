@@ -19,7 +19,7 @@
 #app .reasoning-markdown .response-markdown :not(pre) > code { border: 0; color: var(--ink-2); background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .tool-format-recovery { display: flex; align-items: center; gap: 6px; padding: 5px 0; color: var(--ink-3); font-size: var(--text-caption); line-height: 1.65; }
 .reasoning-latest { margin: 4px 0; min-width: 0; }
-.reasoning-latest-text, .reasoning-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-width: 0; max-height: 3.3em; margin: 3px 4px 6px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-control, 13px); font-weight: 400; line-height: 1.65; color: var(--ink-2); }
+.reasoning-latest-text, .reasoning-preview { display: block; min-width: 0; max-height: 3.3em; margin: 3px 4px 6px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-control, 13px); font-weight: 400; line-height: 1.65; color: var(--ink-2); }
 .reasoning-latest-text .response-markdown > p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .reasoning-panel, .reasoning-panel::before, .reasoning-panel::after,

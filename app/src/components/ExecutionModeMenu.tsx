@@ -28,10 +28,10 @@ const semantic = (id: string) => ['plan', 'read-only'].includes(id) ? { tone: 'r
   : id === 'wish' ? { tone: 'wish', Icon: Sparkles }
   : id === 'fullauto' ? { tone: 'full', Icon: Zap } : { tone: 'approval', Icon: MessageCircleQuestion };
 
-export function ExecutionModeMenu({ value, onChange, disabled = false, ide = false, note,
+export function ExecutionModeMenu({ value, onChange, disabled = false, ide = false, note, wish = false,
   open: controlledOpen, onOpenChange }: {
   value: string; onChange: (value: string) => void; disabled?: boolean; ide?: boolean; note?: string;
-  open?: boolean; onOpenChange?: (open: boolean) => void;
+  open?: boolean; onOpenChange?: (open: boolean) => void; wish?: boolean;
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
@@ -44,6 +44,11 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
   const SelectedIcon = semantic(value).Icon;
   const items = (list: ExecutionModeOption[]) => list.map(item => {
     const { Icon, tone } = semantic(item.id);
+    if (item.id === 'wish') return <button key={item.id} type="button" role="menuitemcheckbox" aria-checked={wish}
+      disabled={value === 'chat'} data-permission-tone={tone} onClick={() => choose(item.id)}>
+      <Icon size={15} /><span><strong>{item.name}</strong><small>沿用当前权限，限时打磨与复验</small></span>
+      <i aria-hidden="true" className="cg-wish-switch" />
+    </button>;
     return <button key={item.id} type="button" role="menuitemradio" aria-checked={value === item.id}
       data-permission-tone={tone}
       disabled={item.disabled} onClick={() => choose(item.id)}>
@@ -74,7 +79,7 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
       }}
       onKeyDown={event => {
         if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
-        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]:not(:disabled)'));
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role^=menuitem]:not(:disabled)'));
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
           : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
@@ -83,7 +88,7 @@ export function ExecutionModeMenu({ value, onChange, disabled = false, ide = fal
       <div role="menu" aria-label="执行方式选项">{items(options)}</div>
       {note && <div className="cg-execution-note">
         <div>{note}</div>
-        {!ide && value !== 'fullauto' && value !== 'wish' && <div>放手去做和许愿模式下，命令可用当前账号访问项目外文件。显式规则与预算仍有效。</div>}
+        {!ide && value !== 'fullauto' && value !== 'chat' && <div>放手去做时，本机命令可访问项目外文件。</div>}
       </div>}
       {ide && <details><summary>兼容权限选项</summary><div role="menu" aria-label="兼容权限选项">{items(LEGACY_OPTIONS)}</div></details>}
     </Popover.Content></Popover.Portal></Popover.Root>;

@@ -30,13 +30,15 @@ test('中文空格引号路径、旧格式和去重保留正文；发送仅包�
   assert.equal(resolveLocalReferencePath('src'), 'src');
 });
 
-test('执行和工具阶段最新思考均位于过程之后；结束后完整结论不归入思考折叠', () => {
+test('仅本轮思考期间在过程内显示预览；工具、回复及收尾不重播旧摘要', () => {
   const activity: RunActivity = { runId: 1, workspacePath: '/fixture', phase: 'thinking', detail: '正在分析', ended: false,
     startedAt: 0, updatedAt: 0, entries: [], omittedEntries: 0, failedTools: 0, blockedTools: 0 };
   for (const phase of ['thinking', 'reading', 'responding'] as const) {
     const markup = renderToStaticMarkup(<DevelopmentActivity activity={{ ...activity, phase }} thinking={'第一段\n\n**最新进度**'} thinkingLive={phase === 'thinking'} />);
-    assert.ok(markup.indexOf('reasoning-latest') > markup.indexOf('</section>'));
-    assert.match(markup, /<strong>最新进度<\/strong>/); assert.ok(!markup.includes('reasoning-content'));
+    assert.equal(markup.includes('reasoning-latest-text'), phase === 'thinking');
+    assert.equal(markup.includes('**最新进度**'), phase === 'thinking');
+    if (phase === 'thinking') assert.ok(markup.indexOf('reasoning-latest') < markup.indexOf('</section>'));
+    assert.ok(!markup.includes('reasoning-content'));
   }
   const ended = renderToStaticMarkup(<DevelopmentActivity activity={{ ...activity, ended: true, phase: 'done' }} thinking="历史思考" />);
   assert.equal(ended.includes('reasoning-latest'), false, '历史思考仍在默认收起的执行记录内');
