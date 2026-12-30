@@ -16,15 +16,32 @@ let server, browser, page;
 const check = async (name, operation) => { await operation(); report.checks.push(name); };
 const fixture = operation => page.evaluate(operation);
 const button = name => page.getByRole('button', { name, exact: true });
+const tabs = () => page.getByRole('tablist', { name: '网页标签页', exact: true }).getByRole('tab');
+const waitForTabs = count => page.waitForFunction(count => document.querySelectorAll('.browser-tab [role="tab"]').length === count, count);
+const currentPage = () => fixture(() => window.__embeddedBrowserFixture.state);
+const waitForUrl = url => page.waitForFunction(url => {
+  const current = window.__embeddedBrowserFixture.state;
+  return current.url === url && current.phase === 'ready' && document.querySelector('#website-address').value === url;
+}, url);
+const shortcut = (owner, action) => page.evaluate(({ owner, action }) =>
+  window.__embeddedBrowserFixture.shortcut(owner, action), { owner, action });
+const dragTab = async (from, to) => {
+  const a = await tabs().nth(from).boundingBox();
+  const b = await tabs().nth(to).boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 12 });
+  await page.mouse.up();
+};
 const switchSession = async sessionId => {
   await page.evaluate(sessionId => window.__embeddedBrowserFixture.change({ sessionId }), sessionId);
   await page.waitForFunction(sessionId => window.__embeddedBrowserFixture.sessionId === sessionId, sessionId);
 };
-const operate = (args, sessionId = 'session-a') => page.evaluate(({ args, sessionId }) =>
-  window.__embeddedBrowserFixture.operateWebView(args, sessionId), { args, sessionId });
-const denied = async (args = { action: 'observe' }, sessionId) => {
+const operate = (args, sessionId = 'session-a', actor = '') => page.evaluate(({ args, sessionId, actor }) =>
+  window.__embeddedBrowserFixture.operateWebView(args, sessionId, undefined, actor), { args, sessionId, actor });
+const denied = async (args = { action: 'observe' }, sessionId, actor) => {
   const count = await fixture(() => window.__embeddedBrowserFixture.visuals.length);
-  const response = await operate(args, sessionId);
+  const response = await operate(args, sessionId, actor);
   assert.equal(response.success, false);
   assert.equal(response.images, undefined);
   assert.equal(await fixture(() => window.__embeddedBrowserFixture.visuals.length), count);
@@ -34,13 +51,18 @@ const pictured = async args => {
   assert.equal(result.success, true, result.error);
   assert.equal(result.images.length, 1);
   assert.match(result.images[0], /^data:image\/png;base64,iVBORw0KGgo/);
-  const snapshot = await fixture(() => window.__embeddedBrowserFixture.state);
   const frame = await fixture(() => window.__embeddedBrowserFixture.visuals.at(-1));
+  const snapshot = await fixture(() => {
+    const f = window.__embeddedBrowserFixture;
+    return f.tabs.get(f.visuals.at(-1).owner)?.state;
+  });
+  assert.match(frame.owner, /^agent-/);
+  assert.equal(snapshot.visible, false, '工具不抢占当前用户页');
   assert.equal(frame.owner, snapshot.owner);
   assert.equal(frame.url, snapshot.url);
   assert.equal(frame.action, args.action === 'scroll' ? 'scroll' : 'observe');
   assert.equal(frame.direction, args.direction);
-  return frame.url;
+  return { url: frame.url, tabId: result.result.frames[0].tabId, diagnostics: result.result.frames[0].diagnostics };
 };
 const actCount = action => fixture(() => window.__embeddedBrowserFixture.calls).then(calls => calls.filter(call => call.action === action).length);
 const visible = async expected => page.waitForFunction(expected => window.__embeddedBrowserFixture.state.visible === expected, expected);
@@ -107,6 +129,81 @@ try {
     await page.waitForTimeout(650); assert.equal(await address.inputValue(), 'unfinished.example');
     await page.keyboard.press('Escape'); assert.equal(await address.inputValue(), 'http://localhost:3000/slow');
   });
+  await check('标签独立保留地址和历史，快捷键不影响对话区，原生快捷键只作用于前台网页', async () => {
+    const before = await currentPage();
+    const navigationCount = await actCount('navigate');
+    await button('打开设置确认').focus();
+    await page.keyboard.press('Control+t');
+    assert.equal(await tabs().count(), 1);
+    await page.locator('#website-address').focus();
+    await page.keyboard.press('Control+t'); await waitForTabs(2);
+    await visible(false);
+    assert.equal(await page.locator('#website-address').inputValue(), '');
+    await open('second.example.com'); await waitForUrl('https://second.example.com/');
+    const second = await currentPage();
+    assert.notEqual(second.owner, before.owner);
+    assert.equal(await button('网页后退').isDisabled(), true);
+    await shortcut(before.owner, 'close');
+    assert.equal(await tabs().count(), 2);
+    await shortcut(second.owner, 'address');
+    await page.waitForFunction(() => document.activeElement?.id === 'website-address');
+    await page.keyboard.press('Control+Tab'); await waitForUrl(before.url);
+    assert.equal((await currentPage()).owner, before.owner);
+    assert.equal(await button('网页后退').isEnabled(), true);
+    await page.locator('#website-address').focus();
+    await page.keyboard.press('Control+Shift+Tab'); await waitForUrl(second.url);
+    await tabs().nth(1).focus(); await page.keyboard.press('Control+l');
+    await page.waitForFunction(() => document.activeElement?.id === 'website-address');
+    await page.keyboard.press('Control+w'); await waitForTabs(1); await waitForUrl(before.url);
+    assert.equal(await actCount('navigate'), navigationCount + 1);
+    assert.equal(await fixture(() => window.__embeddedBrowserFixture.tabs.size), 1);
+  });
+  await check('拖曳排序、固定、取消固定和中键关闭都保留独立导航状态', async () => {
+    const original = await currentPage();
+    await button('新建标签页').click(); await open('second.example.com'); await waitForUrl('https://second.example.com/');
+    await button('固定标签页').click(); await button('取消固定标签页').waitFor();
+    await tabs().first().focus(); await page.keyboard.press('Control+w');
+    assert.equal(await tabs().count(), 2);
+    await button('新建标签页').click(); await open('third.example.com'); await waitForUrl('https://third.example.com/');
+    await dragTab(2, 1);
+    await tabs().nth(0).click(); await waitForUrl('https://second.example.com/');
+    await button('取消固定标签页').click();
+    await tabs().nth(1).click(); await waitForUrl('https://third.example.com/');
+    await capture('browser-tabs-reordered');
+    await tabs().nth(0).click({ button: 'middle' }); await waitForTabs(2);
+    await waitForUrl('https://third.example.com/');
+    await tabs().first().focus(); await page.keyboard.press('Delete');
+    await waitForTabs(1); await waitForUrl(original.url);
+    assert.equal((await currentPage()).owner, original.owner);
+  });
+  await check('空白标签达到上限时新建入口与快捷键一致，关闭后还原原页', async () => {
+    const original = await currentPage();
+    const count = await actCount('navigate');
+    await tabs().first().focus();
+    for (let i = 2; i <= 12; i++) {
+      await page.keyboard.press('Control+t');
+      await waitForTabs(i);
+    }
+    assert.equal(await button('新建标签页').isDisabled(), true);
+    await page.keyboard.press('Control+t');
+    assert.equal(await tabs().count(), 12);
+    await capture('browser-tabs-cap');
+    const picker = page.getByRole('combobox', { name: '所有网页标签页' });
+    await picker.click();
+    const options = page.getByRole('option');
+    assert.equal(await options.count(), 12);
+    await options.first().click(); await waitForUrl(original.url);
+    await picker.click(); await options.last().click();
+    await page.waitForFunction(() => document.querySelector('#website-address').value === '');
+    for (let i = 11; i > 0; i--) {
+      await tabs().last().focus(); await page.keyboard.press('Control+w');
+      await waitForTabs(i);
+    }
+    await waitForUrl(original.url);
+    assert.equal(await picker.count(), 0);
+    assert.equal(await button('新建标签页').isEnabled(), true);
+    assert.equal(await actCount('navigate'), count);
+  });
   await check('切工作区标签、收起、设置和菜单时隐藏网页，恢复后保留网页历史', async () => {
     const count = await actCount('navigate');
     await page.getByRole('tab', { name: '工作区文件', exact: true }).click(); await visible(false);
@@ -140,9 +237,15 @@ try {
   await check('网站标题按文本呈现，安全通知和新窗口需用户再次确认', async () => {
     await fixture(() => Object.assign(window.__embeddedBrowserFixture.state, { title: '<img src=x onerror=alert(1)>', notice: '网站请求打开新窗口，已拦截', popupUrl: 'https://example.net/' }));
     await page.getByText('<img src=x onerror=alert(1)>', { exact: true }).waitFor();
-    const count = await actCount('navigate'); await button('在当前栏打开新链接').click();
+    const before = await currentPage();
+    const count = await actCount('navigate'); await button('在新标签页打开').click();
+    await waitForTabs(2); await waitForUrl('https://example.net/');
     assert.equal(await actCount('navigate'), count + 1);
-    await fixture(() => Object.assign(window.__embeddedBrowserFixture.state, { notice: null, popupUrl: null }));
+    assert.notEqual((await currentPage()).owner, before.owner);
+    await tabs().first().click(); await waitForUrl(before.url);
+    assert.equal((await currentPage()).owner, before.owner);
+    await fixture(() => Object.assign(window.__embeddedBrowserFixture.state, { title: 'localhost:3000', notice: null, popupUrl: null }));
+    await tabs().last().click({ button: 'middle' }); await waitForTabs(1);
   });
   await check('视觉检索默认关闭，仅限用户开启的当前对话，不采集本地网页', async () => {
     await switchSession('session-a');
@@ -160,19 +263,125 @@ try {
     await denied();
     assert.equal(await fixture(() => window.__embeddedBrowserFixture.visuals.length), 0);
   });
-  await check('从工具动态导航、观察、必应搜索、双向翻页和返回与网页地址同步', async () => {
+  await check('本地页面另行授权，仅允许副本访问已选服务，关闭后拒绝旧标签', async () => {
+    const original = await currentPage();
+    await button('本地验收').click(); await button('停止验收').waitFor();
+    await denied({ action: 'navigate', url: 'http://localhost:3001/' });
+    await denied({ action: 'navigate', url: 'http://127.0.0.1:3000/' });
+    await denied({ action: 'navigate', url: original.url }, 'session-a', 'child');
+    const local = await pictured({ action: 'navigate', url: original.url });
+    assert.equal(local.url, original.url);
+    assert.deepEqual(local.diagnostics, { viewportWidth: 420, viewportHeight: 700, brokenImages: 1, overflowX: false });
+    assert.equal((await currentPage()).owner, original.owner);
+    await waitForTabs(2);
+    await button('停止验收').click();
+    await waitForTabs(1);
+    await denied({ action: 'navigate', url: original.url });
+    await denied({ action: 'observe', tabId: local.tabId });
+  });
+  await check('工具后台导航、观察、必应搜索、双向翻页和返回，用户前台标签不变', async () => {
+    const original = await currentPage();
     const url = 'https://example.org/articles/first?section=2';
-    assert.equal(await pictured({ action: 'navigate', url }), url);
-    await page.waitForFunction(url => document.querySelector('#website-address').value === url, url);
-    assert.equal(await pictured({ action: 'observe' }), url);
+    const first = await pictured({ action: 'navigate', url });
+    assert.equal(first.url, url);
+    await waitForTabs(2);
+    assert.equal((await pictured({ action: 'observe' })).url, url);
     const query = '界面设计 & C++';
-    const searchUrl = new URL(await pictured({ action: 'search', query }));
+    const searchUrl = new URL((await pictured({ action: 'search', query, tabId: first.tabId })).url);
     assert.equal(searchUrl.origin + searchUrl.pathname, 'https://www.bing.com/search');
     assert.equal(searchUrl.searchParams.get('q'), query);
     await denied({ action: 'scroll', direction: 'right' });
-    for (const direction of ['down', 'up']) assert.equal(await pictured({ action: 'scroll', direction }), searchUrl.href);
-    assert.equal(await pictured({ action: 'back' }), url);
+    for (const direction of ['down', 'up']) assert.equal((await pictured({ action: 'scroll', direction })).url, searchUrl.href);
+    assert.equal((await pictured({ action: 'back' })).url, url);
+    assert.equal((await currentPage()).owner, original.owner);
+    await waitForUrl(original.url);
+    await denied({ action: 'observe', tabId: original.owner });
+    await tabs().last().click(); await waitForUrl(url);
+    assert.equal(await button('刷新网页').isDisabled(), true);
+    assert.equal(await button('固定标签页').count(), 0);
+    await open('private.example.org');
+    await waitForTabs(3); await waitForUrl('https://private.example.org/');
+    const personal = await currentPage();
+    assert.doesNotMatch(personal.owner, /^agent-/);
+    await denied({ action: 'observe', tabId: personal.owner });
+    await button('关闭网页并清除浏览会话').click(); await waitForTabs(2);
+    await waitForUrl(url);
+    await tabs().first().click(); await waitForUrl(original.url);
     await capture('browser-vision-enabled');
+  });
+  await check('子任务同时读取独立网页，前台页不变，拒绝跨任务观察和关闭', async () => {
+    const original = await currentPage();
+    const actors = ['child-a', 'child-b'];
+    const results = await Promise.all(actors.map(actor =>
+      operate({ action: 'navigate', url: 'https://' + actor + '.example.org/' }, 'session-a', actor)));
+    const ids = results.map(result => {
+      assert.equal(result.success, true, result.error);
+      return result.result.frames[0].tabId;
+    });
+    assert.notEqual(ids[0], ids[1]);
+    await waitForTabs(4);
+    await denied({ action: 'observe', tabId: ids[1] }, 'session-a', actors[0]);
+    await denied({ action: 'close', tabId: ids[0] }, 'session-a', actors[1]);
+    await denied({ action: 'observe', tabId: ids[0] });
+    for (const [index, actor] of actors.entries()) {
+      assert.equal((await operate({ action: 'close', tabId: ids[index] }, 'session-a', actor)).success, true);
+    }
+    await waitForTabs(2);
+    assert.equal((await currentPage()).owner, original.owner);
+  });
+  await check('并发对比三个页面，来源、截图和独立标签有序对应，关闭单页即停止读取', async () => {
+    const original = await currentPage();
+    const urls = ['https://one.example.com/', 'https://two.example.com/', 'https://three.example.com/'];
+    await fixture(() => { window.__embeddedBrowserFixture.holdFrame = true; });
+    const pending = operate({ action: 'compare', urls });
+    await page.waitForFunction(() => {
+      const f = window.__embeddedBrowserFixture;
+      return f.releaseFrame && f.visuals.filter(frame => frame.url.endsWith('.example.com/')).length === 3;
+    });
+    await waitForTabs(5);
+    assert.equal((await currentPage()).owner, original.owner);
+    await page.locator('.browser-tab[data-agent="true"][data-working="true"]').first().waitFor();
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await fixture(() => window.__embeddedBrowserFixture.change({ width: 260 }));
+    await page.waitForFunction(() => document.querySelector('.fixture-right').clientWidth <= 260);
+    assert.equal(await fixture(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.equal(await fixture(() => Array.from(document.querySelectorAll('.browser-tools, .browser-access, .browser-tab-row'))
+      .some(node => node.scrollWidth > node.clientWidth + 1)), false);
+    await capture('browser-compare-narrow');
+    await fixture(() => window.__embeddedBrowserFixture.releaseFrame());
+    const result = await pending;
+    assert.equal(result.success, true, result.error);
+    assert.equal(result.images.length, urls.length);
+    const syntheticImages = await page.evaluate(urls => urls.map(url => window.__embeddedBrowserFixture.images.get(url)), urls);
+    assert.equal(new Set(syntheticImages).size, urls.length);
+    assert.deepEqual(result.images, syntheticImages);
+    const frames = result.result.frames;
+    assert.deepEqual(frames.map(frame => frame.host), urls.map(url => new URL(url).host));
+    assert.equal(new Set(frames.map(frame => frame.tabId)).size, urls.length);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await fixture(() => window.__embeddedBrowserFixture.change({ width: 420 }));
+    await tabs().last().click(); await waitForUrl(urls.at(-1));
+    await button('关闭网页并清除浏览会话').click(); await waitForTabs(4);
+    await tabs().first().click(); await waitForUrl(original.url);
+    await denied({ action: 'observe', tabId: frames.at(-1).tabId });
+    assert.equal((await pictured({ action: 'observe', tabId: frames[0].tabId })).url, urls[0]);
+  });
+  await check('对比过程中关闭一个标签，只保留未关闭页面及其原始序号', async () => {
+    const urls = ['https://first.example.net/', 'https://second.example.net/'];
+    await fixture(() => { window.__embeddedBrowserFixture.holdFrame = true; });
+    const pending = operate({ action: 'compare', urls });
+    await page.waitForFunction(urls => {
+      const f = window.__embeddedBrowserFixture;
+      return f.releaseFrame && urls.every(url => f.visuals.some(frame => frame.url === url));
+    }, urls);
+    await button('关闭标签页 first.example.net').click();
+    await fixture(() => window.__embeddedBrowserFixture.releaseFrame());
+    const response = await pending;
+    assert.equal(response.success, true, response.error);
+    assert.equal(response.result.complete, false);
+    assert.deepEqual(response.result.errors.map(error => error.index), [1]);
+    assert.deepEqual(response.result.frames.map(frame => frame.index), [2]);
+    assert.deepEqual(response.images, [await fixture(() => window.__embeddedBrowserFixture.images.get('https://second.example.net/'))]);
   });
   await check('停止授权丢弃在途截图，再次开启不会接收上次截图', async () => {
     await fixture(() => { window.__embeddedBrowserFixture.holdFrame = true; });
@@ -185,7 +394,8 @@ try {
     const response = await pending;
     assert.equal(response.success, false);
     assert.equal(response.images, undefined);
-    await pictured({ action: 'observe' });
+    await waitForTabs(1); await denied();
+    await pictured({ action: 'navigate', url: 'https://example.org/' });
   });
   await check('切换会话、切出网页标签、收起面板时撤销授权，临时弹窗遮挡时停止采集', async () => {
     await button('打开设置确认').click(); await visible(false); await denied();
@@ -193,13 +403,15 @@ try {
     await switchSession('session-b');
     await denied(); await denied({ action: 'observe' }, 'session-b');
     await switchSession('session-a'); await denied();
-    await button('视觉检索').click(); await pictured({ action: 'observe' });
+    await button('视觉检索').click(); await pictured({ action: 'navigate', url: 'https://example.org/' });
     await page.getByRole('tab', { name: '工作区文件' }).click(); await visible(false); await denied();
     await page.getByRole('tab', { name: '网页预览' }).click(); await visible(true); await denied();
-    await button('视觉检索').click(); await pictured({ action: 'observe' });
+    await button('视觉检索').click(); await pictured({ action: 'navigate', url: 'https://example.org/' });
     await fixture(() => window.__embeddedBrowserFixture.change({ active: false })); await visible(false); await denied();
     await fixture(() => window.__embeddedBrowserFixture.change({ active: true })); await visible(true); await denied();
-    await button('视觉检索').click(); await pictured({ action: 'observe' });
+    await button('视觉检索').click(); await pictured({ action: 'navigate', url: 'https://example.org/' });
+    await tabs().last().click(); await waitForUrl('https://example.org/');
+    await button('关闭网页并清除浏览会话').click(); await waitForTabs(1);
     await button('关闭网页并清除浏览会话').click();
     await page.getByText('网页与本地预览', { exact: true }).waitFor();
     await denied({ action: 'navigate', url: 'https://example.org/' });

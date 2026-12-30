@@ -1,8 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
+import { createLocalReadController, LocalReadWaitError } from './localReadControl';
 
-const MAX_URLS = 3;
+export const MAX_WEB_URLS = 10;
+export const WEB_CONCURRENCY = 6;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_CONTEXT_CHARS = 50_000;
+const DEFAULT_PAGE_CHARS = 20_000;
+const WEB_QUEUE_TIMEOUT_MS = 45_000;
+// 所有正文请求共用独立的网页队列，子任务并发不会占用本地文件读取名额。
+const webReads = createLocalReadController({ maxPending: WEB_CONCURRENCY, maxQueued: 32, timeoutMs: WEB_QUEUE_TIMEOUT_MS });
 
 export interface WebContext {
   url: string;
@@ -21,7 +27,8 @@ export function webHost(raw: unknown): string {
 }
 
 export function validateWebContextUrl(raw: string): URL {
-  const url = new URL(raw);
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error('网页地址无效'); }
   if (url.protocol !== 'https:') throw new Error('网页上下文只允许 HTTPS 地址');
   if (url.username || url.password) throw new Error('网页地址不能包含账号或密码');
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
@@ -37,7 +44,23 @@ export function validateWebContextUrl(raw: string): URL {
 
 export function extractExplicitHttpsUrls(text: string): string[] {
   const matches = text.match(/https:\/\/[^\s<>()\[\]{}"'，。；：！？]+/gi) ?? [];
-  return [...new Set(matches.map(value => value.replace(/[.,;:!?，。；：！？]+$/u, '')))].slice(0, MAX_URLS);
+  return uniqueWebUrls(matches.map(value => value.replace(/[.,;:!?，。；：！？]+$/u, ''))).map(item => item.url);
+}
+
+/** 锚点不会提交给 HTTPS 服务端。不同查询不能合并，原始序号用于对齐失败项。 */
+export function uniqueWebUrls(urls: string[]) {
+  const seen = new Set<string>();
+  const unique: { url: string; index: number }[] = [];
+  for (const [index, url] of urls.entries()) {
+    let key = url;
+    try { key = new URL(url).href.split('#')[0]; } catch { /* 由单页校验返回错误 */ }
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push({ url, index: index + 1 });
+      if (unique.length === MAX_WEB_URLS) break;
+    }
+  }
+  return unique;
 }
 
 export function htmlToReadableText(html: string): { title?: string; text: string } {
@@ -65,8 +88,15 @@ export function htmlToReadableText(html: string): { title?: string; text: string
   return { title: title?.slice(0, 300), text };
 }
 
-export function decodeWebResponse(response: { url: string; content_type: string; bytes: number[] }, maxChars = 20000): WebContext {
-  if (!Number.isInteger(maxChars) || maxChars < 1 || maxChars > MAX_CONTEXT_CHARS) throw new Error('max_chars 必须为 1–50000 的整数');
+export function webCharLimit(value: unknown = DEFAULT_PAGE_CHARS): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_CONTEXT_CHARS) {
+    throw new Error('max_chars 必须为 1–50000 的整数');
+  }
+  return value;
+}
+
+export function decodeWebResponse(response: { url: string; content_type: string; bytes: number[] }, maxChars = DEFAULT_PAGE_CHARS): WebContext {
+  webCharLimit(maxChars);
   if (response.bytes.length > MAX_RESPONSE_BYTES) throw new Error('网页内容超过 2 MiB 限制');
   validateWebContextUrl(response.url);
   const media = response.content_type.split(';')[0].trim().toLowerCase();
@@ -79,38 +109,51 @@ export function decodeWebResponse(response: { url: string; content_type: string;
   return { url: response.url, title: readable.title, text: readable.text.slice(0, maxChars), truncated: readable.text.length > maxChars };
 }
 
-export async function readWebContext(raw: string, signal?: AbortSignal, maxChars = 20000): Promise<WebContext> {
+export async function readWebContext(raw: string, signal?: AbortSignal, maxChars = DEFAULT_PAGE_CHARS): Promise<WebContext> {
   signal?.throwIfAborted();
   const requested = validateWebContextUrl(raw);
-  if (!Number.isInteger(maxChars) || maxChars < 1 || maxChars > MAX_CONTEXT_CHARS) throw new Error('max_chars 必须为 1–50000 的整数');
-  const requestId = crypto.randomUUID();
-  const cancel = () => { void invoke('cancel_command', { commandId: requestId }).catch(() => undefined); };
-  signal?.addEventListener('abort', cancel, { once: true });
+  requested.hash = '';
+  webCharLimit(maxChars);
   try {
-    const response = await invoke<{ url: string; content_type: string; bytes: number[] }>('web_fetch', { url: requested.toString(), requestId });
-    signal?.throwIfAborted();
-    return decodeWebResponse(response, maxChars);
+    return await webReads.run(active => requestPage(requested, active, maxChars), signal);
   } catch (error) {
     signal?.throwIfAborted();
+    if (error instanceof LocalReadWaitError) throw new Error('网页读取繁忙，请稍后再试');
+    throw error;
+  }
+}
+
+async function requestPage(requested: URL, signal: AbortSignal, maxChars: number): Promise<WebContext> {
+  const requestId = crypto.randomUUID();
+  const cancel = () => { void invoke('cancel_command', { commandId: requestId }).catch(() => undefined); };
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    const response = await invoke<{ url: string; content_type: string; bytes: number[] }>('web_fetch', { url: requested.toString(), requestId });
+    signal.throwIfAborted();
+    return decodeWebResponse(response, maxChars);
+  } catch (error) {
+    signal.throwIfAborted();
     const retry = /RETRY_AFTER_VALUE=([^\r\n;]+)/.exec(String(error))?.[1];
     if (retry) throw Object.assign(new Error(String(error)), { retryAfterMs: /^\d+$/.test(retry) ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now()) });
     throw error;
   }
-  finally { signal?.removeEventListener('abort', cancel); }
+  finally { signal.removeEventListener('abort', cancel); }
 }
 
 export async function collectExplicitWebContexts(text: string, signal?: AbortSignal): Promise<{ contexts: WebContext[]; errors: string[] }> {
-  const contexts: WebContext[] = [];
-  const errors: string[] = [];
-  for (const url of extractExplicitHttpsUrls(text)) {
+  signal?.throwIfAborted();
+  const urls = extractExplicitHttpsUrls(text);
+  const chars = Math.min(DEFAULT_PAGE_CHARS, Math.floor(MAX_CONTEXT_CHARS / Math.max(1, urls.length)));
+  const results = await Promise.all(urls.map(async url => {
     try {
-      contexts.push(await readWebContext(url, signal));
+      return await readWebContext(url, signal, chars);
     } catch (error) {
       signal?.throwIfAborted();
-      errors.push(`${webHost(url)}：${error instanceof Error ? error.message : String(error)}`);
+      return `${webHost(url)}：${error instanceof Error ? error.message : String(error)}`;
     }
-  }
-  return { contexts, errors };
+  }));
+  signal?.throwIfAborted();
+  return { contexts: results.filter(item => typeof item !== 'string'), errors: results.filter(item => typeof item === 'string') };
 }
 
 export function formatWebContexts(contexts: WebContext[]): string {

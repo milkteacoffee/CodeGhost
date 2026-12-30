@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.12",
+  "sourceVersion": "0.0.6.13",
   "sourceDate": "2026-12-30",
-  "sourceTitle": "精简第三方供应商设置，显示官方自建资料库搜索状态"
+  "sourceTitle": "网页多标签与并行检索，支持多页视觉对比和本地页面验收"
 }

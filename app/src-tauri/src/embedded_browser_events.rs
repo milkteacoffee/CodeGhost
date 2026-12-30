@@ -1,4 +1,4 @@
-use crate::embedded_browser::{website_url, BrowserPhase};
+use crate::embedded_browser::BrowserPhase;
 use crate::embedded_browser_native::{change_current, notice};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
@@ -29,9 +29,7 @@ unsafe fn refresh(core: &ICoreWebView2, owner: &str, generation: u64) {
             .filter(|value| !value.is_control())
             .take(160)
             .collect();
-        if let Some(url) =
-            url.filter(|url| website_url(url, session.protected_origin.as_deref()).is_ok())
-        {
+        if let Some(url) = url.filter(|url| session.allowed_url(url).is_some()) {
             session.snapshot.url = url;
         }
     });
@@ -42,6 +40,9 @@ pub(crate) unsafe fn install(
     owner: &str,
     generation: u64,
 ) -> windows::core::Result<()> {
+    if owner.starts_with("agent-") {
+        install_agent_resources(core, owner, generation)?;
+    }
     install_navigation(core, owner, generation)?;
     install_document(core, owner, generation)?;
     install_status(core, owner, generation)?;
@@ -61,7 +62,7 @@ unsafe fn install_navigation(
             let url = text(|value| args.Uri(value))?;
             let mut allowed = false;
             change_current(&captured, generation, |session| {
-                allowed = website_url(&url, session.protected_origin.as_deref()).is_ok();
+                allowed = session.allowed_url(&url).is_some();
                 if allowed {
                     let _ = args.NavigationId(&mut session.navigation_id);
                     session.snapshot.url = url;
@@ -69,7 +70,7 @@ unsafe fn install_navigation(
                     session.snapshot.notice = None;
                     session.snapshot.popup_url = None;
                 } else {
-                    session.snapshot.notice = Some("已阻止内部地址、文件或系统协议导航".into());
+                    session.snapshot.notice = Some("已阻止未授权地址、文件或系统协议导航".into());
                 }
             });
             args.SetCancel(!allowed)
@@ -83,8 +84,7 @@ unsafe fn install_navigation(
                 let url = text(|value| args.Uri(value))?;
                 let mut allowed = false;
                 change_current(&captured, generation, |session| {
-                    allowed = url == "about:blank"
-                        || website_url(&url, session.protected_origin.as_deref()).is_ok();
+                    allowed = url == "about:blank" || session.allowed_url(&url).is_some();
                     if !allowed {
                         session.snapshot.notice =
                             Some("已阻止网页内框架访问文件、内部地址或系统协议".into());
@@ -233,12 +233,8 @@ pub(crate) unsafe fn install_restrictions(
                 args.SetHandled(true)?;
                 let url = text(|value| args.Uri(value))?;
                 change_current(&captured, generation, |session| {
-                    session.snapshot.popup_url =
-                        website_url(&url, session.protected_origin.as_deref())
-                            .ok()
-                            .map(Into::into);
-                    session.snapshot.notice =
-                        Some("网站请求打开新窗口，已拦截；可确认在当前栏打开".into());
+                    session.snapshot.popup_url = session.allowed_url(&url).map(Into::into);
+                    session.snapshot.notice = Some("网站请求打开新窗口，已拦截".into());
                 });
             }
             Ok(())
@@ -273,4 +269,128 @@ pub(crate) unsafe fn install_restrictions(
             })),
             &mut token,
         )
+}
+
+// Keep public research and a user-approved development origin in distinct scopes.
+// Apply the same URL checks to worker requests, frame resources and redirects.
+unsafe fn install_agent_resources(
+    core: &ICoreWebView2,
+    owner: &str,
+    generation: u64,
+) -> windows::core::Result<()> {
+    use windows::core::HSTRING;
+    let environment = core.cast::<ICoreWebView2_2>()?.Environment()?;
+    let forbidden = environment.CreateWebResourceResponse(
+        None,
+        403,
+        &HSTRING::from("Forbidden"),
+        &HSTRING::from("Content-Length: 0"),
+    )?;
+    core.cast::<ICoreWebView2_22>()?
+        .AddWebResourceRequestedFilterWithRequestSourceKinds(
+            &HSTRING::from("*"),
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        )?;
+    let captured = owner.to_string();
+    let mut token = 0;
+    core.add_WebResourceRequested(
+        &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+            if let Some(args) = args {
+                let url = args
+                    .Request()
+                    .and_then(|request| text(|value| request.Uri(value)));
+                let mut allowed = false;
+                if let Ok(url) = url {
+                    change_current(&captured, generation, |session| {
+                        allowed = session.allowed_url(&url).is_some();
+                    });
+                }
+                if !allowed {
+                    args.SetResponse(&forbidden)?;
+                }
+            }
+            Ok(())
+        })),
+        &mut token,
+    )
+}
+
+// Keyboard focus inside the native child never reaches the React tab strip.
+pub(crate) unsafe fn install_shortcuts(
+    app: &tauri::AppHandle,
+    controller: &ICoreWebView2Controller,
+    owner: &str,
+    generation: u64,
+) -> windows::core::Result<()> {
+    use tauri::Emitter;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT,
+    };
+    let captured = owner.to_string();
+    let app = app.clone();
+    let mut token = 0;
+    controller.add_AcceleratorKeyPressed(
+        &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = Default::default();
+            args.KeyEventKind(&mut kind)?;
+            if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                || GetKeyState(VK_CONTROL.into()) >= 0
+                || GetKeyState(VK_MENU.into()) < 0
+            {
+                return Ok(());
+            }
+            let mut key = 0;
+            args.VirtualKey(&mut key)?;
+            let Some(action) = shortcut(key, GetKeyState(VK_SHIFT.into()) < 0) else {
+                return Ok(());
+            };
+            let mut visible = false;
+            change_current(&captured, generation, |session| {
+                visible = crate::embedded_browser_native::layout_visible(session);
+            });
+            if !visible {
+                return Ok(());
+            }
+            let mut status = Default::default();
+            args.PhysicalKeyStatus(&mut status)?;
+            args.SetHandled(true)?;
+            if !status.WasKeyDown.as_bool() {
+                let _ = app.emit_to(
+                    "main",
+                    "embedded-browser-shortcut",
+                    serde_json::json!({"owner": captured, "action": action}),
+                );
+            }
+            Ok(())
+        })),
+        &mut token,
+    )
+}
+
+fn shortcut(key: u32, shift: bool) -> Option<&'static str> {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_L, VK_T, VK_TAB, VK_W};
+    match (u16::try_from(key).ok()?, shift) {
+        (VK_T, false) => Some("new"),
+        (VK_W, false) => Some("close"),
+        (VK_TAB, false) => Some("next"),
+        (VK_TAB, true) => Some("previous"),
+        (VK_L, false) => Some("address"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn tab_shortcuts_leave_editing_and_other_keys_to_the_page() {
+    assert_eq!(shortcut(b'T'.into(), false), Some("new"));
+    assert_eq!(shortcut(b'W'.into(), false), Some("close"));
+    assert_eq!(shortcut(9, false), Some("next"));
+    assert_eq!(shortcut(9, true), Some("previous"));
+    assert_eq!(shortcut(b'L'.into(), false), Some("address"));
+    for key in b"CVZAXF" {
+        assert!(shortcut(u32::from(*key), false).is_none());
+    }
+    assert!(shortcut(b'W'.into(), true).is_none());
 }

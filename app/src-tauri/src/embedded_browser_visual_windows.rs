@@ -1,10 +1,10 @@
-use super::{Direction, VisualRequest, VisualResult};
+use super::{Diagnostics, Direction, VisualRequest, VisualResult};
 use crate::embedded_browser::{BrowserPhase, IPC_TIMEOUT_SECONDS};
 use crate::embedded_browser_events::text;
-use crate::embedded_browser_native::{layout_visible, BrowserSession, SESSION};
+use crate::embedded_browser_native::{wake, BrowserSession, SESSION};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{
-    sync::{mpsc, Mutex},
+    sync::mpsc,
     time::{Duration, Instant},
 };
 use webview2_com::{
@@ -25,7 +25,10 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const CHANGED: &str = "当前网页已切换、隐藏或尚未就绪，请重新查看";
 const FAILED: &str = "无法截取当前网页，请稍后重试";
 const TIMEOUT: &str = "读取网页超时，请稍后重试";
-static IN_PROGRESS: Mutex<()> = Mutex::new(());
+
+#[path = "embedded_browser_visual_render.rs"]
+mod render;
+pub(crate) use render::rendering;
 
 #[derive(Clone, PartialEq)]
 struct Page {
@@ -50,8 +53,10 @@ fn check_size(width: u32, height: u32) -> Result<(), String> {
 impl Page {
     fn current(session: &BrowserSession) -> Result<Self, String> {
         let snapshot = &session.snapshot;
-        if !layout_visible(session) {
-            return Err("请先显示内置网页".into());
+        if !snapshot.owner.starts_with("agent-")
+            || session.last_layout.elapsed() >= Duration::from_secs(3)
+        {
+            return Err("请先开启当前对话的网页视觉检索".into());
         }
         if !matches!(
             snapshot.phase,
@@ -79,7 +84,7 @@ impl Page {
         }
         // Release the session borrow before invoking COM, which may dispatch events.
         let (core, controller, host, title) = SESSION.with_borrow(|slot| {
-            let session = slot.as_ref().ok_or(CHANGED)?;
+            let session = slot.get(&self.owner).ok_or(CHANGED)?;
             if Self::current(session)? != *self {
                 return Err(CHANGED.to_string());
             }
@@ -91,18 +96,19 @@ impl Page {
             ))
         })?;
         unsafe {
-            let mut visible = Default::default();
-            controller.IsVisible(&mut visible).map_err(|_| CHANGED)?;
             let root = GetAncestor(host.window.0, GA_ROOT);
-            if !visible.as_bool()
-                || root.is_null()
-                || IsIconic(root) != 0
-                || IsWindowVisible(host.window.0) == 0
-            {
-                return Err("请先恢复主窗口并显示内置网页".into());
+            if root.is_null() || IsIconic(root) != 0 || IsWindowVisible(root) == 0 {
+                return Err("请先恢复主窗口".into());
             }
             if text(|value| core.Source(value)).map_err(|_| CHANGED)? != self.url {
                 return Err(CHANGED.into());
+            }
+            // Keep the tab's HWND hidden. Only the isolated controller needs to
+            // render to its surface for CapturePreview, never the foreground tab.
+            let mut visible = Default::default();
+            controller.IsVisible(&mut visible).map_err(|_| CHANGED)?;
+            if !visible.as_bool() {
+                controller.SetIsVisible(true).map_err(|_| CHANGED)?;
             }
         }
         Ok((core, title))
@@ -155,6 +161,36 @@ fn scroll(core: &ICoreWebView2, direction: Direction, reply: Reply<()>) -> Resul
     }
 }
 
+fn inspect(core: &ICoreWebView2, reply: Reply<Option<Diagnostics>>) -> Result<(), String> {
+    // Only aggregate layout diagnostics, never form values, image URLs or text.
+    const METRICS: &str = r#"(() => {
+        const root = document.documentElement;
+        const images = document.images;
+        if (!root || images.length > 2000) return null;
+        let brokenImages = 0;
+        for (let i = 0; i < images.length; i++) {
+            const image = images[i];
+            if (image.complete && image.currentSrc && image.naturalWidth === 0) brokenImages++;
+        }
+        return {viewportWidth: innerWidth, viewportHeight: innerHeight,
+            overflowX: root.scrollWidth > root.clientWidth + 1, brokenImages};
+    })()"#;
+    unsafe {
+        core.ExecuteScript(
+            &HSTRING::from(METRICS),
+            &ExecuteScriptCompletedHandler::create(Box::new(move |result, value| {
+                let metrics = result
+                    .ok()
+                    .filter(|_| value.len() <= 512)
+                    .and_then(|_| serde_json::from_str(&value).ok());
+                let _ = reply.send(Ok(metrics));
+                Ok(())
+            })),
+        )
+        .map_err(|_| FAILED.into())
+    }
+}
+
 fn capture(page: Page, deadline: Instant, reply: Reply<(Vec<u8>, String)>) -> Result<(), String> {
     let (core, _) = page.verify(deadline)?;
     unsafe {
@@ -198,15 +234,19 @@ pub(super) fn run(
     window: tauri::WebviewWindow,
     request: VisualRequest,
 ) -> Result<VisualResult, String> {
-    let _busy = IN_PROGRESS
-        .try_lock()
-        .map_err(|_| "正在读取网页，请稍后重试")?;
+    let _render = render::RenderGuard::acquire(&window, &request.owner)?;
     let deadline = Instant::now() + Duration::from_secs(IPC_TIMEOUT_SECONDS);
     let page = on_main(&window, deadline, move |reply| {
-        let current = SESSION.with_borrow(|slot| Page::current(slot.as_ref().ok_or(CHANGED)?))?;
-        if current.owner != request.owner || current.url != request.url {
+        let current =
+            SESSION.with_borrow(|tabs| Page::current(tabs.get(&request.owner).ok_or(CHANGED)?))?;
+        if current.owner != request.owner
+            || current.url != request.url
+            || Instant::now() >= deadline
+        {
             return Err(CHANGED.into());
         }
+        wake(&request.owner).map_err(|_| CHANGED)?;
+        current.verify(deadline)?;
         let _ = reply.send(Ok(current));
         Ok(())
     })?;
@@ -216,9 +256,15 @@ pub(super) fn run(
             let (core, _) = prior.verify(deadline)?;
             scroll(&core, direction, reply)
         })?;
-        // Wait off the UI thread for the compositor to paint the new viewport.
-        std::thread::sleep(Duration::from_millis(120));
     }
+    // A background controller must repaint after wake-up even for observe.
+    std::thread::sleep(Duration::from_millis(120));
+    let prior = page.clone();
+    let diagnostics = on_main(&window, deadline, move |reply| {
+        let (core, _) = prior.verify(deadline)?;
+        inspect(&core, reply)
+    })
+    .unwrap_or_default();
     let prior = page.clone();
     let (png, title) = on_main(&window, deadline, move |reply| {
         capture(prior, deadline, reply)
@@ -244,6 +290,7 @@ pub(super) fn run(
         height,
         url,
         title,
+        diagnostics,
     })
 }
 

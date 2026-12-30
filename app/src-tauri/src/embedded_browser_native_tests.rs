@@ -6,6 +6,8 @@ use std::{
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 #[path = "embedded_browser_native_test_support.rs"]
 mod support;
+#[path = "embedded_browser_tab_journeys.rs"]
+mod tab_journeys;
 #[path = "embedded_browser_visual_journeys.rs"]
 mod visual;
 use support::{
@@ -98,6 +100,7 @@ fn journeys(app: &AppHandle, origin: &str) {
     );
     ask(app, owner, BrowserAction::Layout, None, false);
     assert!(!ask(app, owner, BrowserAction::Snapshot, None, false).visible);
+    tab_journeys::check_tabs(app, owner, origin);
     visual::journeys(app, owner, &format!("{origin}/two"));
     evaluate(app, &format!("window.open('{origin}/one');true"), true);
     let popup = until(app, owner, |view| view.popup_url.is_some());
@@ -155,7 +158,7 @@ fn journeys(app: &AppHandle, origin: &str) {
     }
     main.with_webview(move |_| unsafe {
         let core = SESSION
-            .with_borrow(|slot| slot.as_ref().and_then(|session| session.core.clone()))
+            .with_borrow(|slot| slot.get(owner).and_then(|session| session.core.clone()))
             .unwrap();
         core.Navigate(&HSTRING::from("file:///C:/Windows/not-a-real-test-file"))
             .unwrap();
@@ -244,7 +247,7 @@ fn journeys(app: &AppHandle, origin: &str) {
         .unwrap()
         .with_webview(move |_| unsafe {
             let core = SESSION
-                .with_borrow(|slot| slot.as_ref().and_then(|session| session.core.clone()))
+                .with_borrow(|slot| slot.get(next).and_then(|session| session.core.clone()))
                 .unwrap();
             core.CallDevToolsProtocolMethod(
                 &HSTRING::from("Page.crash"),

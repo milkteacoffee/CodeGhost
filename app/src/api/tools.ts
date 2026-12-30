@@ -6,7 +6,7 @@ import { writeFileReport, writeBinaryFile, listDir, listProjectFiles, deleteFile
 import { searchHistory, readHistorySource } from './historyStore';
 import { listProjectFacts, proposeProjectFact } from './projectFacts';
 import { getRuntimeEnvironment } from './workspace';
-import { readWebContext, webHost } from './webContext';
+import { fetchWebPages } from './batchWebRead';
 import { readAgentFile } from './agentFileRead';
 import { readFilesTool } from './batchFileRead';
 import { gitStatus, gitCommit, gitPush, gitInit, gitRemoteOperation, gitDiff, gitDiscardFile, gitStageFile, gitFileListReport, gitBranchListReport, gitCommitListReport } from './git';
@@ -152,7 +152,8 @@ export function isReadOnlyTool(name: string): boolean {
 }
 
 export function isReadOnlyCall(call: ToolCall): boolean {
-  if (call.name === 'computer_use' || call.name === 'web_view') return call.arguments.action === 'observe';
+  if (call.name === 'web_view') return ['search', 'navigate', 'compare', 'observe', 'scroll', 'back', 'reload', 'close'].includes(call.arguments.action);
+  if (call.name === 'computer_use') return call.arguments.action === 'observe';
   if (call.name === 'rename_symbol') return call.arguments.dry_run === true;
   if (call.name === 'dispatch_subagents') return Array.isArray(call.arguments.tasks)
     && call.arguments.tasks.every(task => !task?.paths?.length);
@@ -185,7 +186,7 @@ export function describeTool(tool: ToolCall): string {
     case 'read_knowledge': return '读取项目知识 ' + path;
     case 'write_knowledge': return '确认保存长期知识「' + String(tool.arguments.title ?? '') + '」';
     case 'read_tool_output': return '读取完整工具输出';
-    case 'web_fetch': return `抓取网页 ${webHost(tool.arguments.url)}`;
+    case 'web_fetch': return activityToolLabel(tool);
     case 'dispatch_subagents': return `分发只读子任务（${Array.isArray(tool.arguments?.tasks) ? tool.arguments.tasks.length : 0}项）`;
     case 'review_changes': return '独立审查当前工作区变更';
     case 'read_file': return `读取文件 ${path}`;
@@ -251,7 +252,7 @@ export function describeTool(tool: ToolCall): string {
 /**
  * 执行工具调用
  */
-type ToolExecutionContext = { automaticChoices?: boolean; onActionPrompt?: (prompt: ActionPrompt) => Promise<string | undefined>; executionMode?: NativeExecutionMode; workspacePath?: string; sessionId?: string; signal?: AbortSignal; toolResultCache?: ToolResultCache; generationApproval?: GenerationPlan; knowledgeApproval?: KnowledgeWritePlan; onBatchProgress?: (progress: BatchProgress) => void; dispatchSubAgents?: (tasks: unknown) => Promise<ToolResult>; runReview?: (focus?: string) => Promise<ToolResult>;
+type ToolExecutionContext = { webActor?: string; automaticChoices?: boolean; onActionPrompt?: (prompt: ActionPrompt) => Promise<string | undefined>; executionMode?: NativeExecutionMode; workspacePath?: string; sessionId?: string; signal?: AbortSignal; toolResultCache?: ToolResultCache; generationApproval?: GenerationPlan; knowledgeApproval?: KnowledgeWritePlan; onBatchProgress?: (progress: BatchProgress) => void; dispatchSubAgents?: (tasks: unknown) => Promise<ToolResult>; runReview?: (focus?: string) => Promise<ToolResult>;
   /** 调用方负责在中断后记录宿主已返回的回执，并终止工具循环。 */
   preserveInterruptedReceipt?: boolean;
   pushApproval?: BoundPushPlan;
@@ -375,7 +376,7 @@ export async function executeTool(tool: ToolCall, context: ToolExecutionContext 
 async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext & { hostCommandEnvironment?: Record<string, string>;hostOperationId?:string }): Promise<ToolResult> {
   context.signal?.throwIfAborted();
   try {
-    if (context.toolResultCache?.matchesWorkspace(context.workspacePath)) {
+    if (tool.name !== 'web_view' && context.toolResultCache?.matchesWorkspace(context.workspacePath)) {
       const cache = context.toolResultCache;
       if (!isReadOnlyCall(tool) || ['dispatch_subagents', 'review_changes'].includes(tool.name)) cache.clear();
       return await cache.execute(tool, context.signal, () => executeToolInternal(tool, { ...context, toolResultCache: undefined }));
@@ -388,7 +389,7 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
       case 'remove_empty_dir':
         await removeEmptyDir(tool.arguments.path, workspacePath, context.signal, executionMode);
         return { success: true, changed: true, result: `已删除空目录：${tool.arguments.path}；没有递归删除内容` };
-      case 'web_view': return operateWebView(tool.arguments, context.sessionId, context.signal);
+      case 'web_view': return operateWebView(tool.arguments, context.sessionId, context.signal, context.webActor);
       case 'computer_use': return operateComputer(tool.arguments, executionMode, context.signal);
       case 'read_subagent_candidate': {
         if (!workspacePath) throw new Error('读取候选需要明确项目');
@@ -425,7 +426,7 @@ async function executeToolInternal(tool: ToolCall, context: ToolExecutionContext
       case 'review_changes':
         if (!context.runReview) return { success: false, error: '当前执行上下文未授权独立审查' };
         return await context.runReview(typeof tool.arguments.focus === 'string' ? tool.arguments.focus : undefined);
-      case 'web_fetch': return { success: true, result: await readWebContext(tool.arguments.url, context.signal, tool.arguments.max_chars) };
+      case 'web_fetch': return await fetchWebPages(tool.arguments, context.signal);
       // 文件系统工具
       case 'read_file':
         return { success: true, result: await readAgentFile(tool.arguments, { workspacePath, executionMode, signal: context.signal }) };

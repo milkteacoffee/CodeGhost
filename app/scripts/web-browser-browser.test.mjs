@@ -189,7 +189,8 @@ try {
     await page.evaluate(() => { window.__webIpc.installed = [
       { id: 'edge', name: 'Microsoft Edge', path: 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', source: 'system' },
       { id: 'chrome', name: 'Google Chrome', path: 'D:/工具 空格/chrome.exe', source: 'registry' }]; });
-    await page.getByRole('button', { name: '识别并配置网页浏览器' }).click(); await dialog().getByRole('radio', { name: /系统默认浏览器/ }).waitFor();
+    await page.getByRole('group', { name: '成果网页浏览器' }).getByRole('button', { name: '配置浏览器', exact: true }).click();
+    await dialog().getByRole('radio', { name: /系统默认浏览器/ }).waitFor();
     await dialog().getByRole('radio', { name: /Google Chrome/ }).check();
     await dialog().getByRole('radio', { name: /系统默认浏览器/ }).check();
     await page.evaluate(() => { document.getElementById('app').dataset.theme = 'light'; }); await capture('confirmation-light');

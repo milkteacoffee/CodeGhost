@@ -359,6 +359,9 @@ const TOOL_LABELS: Record<string, string> = {
 export function activityToolLabel(tool: ActivityTool): string {
   if (tool.name === 'web_view') {
     switch (tool.arguments.action) {
+      case 'compare': return '对比网页';
+      case 'reload': return '刷新网页';
+      case 'close': return '关闭检索标签';
       case 'search': return '搜索网页';
       case 'navigate': return '打开网页 ' + webHost(tool.arguments.url);
       case 'scroll': return '网页翻页';
@@ -366,7 +369,8 @@ export function activityToolLabel(tool: ActivityTool): string {
       default: return '查看网页';
     }
   }
-  if (tool.name === 'web_fetch') return `抓取网页 ${webHost(tool.arguments.url)}`;
+  if (tool.name === 'web_fetch') return Array.isArray(tool.arguments.urls)
+    ? `并行读取 ${tool.arguments.urls.length} 个网页` : `抓取网页 ${webHost(tool.arguments.url)}`;
   const label = TOOL_LABELS[tool.name] || cleanActivityText(tool.name, 64);
   // 不复制命令参数、源码、标准输出或原始错误，避免活动记录额外留存凭据。
   return tool.name === 'exec_command' && typeof tool.arguments.cmd === 'string' && /^[\w.-]{1,64}$/.test(tool.arguments.cmd) ? `${label} · ${tool.arguments.cmd}` : label;
@@ -376,6 +380,7 @@ export function toolActivity(tool: { name: string; arguments: Record<string, unk
   const file = typeof tool.arguments.path === 'string'
     ? cleanActivityText(tool.arguments.path) : undefined;
   if (verification) return { phase: 'verifying', detail: '正在执行项目验证' };
+  if (tool.name === 'web_fetch') return { phase: 'reading', detail: activityToolLabel(tool) };
   if (tool.name === 'action_prompt') return { phase: 'thinking', detail: '正在处理方案选择' };
   if (tool.name === 'write_knowledge') return { phase: 'coding', detail: '正在保存已确认的长期知识', file };
   if (['search_knowledge', 'read_knowledge'].includes(tool.name)) return { phase: 'reading', detail: '正在查阅项目知识', file };

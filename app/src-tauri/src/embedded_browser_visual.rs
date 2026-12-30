@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 #[path = "embedded_browser_visual_windows.rs"]
 mod native;
 
+#[cfg(windows)]
+pub(crate) use native::rendering;
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Direction {
@@ -31,12 +34,24 @@ pub struct VisualRequest {
 impl VisualRequest {
     fn check(&self, protected: Option<&str>) -> Result<(), String> {
         check_owner(&self.owner)?;
+        if !self.owner.starts_with("agent-") {
+            return Err("视觉检索仅可读取专用的 Agent 标签页".into());
+        }
         website_url(&self.url, protected)?;
         match (&self.action, self.direction) {
             (Action::Observe, None) | (Action::Scroll, Some(_)) => Ok(()),
             _ => Err("仅翻页操作需要指定向上或向下".into()),
         }
     }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Diagnostics {
+    viewport_width: u32,
+    viewport_height: u32,
+    overflow_x: bool,
+    broken_images: u32,
 }
 
 #[derive(Serialize)]
@@ -47,6 +62,8 @@ pub struct VisualResult {
     height: u32,
     url: String,
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diagnostics: Option<Diagnostics>,
 }
 
 #[tauri::command]

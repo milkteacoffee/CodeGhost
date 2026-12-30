@@ -61,7 +61,11 @@ fn capture_to(app: &AppHandle, path: std::ffi::OsString) {
                 StructuredStorage::CreateStreamOnHGlobal, STATFLAG_NONAME, STREAM_SEEK_SET,
             };
             let core = SESSION
-                .with_borrow(|slot| slot.as_ref().and_then(|session| session.core.clone()))
+                .with_borrow(|slot| {
+                    slot.values()
+                        .find(|tab| tab.snapshot.visible)
+                        .and_then(|session| session.core.clone())
+                })
                 .unwrap();
             let stream = CreateStreamOnHGlobal(Default::default(), true).unwrap();
             let captured = stream.clone();
@@ -114,7 +118,11 @@ pub(super) fn assert_native_surface_visible(app: &AppHandle) {
             let mut parent = HWND::default();
             platform.controller().ParentWindow(&mut parent).unwrap();
             let bounds = SESSION
-                .with_borrow(|slot| slot.as_ref().and_then(|session| session.bounds.clone()))
+                .with_borrow(|slot| {
+                    slot.values()
+                        .find(|tab| tab.snapshot.visible)
+                        .and_then(|session| session.bounds.clone())
+                })
                 .unwrap();
             let target = ChildWindowFromPointEx(
                 parent.0,
@@ -160,6 +168,10 @@ pub(super) fn fixture_server() -> (String, Arc<AtomicBool>, thread::JoinHandle<(
             let request = String::from_utf8_lossy(&buffer[..count]);
             let target = request.split_whitespace().nth(1).unwrap_or("/");
             if target == "/broken" { continue; }
+            if target == "/outside-origin" {
+                let _ = stream.write_all(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/outside\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                continue;
+            }
             if target == "/delayed.svg" {
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs(3));
@@ -277,7 +289,20 @@ pub(super) fn until(
     }
 }
 
+pub(super) fn evaluate_for(app: &AppHandle, owner: &str, script: &str) -> serde_json::Value {
+    evaluate_page(app, script, true, Some(owner.to_owned()))
+}
+
 pub(super) fn evaluate(app: &AppHandle, script: &str, guest: bool) -> serde_json::Value {
+    evaluate_page(app, script, guest, None)
+}
+
+fn evaluate_page(
+    app: &AppHandle,
+    script: &str,
+    guest: bool,
+    owner: Option<String>,
+) -> serde_json::Value {
     let (sender, receiver) = std::sync::mpsc::channel();
     let script = script.to_string();
     app.get_webview_window("main")
@@ -285,7 +310,14 @@ pub(super) fn evaluate(app: &AppHandle, script: &str, guest: bool) -> serde_json
         .with_webview(move |platform| unsafe {
             let core = if guest {
                 SESSION
-                    .with_borrow(|slot| slot.as_ref().and_then(|session| session.core.clone()))
+                    .with_borrow(|slot| {
+                        let tab = match &owner {
+                            Some(owner) => slot.get(owner),
+                            None if slot.len() == 1 => slot.values().next(),
+                            None => slot.values().find(|tab| tab.snapshot.visible),
+                        };
+                        tab.and_then(|session| session.core.clone())
+                    })
                     .unwrap()
             } else {
                 platform.controller().CoreWebView2().unwrap()

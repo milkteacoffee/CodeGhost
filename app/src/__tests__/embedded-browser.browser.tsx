@@ -10,23 +10,38 @@ import '../design.css';
 interface VisualRequest {
   owner: string; url: string; action: 'observe' | 'scroll'; direction?: 'up' | 'down';
 }
+const tabs = new Map<string, { state: ReturnType<typeof emptyBrowserSnapshot>; history: string[]; index: number }>();
+const handlers = new Map<number, (event: { payload: unknown }) => void>();
+const shortcutIds = new Set<number>();
+let nextHandler = 1;
 const fixture = {
-  calls: [] as BrowserRequest[], state: emptyBrowserSnapshot(), history: [] as string[], index: -1,
-  visuals: [] as VisualRequest[], operateWebView, sessionId: '', holdFrame: false, releaseFrame: undefined as (() => void) | undefined,
+  calls: [] as BrowserRequest[], tabs,
+  get state() { return Array.from(tabs.values()).find(tab => tab.state.visible)?.state ?? emptyBrowserSnapshot(); },
+  shortcut(owner: string, action: string) {
+    for (const id of shortcutIds) handlers.get(id)?.({ payload: { owner, action } });
+  },
+  visuals: [] as VisualRequest[], images: new Map<string, string>(), operateWebView, sessionId: '',
+  holdFrame: false, releaseFrame: undefined as (() => void) | undefined,
   failNext: '', failures: [] as string[], complete: true, documentReady: false, fastTimeout: false, unsupported: false,
   change: (_values: { active?: boolean; mounted?: boolean; dialog?: boolean; menu?: boolean; width?: number; sessionId?: string }) => {},
 };
 const originalTimeout = window.setTimeout.bind(window);
 window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
   originalTimeout(handler, timeout === 30_000 && fixture.fastTimeout ? 50 : timeout, ...args)) as typeof window.setTimeout;
-const invoke = async (command: string, args: { request?: BrowserRequest | VisualRequest } = {}) => {
+const invoke = async (command: string, args: { request?: BrowserRequest | VisualRequest; event?: string; handler?: number } = {}) => {
+  if (command === 'plugin:event|listen' && args.handler) {
+    if (args.event === 'embedded-browser-shortcut') shortcutIds.add(args.handler);
+    return args.handler;
+  }
+  if (command === 'plugin:event|unlisten') return;
   if (command === 'persistent_kv_get') { return null; }
   if (command === 'persistent_kv_list') { return []; }
   if (command === 'persistent_kv_set' || command === 'persistent_kv_migrate_secrets') { return null; }
   if (command === 'embedded_browser_visual' && args.request && (args.request.action === 'observe' || args.request.action === 'scroll')) {
     const request = args.request;
     fixture.visuals.push(request);
-    if (!fixture.state.visible || fixture.state.owner !== request.owner || fixture.state.url !== request.url) {
+    const tab = tabs.get(request.owner);
+    if (!tab || !request.owner.startsWith('agent-') || tab.state.url !== request.url) {
       throw new Error('Unexpected synthetic browser owner, visibility or URL');
     }
     if (fixture.holdFrame) {
@@ -36,8 +51,13 @@ const invoke = async (command: string, args: { request?: BrowserRequest | Visual
     }
     const canvas = document.createElement('canvas');
     canvas.width = 32; canvas.height = 24;
-    canvas.getContext('2d')!.fillRect(0, 0, 32, 24);
-    return { imageBase64: canvas.toDataURL().split(',')[1], width: canvas.width, height: canvas.height,
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'rgb(' + fixture.images.size + ', 0, 0)';
+    context.fillRect(0, 0, 32, 24);
+    const image = canvas.toDataURL();
+    fixture.images.set(request.url, image);
+    return { imageBase64: image.split(',')[1], width: canvas.width, height: canvas.height,
+      diagnostics: { viewportWidth: 420, viewportHeight: 700, brokenImages: 1, overflowX: false },
       url: request.url, title: '合成网页标题' };
   }
   if (command !== 'embedded_browser_command' || !args.request || args.request.action === 'observe' || args.request.action === 'scroll') {
@@ -48,25 +68,40 @@ const invoke = async (command: string, args: { request?: BrowserRequest | Visual
   if (queuedFailure) { fixture.failures.shift(); }
   if (fixture.failNext === request.action || queuedFailure) { fixture.failNext = ''; throw new Error('synthetic-only failure /private/no-leak'); }
   if (request.action === 'external') { return emptyBrowserSnapshot(request.owner); }
+  if (request.action === 'close') {
+    tabs.delete(request.owner);
+    return emptyBrowserSnapshot(request.owner);
+  }
+  let tab = tabs.get(request.owner);
+  if (!tab) {
+    if (request.action !== 'navigate') return emptyBrowserSnapshot(request.owner);
+    tab = { state: emptyBrowserSnapshot(request.owner), history: [], index: -1 };
+    tabs.set(request.owner, tab);
+  }
+  const { state, history } = tab;
   if (request.action === 'navigate') {
-    fixture.state = { ...emptyBrowserSnapshot(request.owner), url: request.url!, phase: fixture.documentReady ? 'interactive' : 'loading' };
-    fixture.history.splice(fixture.index + 1); fixture.history.push(request.url!); fixture.index++;
-  } else if (request.action === 'close') {
-    fixture.state = emptyBrowserSnapshot(request.owner); fixture.history = []; fixture.index = -1;
-  } else if (request.action === 'layout' && fixture.state.url) {
-    fixture.state.visible = Boolean(request.visible);
-    if (fixture.complete && fixture.state.phase === 'loading') {
-      fixture.state.phase = 'ready'; fixture.state.title = '本地网站 · 合成导航状态';
+    Object.assign(state, { url: request.url!, title: '', notice: null, popupUrl: null, phase: fixture.documentReady ? 'interactive' : 'loading' });
+    history.splice(tab.index + 1); history.push(request.url!); tab.index++;
+  } else if (request.action === 'layout' || request.action === 'snapshot') {
+    if (fixture.complete && state.phase === 'loading') {
+      state.phase = 'ready'; state.title = new URL(state.url).host;
     }
   } else if (request.action === 'back' || request.action === 'forward') {
-    fixture.index += request.action === 'back' ? -1 : 1; fixture.state.url = fixture.history[fixture.index];
-    fixture.state.phase = 'ready';
-  } else if (request.action === 'stop') { fixture.state.phase = 'stopped'; }
-  else if (request.action === 'reload') { fixture.state.phase = 'loading'; fixture.state.notice = null; }
-  fixture.state.canGoBack = fixture.index > 0; fixture.state.canGoForward = fixture.index < fixture.history.length - 1;
-  return { ...fixture.state };
+    tab.index += request.action === 'back' ? -1 : 1; state.url = history[tab.index];
+    state.phase = 'ready'; state.title = new URL(state.url).host;
+  } else if (request.action === 'stop') { state.phase = 'stopped'; }
+  else if (request.action === 'reload') { state.phase = 'loading'; state.notice = null; }
+  if (request.visible !== undefined) {
+    if (request.visible) for (const other of tabs.values()) other.state.visible = false;
+    state.visible = request.visible;
+  }
+  state.canGoBack = tab.index > 0; state.canGoForward = tab.index < history.length - 1;
+  return { ...state };
 };
-Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke, transformCallback: () => 1 }, __embeddedBrowserFixture: fixture });
+Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: { invoke, transformCallback(callback: (event: { payload: unknown }) => void) {
+  const id = nextHandler++; handlers.set(id, callback); return id;
+} }, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener(_event: string, id: number) { shortcutIds.delete(id); handlers.delete(id); } },
+  __embeddedBrowserFixture: fixture });
 export function Fixture() {
   const dispatch = useAppDispatch();
   const sessionId = useAppSelector(state => state.sessionId);

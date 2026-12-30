@@ -2,6 +2,7 @@ import type { AgentOptions, AgentRunResult } from './agent';
 import { SubAgentScheduler, type SubAgentTask } from './subAgents';
 import { SUB_AGENT_DISPATCH_TOOL } from './toolSchemas';
 import { subAgentModelOptions } from './subAgentRouting';
+import { getModelCapabilities } from './providerCapability';
 import { validPlanPath } from './planContracts';
 import { composeProfileInstruction, effectiveSubAgentRounds, findSubAgentPreset, intersectProfileTools, resolveSubAgentProfile, type ResolvedProfile } from './subAgentProfiles';
 import { MAX_SUB_AGENT_TASK_PATHS, MAX_SUB_AGENT_WRITE_PARALLEL, SUB_AGENT_READ_TOOLS, SUB_AGENT_WRITE_TOOLS, subAgentToolset } from './subAgentTools';
@@ -14,7 +15,22 @@ import { parseGitStopFailure, type StopFailureContext } from './executionFailure
 import { subAgentFailureSummary } from './subAgentFailure';
 import { DEFAULT_SUB_AGENT_PARALLEL, DEFAULT_SUB_AGENT_WRITE_PARALLEL, subAgentRecovery } from './subAgentRecovery';
 
-/** 分发子任务：省略 paths 的任务只读，声明 paths 的任务可在所列文件内改写。 */
+// 网页视觉授权只能由本轮主任务临时授予。不要将 web_view 放入通用只读白名单，
+// 否则审查、Hook 和已过期的嵌套调研也可能得到网页访问能力。
+function delegatedTools(parent: AgentOptions, write: boolean, profile?: ResolvedProfile, routed?: Partial<AgentOptions>) {
+  const tools = intersectProfileTools(profile, write, parent.allowedTools);
+  if (write || parent.isSubAgent || parent.subAgentDepth || parent.readOnlySubAgent || parent.hostReadOnly
+    || parent.interactionMode === 'chat' || parent.mode === 'plan' || parent.retryPlan
+    || (profile && profile.profileId !== 'research') || !parent.webDelegation?.()
+    || (parent.allowedTools?.length && !parent.allowedTools.includes('web_view'))) return tools;
+  const route = routed ?? subAgentModelOptions(parent, false, profile);
+  const providerId = route.providerId ?? parent.providerId;
+  if (providerId === parent.providerId && getModelCapabilities({ providerId, model: route.model ?? parent.model }).vision === true) {
+    tools.push('web_view');
+  }
+  return tools;
+}
+
 /**
  * 收紧子任务选项。write 为 true 表示该子任务声明了要改写的文件。
  * 权限只降不升：父任务只读时不允许派生写子任务。
@@ -22,14 +38,16 @@ import { DEFAULT_SUB_AGENT_PARALLEL, DEFAULT_SUB_AGENT_WRITE_PARALLEL, subAgentR
  */
 export function restrictSubAgentOptions(options: AgentOptions, write = false, profile?: ResolvedProfile): AgentOptions {
   if (write && options.readOnlySubAgent) throw new Error('只读父任务不能分发写子任务');
-  const allowedTools = intersectProfileTools(profile, write, options.allowedTools);
+  const routed = subAgentModelOptions(options, write, profile);
+  const allowedTools = delegatedTools(options, write, profile, routed);
   const depth = subAgentDepth(options.subAgentDepth) + 1;
   if (depth > MAX_SUB_AGENT_DEPTH) throw new Error('已达到子任务深度上限2');
   if (depth < MAX_SUB_AGENT_DEPTH && (!options.allowedTools?.length || options.allowedTools.includes('dispatch_subagents'))
     && (!profile?.tools?.length || profile.tools.includes('dispatch_subagents'))) allowedTools.push('dispatch_subagents');
   if (!allowedTools.length) throw new Error('父 Agent 未授权任何可分发的子任务工具');
-  const routed = subAgentModelOptions(options, write, profile);
-  return { ...options, ...(routed ? routed : {}),
+  return { ...options, ...routed,
+    webActor: allowedTools.includes('web_view') ? crypto.randomUUID() : undefined,
+    webDelegation: allowedTools.includes('web_view') ? options.webDelegation : undefined,
     usagePurpose: 'subagent',
     readOnlySubAgent: !write, isSubAgent: true, subAgentDepth: depth, allowedTools,
     mode: write ? options.mode || 'autoedit' : 'autoedit', retryPlan: undefined, continuationState: undefined, onContinuationState: undefined, subAgentAttempts: 1,
@@ -90,7 +108,7 @@ async function runDispatch(
   for (const task of parsed) {
     const profile = resolveSubAgentProfile(task.agentProfileId);
     const write = Boolean(task.paths?.length);
-    if (profile && !intersectProfileTools(profile, write, parent.allowedTools).length) throw new Error(`子任务档位 ${profile.name} 在当前授权下没有可用工具`);
+    if (profile && !delegatedTools(parent, write, profile).length) throw new Error(`子任务档位 ${profile.name} 在当前授权下没有可用工具`);
     if (profile && write && findSubAgentPreset(profile.profileId!)?.writes === false) throw new Error(`只读档位 ${profile.name} 不能用于写子任务`);
     profiles.set(task.id, profile);
   }

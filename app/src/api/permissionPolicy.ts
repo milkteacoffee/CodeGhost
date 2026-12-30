@@ -186,6 +186,7 @@ export interface ToolCallShape {
   path?: string;
   paths?: string[];
   url?: string;
+  urls?: string[];
 }
 
 export function matchRule(rule: PermissionRule, call: ToolCallShape): boolean {
@@ -231,8 +232,10 @@ export interface PolicyEvaluation {
  * deny 不受任何模式影响；ask 在 fullauto 下依然要求确认。
  */
 export function evaluatePolicy(policy: PermissionPolicy, call: ToolCallShape): PolicyEvaluation {
-  if (call.name === 'read_files' && call.paths?.length) {
-    const verdicts = call.paths.map(path => evaluatePolicy(policy, { ...call, path, paths: undefined }));
+  const items = call.name === 'read_files' ? call.paths?.map(path => ({ ...call, path, paths: undefined }))
+    : call.urls?.map(url => ({ ...call, url, urls: undefined }));
+  if (items?.length) {
+    const verdicts = items.map(item => evaluatePolicy(policy, item));
     return verdicts.find(verdict => verdict.decision === 'deny')
       ?? verdicts.find(verdict => verdict.bucket === 'ask')
       ?? verdicts.find(verdict => verdict.decision !== 'allow') ?? verdicts[0];
@@ -288,6 +291,10 @@ export function callShape(name: string, args: Record<string, unknown> | undefine
   if (path) shape.path = path;
   const url = firstString(args, ['url', 'endpoint', 'uri']);
   if (url) shape.url = url;
+  if ((name === 'web_fetch' || name === 'web_view') && Array.isArray(args.urls)) {
+    shape.urls = args.urls.filter(item => typeof item === 'string');
+    if (url) shape.urls.push(url);
+  }
   return shape;
 }
 

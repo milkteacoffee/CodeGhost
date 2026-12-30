@@ -9,7 +9,7 @@ fn accepted(value: Value) -> bool {
 #[test]
 fn restricts_operations_to_observe_and_fixed_vertical_scroll() {
     let mut request =
-        json!({"owner":"test-owner", "url":"https://example.com/", "action":"observe"});
+        json!({"owner":"agent-test-owner", "url":"https://example.com/", "action":"observe"});
     assert!(accepted(request.clone()));
     request["direction"] = json!("up");
     assert!(!accepted(request.clone()));
@@ -32,7 +32,7 @@ fn restricts_operations_to_observe_and_fixed_vertical_scroll() {
 
 #[test]
 fn requires_valid_owner_and_exact_website_address() {
-    let mut request = json!({"owner":"test-owner", "action":"observe"});
+    let mut request = json!({"owner":"agent-test-owner", "action":"observe"});
     assert!(!accepted(request.clone()));
     for url in [
         "",
@@ -44,6 +44,14 @@ fn requires_valid_owner_and_exact_website_address() {
         assert!(!accepted(request.clone()));
     }
     request["url"] = json!("https://example.com/");
-    request["owner"] = json!("x");
-    assert!(!accepted(request));
+    for owner in [
+        "x",
+        "user-test-owner",
+        "agent",
+        "fake-agent-owner",
+        "agent-../user",
+    ] {
+        request["owner"] = json!(owner);
+        assert!(!accepted(request.clone()));
+    }
 }

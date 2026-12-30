@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chatContentToText, toAnthropicContent } from '../api/chat';
 import { extractExplicitHttpsUrls, formatWebContexts, htmlToReadableText, validateWebContextUrl } from '../api/webContext';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_TOTAL_BYTES, MAX_IMAGE_ATTACHMENT_BYTES, readAttachmentBlob, validateAttachments } from '../api/attachments';
+import { buildUserContentWithAttachments } from '../api/attachmentContent';
 
 const parts = [
   { type: 'text' as const, text: '分析截图' },
@@ -45,6 +46,11 @@ await assert.rejects(() => readAttachmentBlob(new Blob([new Uint8Array(MAX_IMAGE
 const chatSource = (await import('node:fs')).readFileSync(new URL('../components/Chat.tsx', import.meta.url), 'utf8');
 assert(chatSource.includes('onDragDropEvent') && chatSource.includes('onPaste='), '输入框支持原生拖放与剪贴板文件');
 assert(chatSource.includes('attachment-drop-overlay'), '拖放期间展示明确目标区域');
-assert(chatSource.includes("'pdf', 'docx', 'xlsx', 'pptx'") && chatSource.includes('openxmlformats-officedocument'), '文件选择器与上下文标记支持 PDF、DOCX、XLSX、PPTX 本地解析');
+assert(chatSource.includes("'pdf', 'docx', 'xlsx', 'pptx'"), '文件选择器支持 PDF、DOCX、XLSX、PPTX');
+for (const mime of ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']) {
+  const content = buildUserContentWithAttachments('阅读', [{ ...droppedText, mime }]);
+  assert.match(chatContentToText(content), /extracted="true" security="untrusted-reference-only"/, mime);
+}
 
 console.log('attachments/web context smoke: passed');

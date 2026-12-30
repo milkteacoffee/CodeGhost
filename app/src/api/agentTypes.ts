@@ -94,6 +94,9 @@ export interface AgentOptions {
   subAgentBudget?: SubAgentBudget;
   subAgentExecutionBudget?: { maximumMs: number; maximumCommits: number };
   subAgentPaths?: string[];
+  /** 宿主为一级只读调研分配的浏览身份，绑定派发时的面板授权，不向模型开放。 */
+  webActor?: string;
+  webDelegation?: () => boolean;
   isolatedSubAgent?: boolean;
   subAgentVerificationAllowed?: boolean;
   onBatchProgress?: (progress: BatchProgress) => void;

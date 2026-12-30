@@ -34,7 +34,7 @@ export const SUB_AGENT_PROFILE_PRESETS: readonly SubAgentProfilePreset[] = [
     id: 'research',
     name: '代码调研',
     description: '只读梳理实现与依赖关系，产出带文件:行号的事实清单',
-    instructionPrefix: '你是轻量资料调研子 Agent。只读文件、本地知识和获准的联网搜索。只返回必要结论、来源位置或链接及未确认项，不复制完整正文；缺少搜索配置时明确说明。',
+    instructionPrefix: '你是轻量资料调研子 Agent。只读文件、本地知识和获准的联网搜索。优先批量读取正文，动态内容或布局可用本轮获准的 web_view 在独立标签查看。只返回必要结论、来源位置或链接及未确认项，不复制完整正文；缺少搜索配置时明确说明。',
     tools: [...SUB_AGENT_READ_TOOLS],
     writes: false,
     maxRounds: 4,

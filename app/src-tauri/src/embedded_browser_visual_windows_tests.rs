@@ -6,7 +6,7 @@ fn active_session() -> BrowserSession {
         generation: 1,
         navigation_id: 1,
         snapshot: BrowserSnapshot {
-            owner: "visual-test".into(),
+            owner: "agent-visual-test".into(),
             url: "https://example.test/".into(),
             visible: true,
             phase: BrowserPhase::Interactive,
@@ -24,6 +24,7 @@ fn active_session() -> BrowserSession {
         core: None,
         host: None,
         creation_started: true,
+        activity: Default::default(),
     }
 }
 
@@ -68,6 +69,14 @@ fn requires_a_live_layout_and_active_page() {
         assert!(Page::current(&session).is_err());
     }
     session.snapshot.phase = BrowserPhase::Interactive;
+    session.snapshot.visible = false;
+    assert!(Page::current(&session).is_ok());
+    session.snapshot.owner = "user-tab".into();
+    assert!(Page::current(&session).is_err());
+    session.snapshot.owner = "agent-visual-test".into();
     session.last_layout -= Duration::from_secs(4);
+    assert!(Page::current(&session).is_err());
+    session.last_layout = Instant::now();
+    session.bounds = None;
     assert!(Page::current(&session).is_err());
 }
