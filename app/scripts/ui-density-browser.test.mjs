@@ -88,12 +88,12 @@ try {
   });
   await check('搜索说明按需展开，隐私摘要、检测按钮与开关直接可见', async () => {
     await page.locator('#settings-tab-search').click();
-    await settings.getByText('仅发送关键词，不上传项目文件或模型密钥。', { exact: true }).waitFor();
+    await settings.getByText('仅向官网发送关键词和结果条数，不上传项目文件或模型密钥。', { exact: true }).waitFor();
     assert.ok(await settings.getByRole('button', { name: '检测官网服务', exact: true }).isEnabled());
     const help = settings.locator('.help-details').filter({ hasText: '搜索隐私与服务说明' });
     assert.equal(await help.locator('.help-details-content').isVisible(), false);
-    await help.locator('summary').click();
-    assert.ok(await help.getByText('默认入口不代表上游已上线。', { exact: false }).isVisible());
+    await help.getByRole('button', { name: '搜索隐私与服务说明' }).click();
+    assert.ok(await help.getByText('检测只查询服务状态，不发起搜索。', { exact: false }).isVisible());
     await capture('search-explained');
   });
   await check('诊断与关于保留实际操作，构建信息默认折叠', async () => {

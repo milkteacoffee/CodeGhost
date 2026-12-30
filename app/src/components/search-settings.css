@@ -2,6 +2,8 @@
 .search-service-status { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0; }
 .search-service-status > span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.7; }
 .search-service-status > button { flex-shrink: 0; }
+.search-service-status .search-error { color: var(--danger); }
+.search-official-card .settings-section-head > :last-child { flex-shrink: 0; white-space: nowrap; }
 .search-advanced { margin-top: 20px; }
 .search-advanced > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
 .search-settings .search-hint { font-size: var(--text-caption); color: var(--ink-2); line-height: 1.7; }

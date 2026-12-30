@@ -22,7 +22,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'projects', title: '项目管理', description: '查找本机项目、会话与最近活动，不改变磁盘文件。', icon: Folder, advanced: false },
   { id: 'skills', title: '技能与连接器', description: '查看技能说明、管理启用状态与 MCP 连接配置。', icon: Blocks, advanced: false },
   { id: 'agent', title: '行为与记忆', description: '管理长期规则、项目事实、执行偏好与自动化。', icon: BrainCircuit, advanced: false },
-  { id: 'search', title: '联网搜索', description: '默认使用官方搜索，也可高级配置自己的供应商。', icon: Globe, advanced: false },
+  { id: 'search', title: '联网搜索', description: '检测官方搜索服务或选择自定义搜索供应商。', icon: Globe, advanced: false },
   { id: 'diagnostics', title: '帮助与诊断', description: '检查本机环境与连接问题，按需导出排查报告。', icon: Activity, advanced: false },
   { id: 'feedback', title: '意见反馈', description: '报告功能问题或分享新想法，可附上图片和视频。', icon: MessageSquare, advanced: false },
   { id: 'about', title: '关于', description: '版本信息与更新记录。', icon: Info, advanced: false },

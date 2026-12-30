@@ -170,17 +170,56 @@ test('官网状态不发起上游搜索、不回显任意message、配置就绪�
     assert.equal(init?.body, undefined);
     return Response.json({ code: 0, data: { ready: true, message: 'secret raw body' } });
   };
-  assert.deepEqual(await fetchOfficialSearchStatus(), { ready: true,
-    message: '官网配置已就绪；实际可用性以搜索请求为准。' });
+  assert.deepEqual(await fetchOfficialSearchStatus(), { ready: true, curated: false,
+    message: '官网配置已就绪，实际可用性以搜索请求为准。' });
   globalThis.fetch = async () => Response.json({ code: 0, data: { ready: false,
     error_code: 'SEARCH_NOT_CONFIGURED', message: 'secret' } });
   assert.match((await fetchOfficialSearchStatus()).message, /尚未完成配置/);
-  for (const data of [null, {}, { ready: 'true' }, { ready: false, error_code: 'unknown' }]) {
+  for (const data of [null, {}, { ready: 'true' }, { ready: false, error_code: 'unknown' },
+    { ready: true, error_code: 'SEARCH_DISABLED' }]) {
     globalThis.fetch = async () => Response.json({ code: 0, data });
     await assert.rejects(fetchOfficialSearchStatus(), /状态响应无效/);
   }
   globalThis.fetch = async () => Response.json({ code: 1, error_code: 'SEARCH_DISABLED' }, { status: 503 });
   await assert.rejects(fetchOfficialSearchStatus(), /尚未启用/);
+});
+
+test('自建编程资料库只展示已确认的收录范围和有效统计，空索引不能误报可用', async () => {
+  const status = (data: Record<string, unknown>) => {
+    globalThis.fetch = async () => Response.json({ code: 0, data: {
+      ready: true, error_code: null, scope: 'programming-curated', indexed_pages: 32, active_sources: 2,
+      last_indexed_at: 1_700_000_000, message: 'secret', ...data,
+    } });
+    return fetchOfficialSearchStatus();
+  };
+  assert.deepEqual(await status({}), {
+    ready: true, curated: true, message: '资料库已就绪，已收录 32 页，来自 2 个来源。',
+  });
+  for (const indexed_pages of ['secret', -1, 1.3, 1, undefined]) {
+    assert.equal((await status({ indexed_pages })).message, '资料库已就绪。');
+  }
+  assert.equal((await status({ indexed_pages: 0 })).ready, false);
+  assert.equal((await status({ active_sources: 0 })).ready, false);
+  const empty = await status({ ready: false, error_code: 'SEARCH_NOT_CONFIGURED', indexed_pages: 0 });
+  assert.equal(empty.ready, false);
+  assert.match(empty.message, /资料库暂不可用/);
+  const disabled = await status({ ready: false, error_code: 'SEARCH_DISABLED' });
+  assert.equal(disabled.message, OFFICIAL_SEARCH_ERRORS.SEARCH_DISABLED);
+  assert.equal((await status({ scope: 'unknown' })).curated, false);
+});
+
+test('自建编程资料库兼容原搜索请求和结果，忽略服务端自由文本', async () => {
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, OFFICIAL_SEARCH_ENDPOINT);
+    assert.deepEqual(JSON.parse(String(init?.body)), { query: '公开文档', limit: 5 });
+    return Response.json({ code: 0, data: { scope: 'programming-curated', cached: false, note: 'secret',
+      results: [{ ...hit, scope: 'programming-curated', fetchedAt: 1_700_000_000 }] } });
+  };
+  const result = await webSearch('公开文档');
+  assert.equal(result.hits[0]?.title, hit.title);
+  assert.equal(result.hits[0]?.url, hit.url);
+  assert.equal(result.hits[0]?.snippet, hit.snippet);
+  assert.doesNotMatch(JSON.stringify(result), /secret/);
 });
 
 test('空关键词、过长关键词、非有限条数、关闭状态在发请求前失败', async () => {

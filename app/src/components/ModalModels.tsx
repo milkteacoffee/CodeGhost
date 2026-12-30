@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppSnapshot, useAppState, useAppDispatch, useToast } from '../store/store';
 import { PROVIDERS, providerById } from '../data/providers';
 import { getApiKey, getBailianPlanBaseUrl, getBailianPlanKind, isBailianPlanApiKey, setApiKey } from '../api/keyring';
-import { desktopGatewayPresets, gatewayAddress, openSubscriptionGateway, type SubscriptionGateway } from '../api/subscriptionGateways';
+import { desktopGatewayPresets, gatewayAddress, isUnusedGatewayPlaceholder, openSubscriptionGateway, type SubscriptionGateway } from '../api/subscriptionGateways';
 import { createCustomRelay, getConfiguredModels, getModelHealth, getModelRoutingConfig, getProviderOverride, listCustomRelayIds, removeCustomRelay, saveModelRoutingConfig, saveProviderOverride, getFailureCount, resetProviderFailure, buildModelEndpoint, normalizeModelBaseUrl, getEffectiveProtocol, createRelayGroup, listRelayGroupIds, type ModelProtocol, type ModelPricing, type ModelRouteTarget, type ModelRoutingConfig } from '../api/providerConfig';
 import { I } from './Icons';
 import { SettingTip, TipText, Tooltip } from './Tooltip';
@@ -75,10 +75,6 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
   const [localTab, setLocalTab] = useState(isLocalModelProvider(state.mmProvider));
   const [localBusy, setLocalBusy] = useState(false);
   const [standaloneId, setStandaloneId] = useState('');
-  const retiredGateway = getProviderOverride(getProviderRootId(state.mmProvider)).subscriptionGateway === 'zcode';
-  useEffect(() => {
-    if (retiredGateway) dispatch({ type: 'SET', payload: { mmProvider: 'oneapi' } });
-  }, [retiredGateway, dispatch]);
   const cloudProviderId = isLocalModelProvider(state.mmProvider) ? 'oneapi' : state.mmProvider;
   const [generationDrafts, setGenerationDrafts] = useState<Record<string, ModelGenerationDraft>>({});
   const [keyInput, setKeyInput] = useState('');
@@ -107,6 +103,7 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
   const [addingProvider, setAddingProvider] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState('');
   const [configured, setConfigured] = useState<Record<string, boolean>>({});
+  const [keyPresence, setKeyPresence] = useState<Record<string, boolean>>({});
   const [headerRows, setHeaderRows] = useState<Array<{ key: string; value: string }>>([{ key: '', value: '' }]);
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedModels, setSelectedModels] = useState<string[]>([]);
@@ -173,12 +170,17 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
       const complete = provider.type === 'relay'
         ? hasKey && Boolean((override.baseUrl || '').trim()) && Boolean(getConfiguredModels(provider).length)
         : hasKey && Boolean(getConfiguredModels(provider).length);
-      return [provider.id, complete] as const;
+      return { id: provider.id, complete, hasKey };
     }))
-      .then((entries) => { if (alive) setConfigured(Object.fromEntries(entries)); })
+      .then((entries) => {
+        if (!alive) return;
+        setConfigured(Object.fromEntries(entries.map(entry => [entry.id, entry.complete])));
+        setKeyPresence(Object.fromEntries(entries.map(entry => [entry.id, entry.hasKey])));
+      })
       .catch((error) => {
         if (!alive) return;
         setConfigured({});
+        setKeyPresence({});
         setCredentialScanError(error instanceof Error ? error.message : '系统凭据扫描失败');
       });
     setFailureCounts(Object.fromEntries(allProviders.map((provider) => [provider.id, getFailureCount(provider.id)])));
@@ -266,12 +268,20 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
   });
 
   const official = PROVIDERS.filter((p) => p.type === 'official');
-  const thirdParty = allProviders.filter(provider => provider.type === 'relay'
-    && getProviderOverride(getProviderRootId(provider.id)).subscriptionGateway !== 'zcode');
+  const generationEndpoints = readModelGenerationEndpoints();
+  const isHiddenGateway = (id: string) => {
+    const root = getProviderRootId(id), saved = getProviderOverride(root);
+    return saved.subscriptionGateway === 'zcode'
+      || isUnusedGatewayPlaceholder(root, saved, keyPresence[root], routing, generationEndpoints, state.providerId);
+  };
+  const retiredGateway = isHiddenGateway(state.mmProvider);
+  useEffect(() => {
+    if (retiredGateway) dispatch({ type: 'SET', payload: { mmProvider: 'oneapi' } });
+  }, [retiredGateway, dispatch]);
+  const thirdParty = allProviders.filter(provider => provider.type === 'relay' && !isHiddenGateway(provider.id));
   const relay = thirdParty.filter(provider => getProviderRootId(provider.id) === provider.id);
   const cur = providerById(cloudProviderId);
   const focusReasoning = initialFocus.providerId === cur.id && typeof initialFocus.field === 'object';
-  const generationEndpoints = readModelGenerationEndpoints();
   const standaloneEndpoints = generationEndpoints.filter(endpoint => !endpoint.providerId && !endpoint.managedByModel);
   const standalone = standaloneEndpoints.find(endpoint => endpoint.id === standaloneId);
   const outputProfile = (model: string) => modelOutputProfile(cur.id, model, {
@@ -719,6 +729,7 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
   const changeSource = async (next: typeof source) => {
     if (next === source || localBusy || saving || testing || deletingRef.current) return;
     if (!await autoSave.flush()) return;
+    setAddingProvider(false);
     setCliTab(next === 'cli');
     if (next === 'cli') return;
     setEditingModel(null);
@@ -750,7 +761,7 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
         <div className="mm-connection-toolbar">
           {modelTabs}
           {!quickConnect && <button type="button" className="btn ghost" onClick={() => setEnhancementOpen(true)}><I name="i-gear" size={14} />提示词增强</button>}
-          {!cliTab && (!quickConnect || source === 'third-party') && <button type="button" className="btn ghost mm-add-provider" disabled={localBusy || saving || testing || deleting}
+          {source === 'third-party' && <button type="button" className="btn ghost mm-add-provider" disabled={localBusy || saving || testing || deleting}
             onClick={() => setAddingProvider(true)}><Plus size={14} />添加供应商</button>
           }
           {!cliTab && <AutoSaveIndicator status={autoSave.status} error={autoSave.error} />}
@@ -1154,7 +1165,7 @@ export function ModalModels({ onBeforeLeave, quickConnect = false }: { onBeforeL
           <PromptEnhancementSettingsCard providers={connectedProviders.map(provider => ({ id: provider.id,
           name: getProviderConnectionName(provider.id), models: getConfiguredModels(provider).map(id => ({ id })) }))} />
         </SettingsDrawer>
-        {addingProvider && <ModelFormDialog title="添加供应商" description="选择官方渠道、本地服务，或添加独立的第三方连接。"
+        {source === 'third-party' && addingProvider && <ModelFormDialog title="添加供应商" description="选择官方渠道、本地服务，或添加独立的第三方连接。"
           busy={saving} onClose={() => setAddingProvider(false)}>
           <div className="mm-provider-picker">
             <button className="btn" type="button" disabled={saving || localBusy || testing} onClick={() => void addRelay()}><Plus size={16} />自定义供应商</button>

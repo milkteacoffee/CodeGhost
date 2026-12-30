@@ -61,7 +61,7 @@ assert.equal(changes.length, 0, '切换编辑模型不能修改能力声明');
 assert.match(markup, /id="capability-context"[^>]*value="20"/, '手动上下文覆盖优先于目录值');
 // 目录回退另在回调检查后渲染，避免覆盖此处捕获的真实编辑回调。
 assert.equal((markup.match(/role="combobox"/g) ?? []).length, 5, '能力细项保留五个真实下拉，输出类型统一由模型协议区编辑');
-assert.match(markup, /<button[^>]*aria-expanded="false"[^>]*class="settings-disclosure-trigger"[^>]*><span>模型能做什么<\/span>/, '可访问的折叠按钮默认收起');
+assert.match(markup, /<button[^>]*aria-expanded="false"[^>]*class="settings-disclosure-trigger"[^>]*><span class="cg-setting-glyph" aria-hidden="true"><svg\b.*?<\/svg><\/span><span>模型能做什么<\/span>/, '折叠按钮默认收起且装饰图标不改变可访问名称');
 assert.match(markup, /只有明确不支持时，才会排除该模型。/);
 assert.match(markup, /模型和当前连接都确认支持后，才直接发送录音/);
 for (const [key, label, selected] of [

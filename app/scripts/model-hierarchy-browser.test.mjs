@@ -153,13 +153,18 @@ try {
     const tabs = page.getByRole('group', { name: '模型运行位置', exact: true });
     await tabs.getByRole('button', { name: '官方渠道', exact: true }).click();
     await providers().getByRole('button', { name: /OpenAI/ }).first().waitFor();
+    assert.equal(await page.getByRole('button', { name: '添加供应商', exact: true }).count(), 0);
     await tabs.getByRole('button', { name: '本地直连', exact: true }).click();
     await providers().getByRole('button', { name: /Ollama/ }).waitFor();
+    assert.equal(await page.getByRole('button', { name: '添加供应商', exact: true }).count(), 0);
     await tabs.getByRole('button', { name: '第三方供应商', exact: true }).click();
     await providers().getByRole('button', { name: /界面合成站/ }).click();
     await page.waitForFunction(() => document.querySelector('#model-api-key')?.value === 'synthetic-ui-key');
     await page.getByRole('button', { name: '添加供应商', exact: true }).click();
     await dialog('添加供应商').getByRole('button', { name: 'OpenAI', exact: true }).click();
+    await providers().getByRole('button', { name: /OpenAI/ }).first().waitFor();
+    assert.equal(await page.getByRole('button', { name: '添加供应商', exact: true }).count(), 0);
+    await tabs.getByRole('button', { name: '第三方供应商', exact: true }).click();
     await page.getByRole('button', { name: '添加供应商', exact: true }).click();
     await dialog('添加供应商').getByRole('button', { name: 'Ollama', exact: true }).click();
     await tabs.getByRole('button', { name: '第三方供应商', exact: true }).click();
@@ -204,7 +209,7 @@ try {
     await summary.getByRole('status').filter({ hasText: '尚未验证' }).waitFor();
     assert.equal(await summary.getByText('独立执行证据', { exact: true }).count(), 0);
     await summary.locator('summary').click(); await summary.getByText('独立执行证据', { exact: true }).waitFor();
-    await summary.getByRole('button', { name: '准备继续处理', exact: true }).click();
+    await summary.getByRole('button', { name: '准备检查', exact: true }).click();
     assert.equal(await page.evaluate(() => window.__hierarchy.operations.filter(value => value === 'prepare').length), 1);
     assert.equal(await page.evaluate(() => window.__hierarchy.network), 0);
   });

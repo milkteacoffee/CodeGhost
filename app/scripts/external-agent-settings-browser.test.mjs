@@ -112,11 +112,11 @@ try {
     await page.getByRole('button', { name: 'GitHub Copilot', exact: true }).click();
     await page.getByRole('textbox', { name: 'CLI 模型 ID' }).waitFor();
     if (!ide) await page.getByRole('button', { name: '第三方供应商', exact: true }).click();
-    for (const name of ['TRAE', '其他订阅网关', 'Cockpit Tools']) {
+    for (const name of ide ? ['TRAE', '其他订阅网关', 'Cockpit Tools'] : ['TRAE', 'Cockpit Tools']) {
       await page.getByRole('button', { name: ide ? name + ' 订阅网关' : name, exact: true }).waitFor();
     }
     if (!ide) {
-      assert.equal(await page.locator('.mm-provider-list').getByText(/ZCode/).count(), 0);
+      assert.equal(await page.locator('.mm-provider-list').getByText(/ZCode|其他订阅网关/).count(), 0);
       assert.deepEqual(await page.evaluate(() => window.__externalFixture.catalogs), []);
     }
     for (const theme of ['dark', 'light']) {

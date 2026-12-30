@@ -40,9 +40,17 @@ test('联网搜索保留开关、主动检测与显式隐私摘要，不默认�
   assert.match(html, /开启联网搜索/);
   assert.match(html, /官网服务待检测/);
   assert.match(html, /检测官网服务/);
-  assert.match(html, /仅发送关键词，不上传项目文件或模型密钥/);
+  assert.match(html, /仅向官网发送关键词和结果条数，不上传项目文件或模型密钥/);
   assert.match(html, /搜索隐私与服务说明/);
-  assert.match(html, /默认入口不代表上游已上线/);
+  assert.match(html, /自建编程资料库仅覆盖已收录内容/);
+  assert.match(html, /检测只查询服务状态，不发起搜索/);
+  assert.match(html, /旧版服务可能将查询转交外部搜索服务/);
+  assert.doesNotMatch(html, /上游|已就绪|官方搜索（默认）/);
+  const disabled = renderToStaticMarkup(createElement(SearchSettings, {
+    settings: { ...getAgentSettings(), webSearchEnabled: false }, onChange: () => undefined,
+  }));
+  assert.match(disabled, /已关闭/);
+  assert.doesNotMatch(disabled, /已选择|当前使用/);
 });
 
 test('模型计价保留可编辑单价及费用警示，公式按需解释', () => {

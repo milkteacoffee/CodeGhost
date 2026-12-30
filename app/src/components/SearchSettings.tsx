@@ -3,7 +3,7 @@ import { Switch } from './ui/Switch';
 import { useEffect, useState } from 'react';
 import { HelpDetails } from './HelpDetails';
 import type { AgentSettings } from '../api/agentSettings';
-import { fetchOfficialSearchStatus } from '../api/officialSearch';
+import { fetchOfficialSearchStatus, type OfficialSearchStatus } from '../api/officialSearch';
 import { SEARCH_PROVIDER_PRESETS } from '../api/webSearch';
 import './search-settings.css';
 
@@ -14,42 +14,52 @@ interface SearchSettingsProps {
 
 export function SearchSettings({ settings, onChange }: SearchSettingsProps) {
   const [checking, setChecking] = useState(false);
-  const [status, setStatus] = useState('官网服务待检测');
+  const [status, setStatus] = useState<OfficialSearchStatus | null>(null);
   const [request, setRequest] = useState<AbortController | null>(null);
   useEffect(() => () => request?.abort(), [request]);
   const preset = SEARCH_PROVIDER_PRESETS.find(item => item.id === settings.webSearchProvider)
     ?? SEARCH_PROVIDER_PRESETS[0];
   const official = preset.id === 'official';
+  const scope = status?.curated ? '自建编程资料库仅检索已收录的公开资料。'
+    : status ? '官网未确认搜索范围，查询可能转交外部搜索服务。'
+    : '自建编程资料库仅覆盖已收录内容，当前范围待检测。';
   const check = async () => {
     const controller = new AbortController();
     setRequest(controller);
     setChecking(true);
+    setStatus(null);
     try {
       const result = await fetchOfficialSearchStatus(controller.signal);
-      if (!controller.signal.aborted) setStatus(result.message);
+      if (!controller.signal.aborted) setStatus(result);
     } catch (error) {
-      if (!controller.signal.aborted) setStatus(error instanceof Error ? error.message : '官网服务检测失败');
+      if (!controller.signal.aborted) setStatus({ ready: false, curated: false,
+        message: error instanceof Error ? error.message : '官网服务检测失败' });
     } finally {
       if (!controller.signal.aborted) setChecking(false);
     }
   };
   return <div className="set-sec agent-settings-pane search-settings">
     <div className="settings-section-head">
-      <div><h3>联网搜索</h3><div className="sub">Agent 按需查找公开资料；搜索摘要是不可信参考，不会绕过审批。</div></div>
+      <div><h3>联网搜索</h3><div className="sub">Agent 按需查找公开资料，搜索摘要仅供参考。</div></div>
       <Switch
         aria-label="开启联网搜索" checked={settings.webSearchEnabled}
         onCheckedChange={() => onChange({ webSearchEnabled: !settings.webSearchEnabled })} />
     </div>
     <div className="search-official-card">
       <div className="settings-section-head">
-        <div><strong>官方搜索（默认）</strong><div className="sub">无需用户填写密钥，由官网网关连接搜索上游。</div></div>
-        {official ? <span className="settings-state"><i aria-hidden="true" />当前使用</span> : <button className="btn" type="button"
+        <div><strong>官方搜索</strong><div className="sub">{scope}无需密钥。</div></div>
+        {official ? <span className="search-hint">{settings.webSearchEnabled ? '已选择' : '已关闭'}</span> : <button className="btn" type="button"
           onClick={() => onChange({ webSearchProvider: 'official' })}>使用官方搜索</button>}
       </div>
-      <p className="search-hint">仅发送关键词，不上传项目文件或模型密钥。</p>
-      <HelpDetails label="搜索隐私与服务说明"><p className="search-hint">仅发送搜索关键词与结果条数到官网及搜索上游，不发送项目文件、对话、模型密钥或登录令牌。
-        网关有共享限流和额度，不能保证所有时段可用；你可以关闭联网搜索或改用自己的供应商。</p><p>默认入口不代表上游已上线。检测只查询官网配置状态，不调用付费搜索；实际可用性以搜索请求为准。</p></HelpDetails>
-      <div className="search-service-status"><span role="status" aria-live="polite">{status}</span>
+      <p className="search-hint">仅向官网发送关键词和结果条数，不上传项目文件或模型密钥。</p>
+      <HelpDetails label="搜索隐私与服务说明">
+        <p>搜索请求不附带对话记录或登录令牌。请避免在关键词中包含敏感信息。</p>
+        {!status && <p>旧版服务可能将查询转交外部搜索服务。</p>}
+        <p>检测只查询服务状态，不发起搜索。{status?.curated
+          ? '实际搜索受请求频率限制。' : '实际搜索可能受共享额度和请求频率限制。'}</p>
+      </HelpDetails>
+      <div className="search-service-status"><span role="status" aria-live="polite" className={status?.ready === false ? 'search-error' : undefined}>
+        {checking ? '正在检测官网服务…' : status?.message ?? '官网服务待检测'}</span>
         <button className="btn primary" type="button" disabled={checking} onClick={() => void check()}>
           {checking ? '检测中…' : '检测官网服务'}</button></div>
 

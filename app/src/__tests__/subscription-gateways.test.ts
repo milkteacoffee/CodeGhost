@@ -8,14 +8,36 @@ Object.assign(globalThis, { localStorage: {
   setItem: (key: string, value: string) => { storage.set(key, value); },
   removeItem: (key: string) => { storage.delete(key); },
 }, window: { __CODEGHOST_TEST__: true, __TAURI_INTERNALS__: { invoke: createPersistentKvFixture(async () => null) } } });
-const { desktopGatewayPresets, gatewayAddress, openSubscriptionGateway, subscriptionGateways } = await import('../api/subscriptionGateways');
-const { getProviderOverride, saveProviderOverride, getEffectiveEndpoint, createRelayGroup } = await import('../api/providerConfig');
+const { desktopGatewayPresets, gatewayAddress, isUnusedGatewayPlaceholder, openSubscriptionGateway, subscriptionGateways } = await import('../api/subscriptionGateways');
+const { getModelRoutingConfig, getProviderOverride, saveProviderOverride, getEffectiveEndpoint, createRelayGroup } = await import('../api/providerConfig');
 const { outboundOutputLimit, resolveModelRequestBudget } = await import('../api/modelRequestBudget');
 const { streamChatDetailed } = await import('../api/chat');
 
-test('第三方固定展示三个预设，读取列表不创建空连接', () => {
-  assert.deepEqual(desktopGatewayPresets.map(entry => entry.name), ['Cockpit Tools', 'TRAE', '其他订阅网关']);
+test('桌面第三方只展示两个预设，读取列表不创建空连接', () => {
+  assert.deepEqual(desktopGatewayPresets.map(entry => entry.name), ['Cockpit Tools', 'TRAE']);
   assert.equal(storage.size, 0);
+});
+
+test('只隐藏旧版未配置的空网关，保留密钥、引用、分组、改名和同名自建供应商', () => {
+  const id = openSubscriptionGateway('other'), saved = getProviderOverride(id), routing = getModelRoutingConfig();
+  const hidden = (patch = {}, route = {}) =>
+    isUnusedGatewayPlaceholder(id, { ...saved, ...patch }, false, { ...routing, ...route }, [], 'oneapi');
+  assert.equal(hidden(), true);
+  for (const key of [true, undefined]) {
+    assert.equal(isUnusedGatewayPlaceholder(id, saved, key, routing, [], 'oneapi'), false);
+  }
+  assert.equal(isUnusedGatewayPlaceholder(id, saved, false, routing, [], id), false);
+  assert.equal(isUnusedGatewayPlaceholder(id, saved, false, routing, [{ providerId: id }], 'oneapi'), false);
+  for (const patch of [{ displayName: '测试连接' }, { subscriptionGateway: undefined }, { protocol: 'responses' },
+    { enabled: true }, { baseUrl: 'https://example.org' }, { models: ['demo'] }, { nativeOutput: false }]) {
+    assert.equal(hidden(patch), false);
+  }
+  for (const route of [{ providerOrder: [id] }, { modelOrder: { [id]: ['demo'] } }, { cheapModel: { providerId: id, model: 'demo' } }]) {
+    assert.equal(hidden({}, route), false);
+  }
+  assert.deepEqual(getProviderOverride(id), saved);
+  saveProviderOverride('oneapi-test-group', { parentProviderId: id, groupName: '兼容分组' });
+  assert.equal(hidden(), false);
 });
 
 test('订阅预设初始禁用，重复打开保留协议、地址和模型，密钥分组继承网关', () => {

@@ -22,18 +22,18 @@
 .settings-disclosure-body[hidden] { display: none !important; }
 
 /* 选择器保持相同的形状与键盘语义，窄 IDE 通过换行适配。 */
-:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments {
+:is(#app[data-theme] .settings-workspace.modal-settings, .first-model-connection, .ide-settings) .cg-segments {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%;
   margin: 0; padding: 4px; border: 0; border-radius: 10px;
   background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none;
 }
-:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments > button {
+:is(#app[data-theme] .settings-workspace.modal-settings, .first-model-connection, .ide-settings) .cg-segments > button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; height: auto;
   padding: 5px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3);
   font: inherit; font-size: var(--text-caption, 12px); font-weight: 500; line-height: 1.5; box-shadow: none;
 }
-:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
-:is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .cg-segments > button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .first-model-connection, .ide-settings) .cg-segments > button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+:is(#app[data-theme] .settings-workspace.modal-settings, .first-model-connection, .ide-settings) .cg-segments > button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
 :is(#app[data-theme] .settings-workspace.modal-settings, .ide-settings) .settings-disclosure {
   margin: 0; padding: 0; border: 0; border-radius: var(--settings-radius); background: var(--surface-1); box-shadow: none;
 }

@@ -1,5 +1,6 @@
-import { getProviderOverride, saveProviderOverride, type ModelProtocol } from './providerConfigStore';
-import { createCustomRelay, listCustomRelayIds } from './providerKeyGroups';
+import { getProviderOverride, saveProviderOverride, type ModelProtocol, type ProviderOverride } from './providerConfigStore';
+import { createCustomRelay, listCustomRelayIds, listRelayGroupIds } from './providerKeyGroups';
+import type { ModelRoutingConfig } from './providerConfig';
 
 export const subscriptionGateways = [
   { id: 'cockpit', name: 'Cockpit Tools', protocol: 'responses' },
@@ -10,7 +11,20 @@ export const subscriptionGateways = [
 export type SubscriptionGateway = typeof subscriptionGateways[number]['id'];
 
 // 保留旧连接的类型信息。桌面只投影预设，切换分类不创建连接。
-export const desktopGatewayPresets = subscriptionGateways.filter(entry => entry.id !== 'zcode');
+export const desktopGatewayPresets = subscriptionGateways.filter(entry => entry.id === 'cockpit' || entry.id === 'trae');
+
+// 旧版点开“其他订阅网关”即写入空记录。仅在桌面列表隐藏，不删除连接或改写引用。
+export function isUnusedGatewayPlaceholder(id: string, saved: ProviderOverride, hasKey: boolean | undefined,
+  routing: ModelRoutingConfig, endpoints: readonly { providerId?: string }[], activeProviderId: string): boolean {
+  if (saved.subscriptionGateway !== 'other' || !id.startsWith('oneapi-') || hasKey !== false || id === activeProviderId) return false;
+  const { displayName, enabled, protocol, nativeOutput, subscriptionGateway, ...extra } = saved;
+  const preset = subscriptionGateways.find(item => item.id === subscriptionGateway)!;
+  if (displayName && displayName !== preset.name || enabled || protocol && protocol !== preset.protocol
+    || nativeOutput === false || Object.keys(extra).length) return false;
+  return listRelayGroupIds(id).length === 1 && !endpoints.some(item => item.providerId === id)
+    && !routing.providerOrder.includes(id) && !Object.hasOwn(routing.modelOrder, id)
+    && ![routing.architect, routing.executor, routing.cheapModel].some(target => target?.providerId === id);
+}
 
 export function findSubscriptionGateway(kind: SubscriptionGateway) {
   return listCustomRelayIds().find(id => {

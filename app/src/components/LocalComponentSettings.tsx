@@ -38,6 +38,7 @@ export function LocalComponentReport({ state, compact = false, collapsed = false
   if (state.status === 'disabled') return <p>本机组件自动识别已关闭；手动配置仍保留。</p>;
   if (state.status === 'error') return <p role="alert">本机组件识别失败：{state.error}。未将发现结果当作已配置。</p>;
   const components = state.report?.components ?? [];
+  const warnings = state.report?.warnings ?? [];
   const found = components.filter(component => component.command);
   const missing = components.filter(component => !component.command);
   const enabled = automaticLanguageServers(settings);
@@ -50,8 +51,9 @@ export function LocalComponentReport({ state, compact = false, collapsed = false
   return <div className="local-component-report">
     <p>本机已发现 {found.length} 项 · 已自动配置 {enabled.length} 个语言服务器</p>
     {collapsed ? <SettingsDisclosure label="组件清单" icon="i-toolbox" summary={found.length + ' 项已发现'}>{list}</SettingsDisclosure> : list}
-    {!!state.report?.warnings.length && <SettingsDisclosure label="识别范围与忽略项" icon="i-info" summary={state.report.warnings.length + ' 项说明'}>
-      {state.report.warnings.map((warning, position) => <p className="sub" key={position}>{warning}</p>)}
+    {!!warnings.length && <p className="language-support-warning" role="status">{warnings[0]}</p>}
+    {warnings.length > 1 && <SettingsDisclosure label="识别范围与忽略项" icon="i-info" summary={'另 ' + (warnings.length - 1) + ' 项说明'}>
+      {warnings.slice(1).map((warning, position) => <p className="sub" key={position}>{warning}</p>)}
     </SettingsDisclosure>}
   </div>;
 }
