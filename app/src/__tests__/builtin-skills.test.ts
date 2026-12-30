@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { availableSkillMetadata, builtinSkillDocuments, formatSkillDiscovery, listAvailableSkills, readAvailableSkill, readAvailableSkillResource } from '../api/skillRegistry';
 import { getAgentSettings, saveAgentSettings, type AgentSettings } from '../api/agentSettings';
 import { appendProjectInstructions } from '../api/agentPrompts';
+import { splitSkillDocument } from '../api/instructions';
 import { buildPaletteExtensions } from '../api/paletteExtensions';
 import { createPersistentKvFixture } from './persistent-kv-fixture';
 import { persistentStorage } from '../api/persistentKv';
@@ -39,9 +40,9 @@ test('三项开源适配保留固定版本、MIT许可证和原文散列，适�
   }
 });
 
-test('九项真实内置技能与原始SKILL.md和资源逐字一致，不返回正文作为列表元数据', async () => {
+test('十项真实内置技能与原始SKILL.md和资源逐字一致，不返回正文作为列表元数据', async () => {
   const docs = builtinSkillDocuments();
-  assert.equal(docs.length, 9);
+  assert.equal(docs.length, 10);
   assert.equal(new Set(docs.map(skill => skill.name)).size, docs.length);
   for (const skill of docs) {
     const normalize = (value: string) => value.replace(/\r\n/g, '\n').trimEnd();
@@ -52,13 +53,32 @@ test('九项真实内置技能与原始SKILL.md和资源逐字一致，不返回
   }
   project = [];
   const result = await listAvailableSkills(settings(), 'D:/fixture');
-  assert.equal(result.length, 9);
+  assert.equal(result.length, 10);
   assert.ok(result.every(skill => !('content' in skill) && !('resourceContents' in skill)));
+});
+
+test('阿里编码规范仅在元数据中声明使用条件，短摘要可单独提取，全文按需读取并尊重停用', async () => {
+  const name = 'codeghost-alibaba-style';
+  const current = settings({ autoDiscoverSkills: false });
+  const skill = builtinSkillDocuments().find(item => item.name === name)!;
+  const summary = splitSkillDocument(skill.content).body.split('\n\n')[0];
+  assert.match(summary, /^无项目规范时.*语言惯例.*已有封装.*项目或目录规则/);
+  assert.ok(summary.length <= 140);
+  const discovery = formatSkillDiscovery(current);
+  assert.ok(discovery.includes(name) && !discovery.includes(summary) && !discovery.includes('BigDecimal'));
+  const full = await readAvailableSkill(current, name);
+  assert.ok(full.includes(summary));
+  assert.match(full, /alibaba\/p3c[\s\S]*BigDecimal[\s\S]*Python[\s\S]*TypeScript/);
+  assert.ok(buildPaletteExtensions(current).some(entry => entry.intent.value === name));
+  const disabled = { ...current, disabledBuiltinSkills: [name] };
+  assert.ok(!formatSkillDiscovery(disabled).includes(name));
+  assert.ok(!buildPaletteExtensions(disabled).some(entry => entry.intent.value === name));
+  await assert.rejects(readAvailableSkill(disabled, name), /已停用/);
 });
 
 test('关闭项目发现仍可使用内置，不访问项目；全局关闭不执行发现', async () => {
   const before = calls.length;
-  assert.equal((await listAvailableSkills(settings({ autoDiscoverSkills: false }))).length, 9);
+  assert.equal((await listAvailableSkills(settings({ autoDiscoverSkills: false }))).length, 10);
   assert.match(await readAvailableSkill(settings({ autoDiscoverSkills: false }), 'codeghost-debug'), /<skill.*从失败点/s);
   assert.equal(calls.length, before);
   assert.deepEqual(await listAvailableSkills(settings({ skillsEnabled: false })), []);
@@ -68,7 +88,7 @@ test('关闭项目发现仍可使用内置，不访问项目；全局关闭不�
 
 test('逐项关闭内置技能只影响该内置，停用项不可读取', async () => {
   const current = settings({ autoDiscoverSkills: false, disabledBuiltinSkills: ['codeghost-debug'] });
-  assert.equal(availableSkillMetadata(current).length, 8);
+  assert.equal(availableSkillMetadata(current).length, 9);
   await assert.rejects(readAvailableSkill(current, 'codeghost-debug'), /不存在或已停用/);
 });
 
@@ -124,7 +144,7 @@ test('模型只预载有界元数据，转义用户描述，不预载技能正�
 
 test('命令面板和运行时采用相同优先级与开关', () => {
   const entries = buildPaletteExtensions(settings({ autoDiscoverSkills: false }), []);
-  assert.equal(entries.filter(entry => entry.kind === 'skill').length, 9);
+  assert.equal(entries.filter(entry => entry.kind === 'skill').length, 10);
   assert.ok(entries.some(entry => entry.intent.value === 'codeghost-skill-authoring'));
   assert.equal(buildPaletteExtensions(settings({ skillsEnabled: false })).filter(entry => entry.kind === 'skill').length, 0);
 });
@@ -148,7 +168,7 @@ test('实际Agent工具列出、读正文与读资源，关闭后拒绝读取', 
   saveAgentSettings(settings({ autoDiscoverSkills: false }));
   const listed = await executeTool({ name: 'list_skills', arguments: {} });
   assert.equal(listed.success, true);
-  assert.equal(listed.result.length, 9);
+  assert.equal(listed.result.length, 10);
   const read = await executeTool({ name: 'read_skill', arguments: { name: 'codeghost-git-delivery' } });
   assert.equal(read.success, true);
   assert.match(read.result, /不得自动force/);

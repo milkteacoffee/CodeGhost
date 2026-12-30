@@ -32,7 +32,9 @@ function MemoryScopeList<T extends MemoryItem>({ adapter, personal, available = 
         <Plus size={14} />新建记忆</button></div>
     {adapter.error && <p role="alert">{adapter.error}</p>}
     {!available ? <PanelState title="选择项目后可管理项目记忆" />
-      : !adapter.items.length && <PanelState title="暂无记忆" description="新建一条记忆，保留你的工作偏好。" />}
+      : !adapter.items.length && (personal
+        ? <PanelState title="暂无记忆" description="新建一条记忆，保留你的工作偏好。" />
+        : <PanelState title="暂无手动添加的项目记忆" description="可补充项目文件里没有写明的约定。" />)}
     <div className="memory-card-list">{adapter.items.map(item => {
       const draft = adapter.drafts[item.id];
       const current = draft ?? item;
@@ -68,8 +70,9 @@ function MemoryScopeList<T extends MemoryItem>({ adapter, personal, available = 
 }
 
 /** 正常入口只展示列表；项目事实与历史检索按需展开。 */
-export function MemoryWorkspaceSettings({ personal, project, workspacePath, projectFacts }: {
-  personal: MemoryScopeAdapter<UserMemory>; project: MemoryScopeAdapter<ProjectMemory>; workspacePath: string; projectFacts?: ReactNode;
+export function MemoryWorkspaceSettings({ personal, project, workspacePath, projectConventions, projectFacts }: {
+  personal: MemoryScopeAdapter<UserMemory>; project: MemoryScopeAdapter<ProjectMemory>; workspacePath: string;
+  projectConventions?: ReactNode; projectFacts?: ReactNode;
 }) {
   const [scope, setScope] = useState<'global' | 'project'>('global');
   return <section className="memory-workspace" aria-label="记忆管理">
@@ -77,7 +80,7 @@ export function MemoryWorkspaceSettings({ personal, project, workspacePath, proj
       options={[{ value: 'global', label: '全局记忆' }, { value: 'project', label: '当前项目记忆' }]} />
     <div role="region" aria-label={scope === 'global' ? '全局记忆列表' : '当前项目记忆列表'}>
       {scope === 'global' ? <MemoryScopeList key="global" adapter={personal} personal />
-        : <><MemoryScopeList key={workspacePath} adapter={project} personal={false} available={Boolean(workspacePath)} />{projectFacts}</>}
+        : <>{projectConventions}<MemoryScopeList key={workspacePath} adapter={project} personal={false} available={Boolean(workspacePath)} />{projectFacts}</>}
     </div>
   </section>;
 }

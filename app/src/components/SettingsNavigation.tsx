@@ -44,7 +44,7 @@ const SEARCH_TERMS: Partial<Record<SettingsTab, string>> = {
   companion: '精灵 名字 称呼 互动 频率 开关',
   models: 'API Key URL 地址 供应商 密钥 协议 推理 连接',
   skills: 'Skills SKILL.md MCP 服务器 自定义 连接器 审计 工具 目录',
-  agent: '历史 检索 项目事实 长期规则 记忆 缓存 Hooks 命令',
+  agent: '历史 检索 项目事实 长期规则 记忆 缓存 代码规范 常用方法 阿里编码规范 Hooks 命令',
   developer: '代码智能 LSP 快捷键 键盘',
   projects: '项目 目录 路径 设备 会话 最近 活动',
 };

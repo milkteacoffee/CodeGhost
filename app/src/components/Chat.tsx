@@ -151,7 +151,7 @@ import { HandoffDialog } from './HandoffDialog';
 import { exportPortableSession, portableSessionFileName, sessionToPortableJson } from '../api/sessionPortable';
 import { refreshWorkspaceIndex } from '../api/indexer';
 import { gitCreateWorktree, gitListWorktrees, gitRemoveWorktree, type GitWorktreeInfo } from '../api/git';
-import { formatProjectConfigInstructions, loadProjectAgentConfig, mergeSafeProjectConfig } from '../api/projectConfig';
+import { formatProjectConfigInstructions, loadProjectAgentConfig, mergeSafeProjectConfig, PROJECT_CONFIG_PATH } from '../api/projectConfig';
 import { evaluateParallelStart } from '../api/runScheduler';
 import { notifyBackgroundTask } from '../api/taskNotifications';
 import { projectTaskCompletion, taskOutcome, taskInterruption } from '../api/taskOutcome';
@@ -2145,14 +2145,9 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
 
     try {
       runtime.planRuntime = retry ? { block: retry.plan, index: retry.index } : { block: null, index: -1 };
-      const projectInstructions = !conversationOnly && agentSettings.projectRulesEnabled
-        ? await readProjectInstructions(hasSession ? sessionProjectRoot(s) : executionWorkspacePath)
-          .then(formatProjectInstructions)
-          .catch((error) => {
-            console.warn('Failed to read project instructions:', error);
-            return '';
-          })
-          : '';
+      const projectInstructionFiles = !conversationOnly && agentSettings.projectRulesEnabled
+        ? await abortable(readProjectInstructions(executionProjectRoot), controller.signal) : [];
+      const projectInstructions = formatProjectInstructions(projectInstructionFiles);
       const boundSkills = agentSettings.skillsEnabled && selectedAgent?.skillIds
         .map(id => agentSettings.userSkills.find(skill => skill.id === id && skill.enabled && userSkillInScope(skill, executionWorkspacePath)))
         .filter((skill): skill is NonNullable<typeof skill> => Boolean(skill))
@@ -2255,6 +2250,8 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
         projectInstructions: [effectiveInstructions, projectConfigInstructions,
           executionConfig.contextMode === 'current-task' ? recalled.protectedInstructions : recalled.instructions,
           taskExecutionInstructions(executionConfig)].filter(Boolean).join('\n\n'),
+        projectInstructionFiles: projectConfig?.instructions
+          ? [...projectInstructionFiles, { path: PROJECT_CONFIG_PATH, content: projectConfig.instructions }] : projectInstructionFiles,
         scopedProjectRulesEnabled: agentSettings.projectRulesEnabled,
         allowedTools: selectedAgent?.allowedTools,
         allowedMcpServerIds: selectedAgent?.mcpServerIds,

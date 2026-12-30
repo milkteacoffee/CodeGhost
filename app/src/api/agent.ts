@@ -149,6 +149,7 @@ import {
   normalizeContextLimit,
   sanitizeHistory,
 } from './agentContextWindow';
+import { projectConventionContext } from './projectConventions';
 import { DEFAULT_EXECUTION_ROUND_BUDGET, getAgentSettings } from './agentSettings';
 import {
   MAX_COMMAND_RECOVERY_ROUNDS,
@@ -393,6 +394,13 @@ async function runAdmittedAgent(initialUserMessage: string, input: AgentOptions)
   // 策略错误必须在Hook与首个模型请求前暴露，不能静默退回自动模式的默认权限。
   const permissionPolicy = input.permissionPolicy
     ?? (input.workspacePath ? await permissionPolicyFor(input.projectRootPath || input.workspacePath) : EMPTY_POLICY);
+  const projectRoot = input.projectRootPath || input.workspacePath;
+  if (projectRoot && input.scopedProjectRulesEnabled && !input.isSubAgent
+    && (isToolAllowed('read_file', input.allowedTools) || isToolAllowed('read_files', input.allowedTools))) {
+    const context = await projectConventionContext(projectRoot, initialUserMessage,
+      input.projectInstructionFiles ?? [], permissionPolicy, input.signal);
+    if (context) input = { ...input, projectInstructions: [input.projectInstructions, context].filter(Boolean).join('\n\n') };
+  }
   let userMessage = initialUserMessage;
   if (selected) userMessage += '\n宿主选择记录：以检查点 #' + selected.selectedSequence + ' 作为任务入口；保留该任务截至 #' + selected.factsSequence + ' 的已执行事实，禁止将历史选择当作重放授权。';
   if (resume && input.continuationState) {

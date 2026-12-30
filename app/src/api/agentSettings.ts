@@ -228,6 +228,8 @@ export interface AgentSettings {
   autoDiscoverSkills: boolean;
   disabledBuiltinSkills?: string[];
   projectRulesEnabled: boolean;
+  /** 只管理衍生的代码规范索引和缺省建议，不影响用户显式项目指令。 */
+  projectConventionsEnabled?: boolean;
   userSkills: UserSkill[];
   commandsEnabled: boolean;
   userCommands: UserCommand[];
@@ -263,6 +265,7 @@ const DEFAULTS: AgentSettings = {
   autoDiscoverSkills: true,
   disabledBuiltinSkills: [],
   projectRulesEnabled: true,
+  projectConventionsEnabled: true,
   userSkills: [],
   commandsEnabled: true,
   userCommands: [],
@@ -322,7 +325,7 @@ export function parseAgentSettings(raw: string | null): AgentSettings {
         autoDetected: server.autoDetected && typeof server.autoDetected.componentId === 'string' && typeof server.autoDetected.signature === 'string'
           ? { ...server.autoDetected, available: server.autoDetected.available === true && value.autoDetectLocalComponents !== false } : undefined }))
       : [];
-    return { ...DEFAULTS, ...value, fileReadCacheEnabled: value.fileReadCacheEnabled !== false, directoryReadCacheEnabled: value.directoryReadCacheEnabled === true, queryExecutionCacheEnabled: value.queryExecutionCacheEnabled === true, readOnlyOutputReuseEnabled: value.readOnlyOutputReuseEnabled !== false, executionRoundBudget: normalizeExecutionRoundBudget(value.executionRoundBudget), userSkills, disabledBuiltinSkills, userCommands, customAgents, hooks, mcpServers, languageServers,
+    return { ...DEFAULTS, ...value, projectConventionsEnabled: value.projectConventionsEnabled !== false, fileReadCacheEnabled: value.fileReadCacheEnabled !== false, directoryReadCacheEnabled: value.directoryReadCacheEnabled === true, queryExecutionCacheEnabled: value.queryExecutionCacheEnabled === true, readOnlyOutputReuseEnabled: value.readOnlyOutputReuseEnabled !== false, executionRoundBudget: normalizeExecutionRoundBudget(value.executionRoundBudget), userSkills, disabledBuiltinSkills, userCommands, customAgents, hooks, mcpServers, languageServers,
       autoDetectLocalComponents: value.autoDetectLocalComponents !== false,
       ignoredLocalComponents: Array.isArray(value.ignoredLocalComponents) ? value.ignoredLocalComponents.filter(id => typeof id === 'string') : [],
       webSearchEnabled: typeof value.webSearchEnabled === 'boolean' ? value.webSearchEnabled : DEFAULTS.webSearchEnabled,

@@ -339,8 +339,9 @@ export async function runNativeHeadless(
         result = { success: true, exitCode: 0, text, payload: { success: true, exitCode: 0, session: compacted.session } };
       }
     } else {
-      const projectInstructions = request.interactionMode !== 'chat' && getAgentSettings().projectRulesEnabled
-        ? formatProjectInstructions(await readProjectInstructions(session ? sessionProjectRoot(session) : request.workspace)) : '';
+      const projectInstructionFiles = request.interactionMode !== 'chat' && getAgentSettings().projectRulesEnabled
+        ? await readProjectInstructions(session ? sessionProjectRoot(session) : request.workspace) : [];
+      const projectInstructions = formatProjectInstructions(projectInstructionFiles);
       // Persisted defaults are not an explicit user model lock; keep that distinction for opt-in routing.
       const explicitModel = request.model || options.model?.trim();
       let expectedSession = session ? ideSessionRevision(session) : null;
@@ -349,6 +350,7 @@ export async function runNativeHeadless(
         sanitizeProviderErrors: options.sanitizeProviderErrors,
         userContent: options.userContent,
         attachmentMetadata: options.attachmentMetadata,
+        projectInstructionFiles,
         projectInstructions: [projectInstructions, profile?.instructions].filter(Boolean).join('\n\n'),
         ideAgentProfile: profile ? {
           allowedTools: profile.allowedTools, allowedMcpServerIds: profile.mcpServerIds,

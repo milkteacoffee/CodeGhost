@@ -158,6 +158,7 @@ export async function executeHeadless(
     listCheckpointTargets?: (workspace: string) => Promise<string[]>;
     session?: Session;
     projectInstructions?: string;
+    projectInstructionFiles?: AgentOptions['projectInstructionFiles'];
     persistSession?: (session: Session) => void | Promise<void>;
     maxContextTokens?: number;
     compact?: TurnDeps['compact'];
@@ -311,6 +312,7 @@ export async function executeHeadless(
       workspacePath: request.workspace,
       projectRootPath: session.projectRootPath,
       projectInstructions: [options.projectInstructions, recalled.instructions].filter(Boolean).join('\n\n'),
+      projectInstructionFiles: options.projectInstructionFiles,
       scopedProjectRulesEnabled: settings.projectRulesEnabled,
       allowedTools: effectiveTools,
       allowedMcpServerIds: options.ideAgentProfile?.allowedMcpServerIds,

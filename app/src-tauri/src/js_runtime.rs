@@ -198,6 +198,14 @@ fn dispatch(store: &PersistentKvStore, workspace: Option<&WorkspaceState>, lease
                 Ok(json!(crate::verification::discover_project_checks_in_workspace(workspace, changed, root, resources)?))
             }
         }
+        "read_project_conventions" => {
+            let previous = serde_json::from_value(args.get_mut("previous").map(Value::take).unwrap_or_default())
+                .map_err(|_| "项目规范索引版本参数无效")?;
+            Ok(json!(crate::project_conventions::scan(
+                workspace.ok_or("未授权任务工作区，拒绝规范访问")?,
+                argument(&args, "workspacePath")?, previous,
+            )?))
+        }
         "read_project_instructions" | "read_scoped_project_instructions" => {
             let workspace = workspace.ok_or("未授权任务工作区，拒绝规则访问")?;
             let root = match args.get("workspacePath") {
@@ -1253,7 +1261,15 @@ mod tests {
         let directory=tempfile::tempdir().unwrap();
         let workspace=directory.path().join("workspace");std::fs::create_dir(&workspace).unwrap();
         std::fs::write(workspace.join("sample.txt"),"仅存在于真实文件中的鹈鹕内容").unwrap();
+        std::fs::write(workspace.join("STYLEGUIDE.md"),"日志调用统一使用项目工具类。").unwrap();
+        std::fs::create_dir(workspace.join("utils")).unwrap();
+        std::fs::write(workspace.join("utils/sample.ts"),"export function readSample() { return 'fixture-implementation'; }").unwrap();
         if verify_round {
+            std::fs::write(workspace.join("package.json"), json!({
+                "name": "codeghost-verification-fixture",
+                "private": true,
+                "scripts": { "test": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File verify.ps1" }
+            }).to_string()).unwrap();
             use base64::Engine;
             let expected=base64::engine::general_purpose::STANDARD.encode("真实 Agent 原生写入");
             std::fs::write(workspace.join("verify.ps1"),format!("$expected = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{expected}')); if ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sample.txt')) -cne $expected) {{ throw 'Content verification failed' }}; Write-Output 'FILE_ASSERTION_PASSED'")).unwrap();
@@ -1286,6 +1302,13 @@ mod tests {
             let length=header.lines().find_map(|line|line.to_ascii_lowercase().strip_prefix("content-length:").and_then(|v|v.trim().parse::<usize>().ok())).unwrap();
             assert!(length<1024*1024);let mut body=vec![0;length];socket.read_exact(&mut body).unwrap();
             let body:Value=serde_json::from_slice(&body).unwrap();assert_eq!(body["model"],"qwen-plus");assert_eq!(body["stream"],true);
+            if round == 0 {
+                let prompt = body["messages"][0]["content"].as_str().unwrap();
+                assert!(prompt.contains("日志调用统一使用项目工具类。"));
+                assert!(prompt.contains("utils/sample.ts → readSample"));
+                assert!(!prompt.contains("fixture-implementation"));
+                assert!(!prompt.contains("无项目规范时，参考阿里编码规范"));
+            }
             if tool_round && round == 1 {
                 let messages=body["messages"].as_array().unwrap();
                 let result=messages.iter().find(|message|message["role"]=="tool" && message["tool_call_id"]=="read-fixture").expect("第二轮必须携带工具结果");
@@ -1308,7 +1331,7 @@ mod tests {
             let tool_name=if write_round { "write_file" } else { "read_file" };
             let tool_args=if write_round { json!({"path":"sample.txt","content":"真实 Agent 原生写入"}) } else { json!({"path":"sample.txt"}) };
             let tool_response=format!("data: {}\n\ndata: [DONE]\n\n",json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"read-fixture","type":"function","function":{"name":tool_name,"arguments":tool_args.to_string()}}]},"finish_reason":"tool_calls"}]}));
-            let verify_args=json!({"cmd":"powershell","args":["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File","verify.ps1"],"verification":true});
+            let verify_args=json!({"cmd":"npm","args":["run","test"],"verification":true});
             let verify_response=format!("data: {}\n\ndata: [DONE]\n\n",json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"verify-fixture","type":"function","function":{"name":"exec_command","arguments":verify_args.to_string()}}]},"finish_reason":"tool_calls"}]}));
             let response=if tool_round && round==0 { tool_response.as_str() } else if verify_round && round==1 { verify_response.as_str() } else { response };
             write!(socket,"HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",response.len(),response).unwrap();
@@ -1340,7 +1363,7 @@ mod tests {
                 assert_eq!(value["payload"]["completion"]["reason"],"改动尚未验证");
             }
             let expected_text = if write_round && !verify_round {
-                "当前任务仍有未完成证据，尚不能标记完成。\n\n原生链路回复"
+                "当前任务仍有未完成证据，尚不能标记完成。\n\n改动尚未通过必需验证，已保留为未验证，不作为已完成交付。\n\n原生链路回复"
             } else { "原生链路回复" };
             assert_eq!(value["text"], expected_text, "{value}");
         } else {

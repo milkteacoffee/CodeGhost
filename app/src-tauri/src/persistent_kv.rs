@@ -189,6 +189,8 @@ impl PersistentKvStore {
             let Some((stem, markdown)) = name.to_str().and_then(|name| name.strip_suffix(".json").map(|stem|(stem,false))
                 .or_else(||name.strip_suffix(".md").map(|stem|(stem,true)))) else { continue };
             let key = stem.replace("__", ".");
+            // 项目规范索引只随当前工作区读取，不把所有项目的摘要载入启动配置。
+            if key.starts_with("codeghost.project-conventions.") || key.starts_with("codeghost.kv-migrated.project-conventions.") { continue; }
             // 消息原图/附件只按显式资源引用读取，不能随启动配置全量进入JS内存。
             if key.starts_with("codeghost.message-resource.") || key.starts_with("codeghost.kv-migrated.message-resource.") { continue; }
             if validate_key(&key).is_err() { continue; }

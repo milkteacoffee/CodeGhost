@@ -132,6 +132,8 @@ export interface AgentOptions {
   localeEnhancement?: LocaleEnhancementConfig;
   /** 当前工作区中的 AGENTS.md / CLAUDE.md / .codeghost/rules.md。 */
   projectInstructions?: string;
+  /** 复用宿主已读取的指令文件整理项目记忆，避免从混合系统提示反推规则。 */
+  projectInstructionFiles?: import('./instructions').ProjectInstructionFile[];
   /** 文件修改前加载目标目录及父目录中的增量项目规则。 */
   scopedProjectRulesEnabled?: boolean;
   maxIterations?: number;

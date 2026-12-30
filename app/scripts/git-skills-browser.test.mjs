@@ -7,6 +7,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { browserTestEnvironment } from './browser-test-environment.mjs';
 import { interactionBackendFixture } from './interaction-performance-fixture.mjs';
+import { checkProjectConventions } from './project-conventions-browser-checks.mjs';
 
 const environment = browserTestEnvironment(import.meta.url);
 const output = path.resolve(environment.repositoryRoot, '.dgb-local/git-skills-20261106/browser-' + Date.now());
@@ -16,9 +17,9 @@ const report = { status: 'running', scope: '真实Shell/设置/命令面板；�
 let server, browser, page;
 const check = async (name, action) => { await action(); report.checks.push(name); console.log('PASS ' + name); };
 async function openSettings() {
-  await page.getByRole('button', { name: '打开设置', exact: true }).click();
-  await page.getByRole('tab', { name: 'Agent 与 Skills', exact: true }).click();
-  await page.getByLabel('CodeGhost 内置 Skills', { exact: true }).scrollIntoViewIfNeeded();
+  await page.locator('.sidebar').getByRole('button', { name: '技能与连接器', exact: true }).click();
+  await page.locator('#settings-tab-skills[aria-selected="true"]').waitFor();
+  await page.locator('.skills-card').first().waitFor();
 }
 try {
   server = await createServer({ root: environment.appRoot, configFile: false, envDir: false, appType: 'custom', cacheDir: path.join(output, 'vite-cache'),
@@ -53,51 +54,61 @@ try {
   page = await context.newPage();
   page.on('pageerror', error => report.errors.push(String(error)));
   await page.coverage.startJSCoverage({ resetOnNavigation: false });
-  await page.goto(origin + '/git-skills-preview');
+  await page.goto(origin + '/git-skills-preview?fixture=workbench');
   await page.locator('.assistant-turn').last().waitFor({ state: 'attached' });
   await openSettings();
-  const section = page.getByLabel('CodeGhost 内置 Skills', { exact: true });
-  const debugSwitch = page.getByRole('switch', { name: '启用内置 Skill：缺陷定位与修复', exact: true });
-  await check('全新设置显示六项内置技能，无需安装或模型请求', async () => {
-    assert.equal(await section.getByRole('switch').count(), 6);
-    assert.ok((await section.innerText()).includes('已启用 6 / 6'));
-    assert.equal(await debugSwitch.getAttribute('aria-checked'), 'true');
+  const section = page.getByLabel('技能与服务列表', { exact: true });
+  const styleSwitch = page.getByRole('switch', { name: '启用 阿里编码规范（实践摘要）', exact: true });
+  await check('全新设置显示十项内置技能，阿里编码规范默认启用', async () => {
+    const builtin = section.locator('article').filter({ hasText: '内置 Skill' });
+    assert.equal(await builtin.count(), 10);
+    assert.equal(await builtin.getByRole('switch', { checked: true }).count(), 10);
+    assert.equal(await styleSwitch.getAttribute('aria-checked'), 'true');
+    assert.equal(await page.getByLabel('SKILL.md 说明').count(), 0);
+    await section.getByRole('searchbox').fill('阿里');
+    assert.equal(await builtin.count(), 1);
+    await builtin.getByRole('button', { name: /查看 阿里编码规范/ }).click();
+    assert.match(await page.getByLabel('SKILL.md 说明').innerText(), /无项目规范时.*已有封装[\s\S]*BigDecimal/);
+    await section.getByRole('searchbox').fill('');
   });
-  await check('源文与资源可展开阅读，不在会话中全量注入', async () => {
-    const article = section.locator('article').filter({ hasText: 'codeghost-git-delivery' });
-    const source = article.getByLabel('codeghost-git-delivery 技能源文');
-    assert.equal(await source.isVisible(), false);
-    await article.getByText('查看 SKILL.md', { exact: true }).click();
-    assert.match(await source.innerText(), /name: codeghost-git-delivery/);
-    const resource = article.getByText('references/push-failures.md', { exact: true });
-    await resource.click();
-    assert.match(await article.innerText(), /Authentication failed/);
+  await check('选择技能显示正文，资源由运行时按需读取，不在会话中全量注入', async () => {
+    await section.getByRole('button', { name: /查看 Git提交与推送/ }).click();
+    const source = page.getByLabel('SKILL.md 说明');
+    await source.getByText(/references\/push-failures\.md/).first().waitFor();
+    assert.doesNotMatch(await source.innerText(), /Authentication failed/);
+    const resource = await page.evaluate(async () => {
+      const { getAgentSettings } = await import('/src/api/agentSettings.ts');
+      const { readAvailableSkillResource } = await import('/src/api/skillRegistry.ts');
+      return readAvailableSkillResource(getAgentSettings(), 'codeghost-git-delivery', 'references/push-failures.md', 'D:/fixture/interaction-project');
+    });
+    assert.match(resource, /Authentication failed/);
     await page.screenshot({ path: path.join(output, 'skills-dark.png') });
   });
   await check('逐项停用同步到Agent列表和读取，再加载仍保留', async () => {
-    await debugSwitch.click();
-    assert.equal(await debugSwitch.getAttribute('aria-checked'), 'false');
+    await styleSwitch.click();
+    assert.equal(await styleSwitch.getAttribute('aria-checked'), 'false');
     const result = await page.evaluate(async () => {
       const { getAgentSettings } = await import('/src/api/agentSettings.ts');
       const { listAvailableSkills, readAvailableSkill } = await import('/src/api/skillRegistry.ts');
       const { flushPersistentKv } = await import('/src/api/persistentKv.ts');
       await flushPersistentKv();
       let denied = '';
-      try { await readAvailableSkill(getAgentSettings(), 'codeghost-debug', 'D:/fixture/interaction-project'); } catch (error) { denied = String(error); }
+      try { await readAvailableSkill(getAgentSettings(), 'codeghost-alibaba-style', 'D:/fixture/interaction-project'); } catch (error) { denied = String(error); }
       return { count: (await listAvailableSkills(getAgentSettings(), 'D:/fixture/interaction-project')).length, denied };
     });
-    assert.equal(result.count, 5); assert.match(result.denied, /不存在或已停用/);
+    assert.equal(result.count, 9); assert.match(result.denied, /不存在或已停用/);
     await page.reload(); await page.locator('.assistant-turn').last().waitFor({ state: 'attached' }); await openSettings();
-    assert.equal(await debugSwitch.getAttribute('aria-checked'), 'false');
-    await debugSwitch.click();
+    assert.equal(await styleSwitch.getAttribute('aria-checked'), 'false');
+    await styleSwitch.click();
   });
   await check('全局停用拒绝使用，关闭项目发现不关闭内置技能', async () => {
+    await page.getByRole('button', { name: /技能偏好/ }).click();
     await page.getByRole('switch', { name: '启用 Skills', exact: true }).click();
-    assert.equal(await debugSwitch.isDisabled(), true);
+    assert.equal(await styleSwitch.isDisabled(), true);
     assert.equal(await page.evaluate(async () => { const { getAgentSettings } = await import('/src/api/agentSettings.ts'); const { listAvailableSkills } = await import('/src/api/skillRegistry.ts'); return (await listAvailableSkills(getAgentSettings())).length; }), 0);
     await page.getByRole('switch', { name: '启用 Skills', exact: true }).click();
     await page.getByRole('switch', { name: '自动发现项目 Skills', exact: true }).click();
-    assert.equal(await page.evaluate(async () => { const { getAgentSettings } = await import('/src/api/agentSettings.ts'); const { listAvailableSkills } = await import('/src/api/skillRegistry.ts'); return (await listAvailableSkills(getAgentSettings())).length; }), 6);
+    assert.equal(await page.evaluate(async () => { const { getAgentSettings } = await import('/src/api/agentSettings.ts'); const { listAvailableSkills } = await import('/src/api/skillRegistry.ts'); return (await listAvailableSkills(getAgentSettings())).length; }), 10);
   });
   await check('桌面明暗主题与较小桌面窗口没有横向溢出', async () => {
     for (const [theme, width] of [['light', 1440], ['dark', 1100]]) {
@@ -109,12 +120,14 @@ try {
       await page.screenshot({ path: path.join(output, 'skills-' + theme + '-' + width + '.png') });
     }
   });
+  await checkProjectConventions({ page, output, check });
   await check('命令面板选择技能插入原对话，不提前执行操作', async () => {
-    await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭窗口', exact: true }).click();
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await page.locator('.settings-workspace').waitFor({ state: 'hidden' });
     await page.keyboard.press('Control+Shift+P');
-    await page.getByRole('textbox', { name: '搜索命令', exact: true }).fill('codeghost-skill-authoring');
-    await page.getByRole('option', { name: /Skill：codeghost-skill-authoring/ }).click();
-    assert.match(await page.locator('#chatInput').inputValue(), /请使用 Skill「codeghost-skill-authoring」处理/);
+    await page.getByRole('combobox', { name: '搜索命令', exact: true }).fill('codeghost-alibaba-style');
+    await page.getByRole('option', { name: /Skill：codeghost-alibaba-style/ }).click();
+    assert.match(await page.locator('#chatInput').inputValue(), /请使用 Skill「codeghost-alibaba-style」处理/);
     assert.equal(await page.getByRole('dialog', { name: '命令面板', exact: true }).count(), 0);
   });
   await writeFile(path.join(output, 'coverage-v8.json'), JSON.stringify(await page.coverage.stopJSCoverage()));

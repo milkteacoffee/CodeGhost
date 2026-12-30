@@ -131,7 +131,12 @@ await test('固定规则不参与6000字符背景裁剪，模型运行中压缩�
   const system = { role: 'system' as const, content: recalled.instructions };
   const messages = [system, { role: 'user' as const, content: 'old task' },
     { role: 'assistant' as const, content: '工具历史'.repeat(20000) }, { role: 'user' as const, content: '继续' }];
-  const prepared = prepareContextWindow(messages, 4000, new Set(), { reset: true });
+  // 小窗口内仅固定内容就可能超过输入预算，必须保留原规则并裁掉旧历史。
+  const small = prepareContextWindow(messages, 4000, new Set(), { reset: true });
+  assert.ok(small.compaction?.droppedMessages);
+  assert.equal(small.messages.find(message => message.role === 'system')?.content, recalled.instructions);
+  // 较大窗口还能容纳摘要，验证完整重置路径。
+  const prepared = prepareContextWindow(messages, 16000, new Set(), { reset: true });
   assert.ok(prepared.compaction?.windowReset);
   assert.equal(prepared.messages.find(message => message.role === 'system')?.content, recalled.instructions);
 });

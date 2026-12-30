@@ -63,6 +63,8 @@ const sharedEvents: Record<string, string> = {
 };
 
 function reflectAtomic(key: string, committed: string | null): void {
+  // 派生索引始终按项目从原生存储读取，避免在 JS 内存和 localStorage 中重复保留所有项目。
+  if (key.startsWith('codeghost.project-conventions.')) return;
   if (dirty.has(key)) committed = dirty.get(key)!;
   const value = (atomicChanges.get(key) ?? []).reduce((current, change) => change.update(current), committed);
   if (value === null) memory.delete(key); else memory.set(key, value);

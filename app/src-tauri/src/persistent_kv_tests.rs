@@ -58,6 +58,19 @@ fn longest_keys_keep_guarded_cas_bounds_conflicts_and_legacy_layout() {
 }
 
 #[test]
+fn project_conventions_reopen_only_by_workspace_key() {
+    let directory = tempfile::tempdir().unwrap();
+    let key = format!("codeghost.project-conventions.v1.{}", "a".repeat(64));
+    let store = PersistentKvStore::from_app_data(directory.path()).unwrap();
+    assert!(store.compare_exchange(&key, None, Some("{}")).unwrap().swapped);
+    let reopened = PersistentKvStore::from_app_data(directory.path()).unwrap();
+    assert!(reopened.list().unwrap().iter().all(|entry| !entry.key.contains("project-conventions.")));
+    assert_eq!(reopened.get(&key).unwrap().as_deref(), Some("{}"));
+    assert!(reopened.compare_exchange(&key, Some("{}"), None).unwrap().swapped);
+    assert!(store.get(&key).unwrap().is_none());
+}
+
+#[test]
 fn message_resources_are_explicit_reads_and_never_bulk_loaded_on_startup() {
     let directory = tempfile::tempdir().unwrap();
     let store = PersistentKvStore::from_app_data(directory.path()).unwrap();

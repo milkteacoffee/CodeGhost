@@ -43,6 +43,8 @@ async function run() {
       assert.equal(args.workspacePath, 'D:/demo');
       return { success: true, data: false };
     }
+    if (command === 'read_project_conventions') return { files: [], partial: false };
+    if (command === 'discover_project_check_report') return { checks: [], unavailable: [] };
     if (command === 'read_scoped_project_instructions') {
       assert.equal(args.targetPath, 'packages/api/src/a.ts');
       assert.equal(args.workspacePath, 'D:/demo');
@@ -85,7 +87,7 @@ async function run() {
       { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
     );
   };
-  const toolResults: boolean[] = [];
+  const toolResults: Array<[string, boolean]> = [];
   const toolErrors: string[] = [];
   let approvals = 0;
   const { runAgent } = await import('../api/agent');
@@ -102,11 +104,12 @@ async function run() {
       approvals += 1;
       return 'approve';
     },
-    onToolCall: (_tool, toolResult) => { toolResults.push(toolResult.success); toolErrors.push(toolResult.error ?? ''); },
+    onToolCall: (tool, toolResult) => { toolResults.push([tool.name, toolResult.success]); toolErrors.push(toolResult.error ?? ''); },
   });
-  assert.deepEqual(toolResults, [false, true], `首次调用只加载规则，下一轮才真正写入：${toolErrors.join('；')}`);
+  assert.match(requestBodies[0].messages![0].content, /无项目规范时，参考阿里编码规范/);
+  assert.deepEqual(toolResults, [['write_file', false], ['write_file', true], ['discover_project_checks', true]], `首次调用只加载规则，下一轮才真正写入：${toolErrors.join('；')}`);
   assert.equal(invoked.filter(command => command === 'write_file').length, 1, '文件只写入一次');
-  assert.equal(result.toolCalls, 1, '规则预检不冒充实际工具执行');
+  assert.equal(result.toolCalls, 2, '计入一次写入和一次验证发现，规则预检不冒充实际工具执行');
   assert.equal(approvals, 1, '仅真正写入请求审批，规则预检不冒充授权');
   assert(requestBodies[1]?.messages?.some(message => message.role === 'system' && message.content.includes('修改前必须先读取测试')), '第二轮系统提示已经包含子目录规则');
   assert.equal(formatScopedProjectInstructions([], 'packages/api/src/a.ts'), '', '没有规则时不伪造分层内容');

@@ -4,6 +4,7 @@
  */
 const storage = new Map<string, string>();
 const checkpointCalls: Array<Record<string, unknown>> = [];
+let rollbackLease = false;
 (globalThis as unknown as { localStorage: unknown }).localStorage = {
   getItem: (key: string) => storage.get(key) ?? null,
   setItem: (key: string, value: string) => { storage.set(key, value); },
@@ -18,7 +19,12 @@ const checkpointCalls: Array<Record<string, unknown>> = [];
     invoke: async (command: string, args?: Record<string, unknown>) => {
       if (command === 'history_request' && args?.operation === 'facts_active') return { items: [], total: 0 };
       if (command === 'create_checkpoint') { checkpointCalls.push(args!); return { runId: 'ck-test', createdAt: new Date().toISOString(), label: 'headless 任务开始前', fileCount: 0, totalBytes: 0 }; }
-      if (command === 'restore_checkpoint') return { runId: 'ck-test', restored: ['src/a.ts'], removed: ['src/new.ts'], unchanged: [] };
+      if (command === 'workspace_lock_acquire' && args?.path === 'd:/repo' && args.readOnly === false) {
+        rollbackLease = true;
+        return 'rollback-lease';
+      }
+      if (command === 'workspace_lock_release' && args?.leaseId === 'rollback-lease') rollbackLease = false;
+      if (command === 'restore_checkpoint' && rollbackLease) return { runId: 'ck-test', restored: ['src/a.ts'], removed: ['src/new.ts'], unchanged: [] };
       return null;
     },
   },
@@ -236,6 +242,8 @@ check('stream 事件序列化带换行', formatStreamEvent({ type: 'text', at: '
 
 console.log('== 6. 回滚 ==');
 const rolled = await rollbackHeadless('D:/repo', 'ck-test');
+await (await import('../api/workspaceAdmission')).flushNativeWorkspaceLock();
+check('回滚结束释放工作区写租约', !rollbackLease);
 check('回滚返回被改动文件', rolled.includes('src/a.ts') && rolled.includes('src/new.ts'));
 
 const payload = toHeadlessPayload({ prompt: 'p', workspace: 'w', outputFormat: 'json', allowWrite: false }, {

@@ -66,6 +66,7 @@ import { DevelopmentReadiness } from './DevelopmentReadiness';
 import { FileReadCacheSettings } from './FileReadCacheSettings';
 import { KnowledgeSettings } from './KnowledgeSettings';
 import { ProjectHistorySettings } from './ProjectHistorySettings';
+import { ProjectConventionsPanel } from './ProjectConventionsPanel';
 import { MemoryWorkspaceSettings } from './MemoryWorkspaceSettings';
 import { DailyMemorySettings } from './DailyMemorySettings';
 import './daily-memory.css';
@@ -705,6 +706,8 @@ export function ModalSettings() {
                   error: projectMemoryLoadError, conflict: id => projectMemoryConflicts[projectDraftKey(id)],
                   saving: id => savingMemoryIds.has('project:' + id), status: id => memorySaveErrors['project:' + id],
                   create: addProjectMemory, edit: editProjectMemory, save: persistProjectMemory, remove: removeProjectMemory, resolve: resolveProjectMemoryConflict }}
+                projectConventions={<ProjectConventionsPanel key={`conventions:${state.workspacePath}`} workspacePath={state.workspacePath || ''}
+                  settings={agentSettings} onChange={updateAgentSettings} />}
                 projectFacts={<SettingsDisclosure className="agent-settings-group" label="项目事实与历史" icon="i-doc">
                   <ProjectHistorySettings key={`history:${state.workspacePath}:${state.sessionId}`} workspacePath={state.workspacePath || ''}
                     session={(state.sessions[state.mode] ?? []).find(item => item.id === state.sessionId)} />

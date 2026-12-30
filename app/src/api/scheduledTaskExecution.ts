@@ -46,20 +46,24 @@ export async function executeScheduledTask(task: ScheduledTask, run: ScheduledRu
     if (generationOnlyModelNotice(task.providerId, task.model)) { throw new Error('定时 Agent 任务需要支持文本与工具的模型'); }
     if (!getPricing(task.providerId, task.model)) { throw new Error('请先在设置中配置此模型的单价，以便核对定时任务预算'); }
     const preparation = createRequestDeadline(30_000, signal, new Error('定时任务准备超时，请检查凭据与项目目录后重试'));
+    let projectInstructionFiles: Awaited<ReturnType<typeof readProjectInstructions>> = [];
     let apiKey: string, projectInstructions: string, workspace: Awaited<ReturnType<typeof authorizeWorkspace>>;
     try {
       apiKey = await abortable((host.credentials ?? getApiKey)(task.providerId), preparation.signal);
       if (!hasModelAccess(task.providerId, apiKey)) { throw new Error('任务绑定的供应商未连接，请在设置中重新连接'); }
       workspace = await abortable((host.authorize ?? authorizeWorkspace)(task.workspace), preparation.signal);
-      projectInstructions = await abortable(host.instructions ? host.instructions() : getAgentSettings().projectRulesEnabled
-        ? readProjectInstructions(workspace.path).then(formatProjectInstructions) : Promise.resolve(''), preparation.signal);
+      if (!host.instructions && getAgentSettings().projectRulesEnabled) {
+        projectInstructionFiles = await abortable(readProjectInstructions(workspace.path), preparation.signal);
+      }
+      projectInstructions = host.instructions ? await abortable(host.instructions(), preparation.signal)
+        : formatProjectInstructions(projectInstructionFiles);
       preparation.check();
     } finally { preparation.dispose(); }
     const globalLimit = parseUsageBudget(persistentStorage.getItem(USAGE_BUDGET_KEY)).task;
     const limit = globalLimit === undefined ? task.budget : Math.min(task.budget, globalLimit);
     const result = await (host.execute ?? executeHeadless)({ prompt: task.prompt, workspace: workspace.path,
       outputFormat: 'json', allowWrite: task.allowWrite, model: task.model, maxRounds: 12 }, {
-      session, signal, projectInstructions, sanitizeProviderErrors: true,
+      session, signal, projectInstructions, projectInstructionFiles, sanitizeProviderErrors: true,
       resolveModel: () => ({ providerId: task.providerId, model: task.model, apiKey }),
       taskUsageBudget: new TaskUsageBudget(limit),
       onApprovalRequest: async () => 'reject',

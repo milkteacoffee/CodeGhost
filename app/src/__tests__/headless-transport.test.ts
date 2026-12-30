@@ -6,8 +6,19 @@ Object.assign(globalThis, {
   window: {
     __CODEGHOST_HEADLESS__: true,
     __CODEGHOST_TEST__: false,
-    __TAURI_INTERNALS__: { invoke: async (command: string) => {
+    __TAURI_INTERNALS__: { invoke: async (command: string, args?: Record<string, unknown>) => {
       commands.push(command);
+      if (command === 'workspace_lock_acquire') {
+        assert.equal(args?.path, '/fixture');
+        assert.equal(args?.readOnly, true);
+        return 'fixture-read-lease';
+      }
+      if (command === 'read_project_conventions') {
+        assert.equal(args?.workspacePath, '/fixture');
+        return { partial: false, files: [
+          { kind: 'guide', path: 'docs/编码规范.md', stamp: 'a'.repeat(64), content: '日志使用统一日志组件。' },
+        ] };
+      }
       if (command === 'get_cwd') return { success: true, data: '/fixture' };
       if (command === 'path_exists') return { success: true, data: false };
       if (command === 'read_project_instructions' || command === 'read_scoped_project_instructions') return [];
@@ -45,8 +56,10 @@ try {
   } catch (error) { missingError = error; }
   assert.equal(executionFailureExitCode(missingError), 3, '真实候选缺密钥出口必须分类为配置缺失');
   assert.equal(requests, 1, '无密钥不能外发请求');
-  globalThis.fetch = async () => {
+  let firstAgentBody = '';
+  globalThis.fetch = async (_input, init) => {
     requests++;
+    if (requests === 3) firstAgentBody = String(init?.body);
     return new Response(JSON.stringify({ error: { message: 'fixture rejected' } }), { status: 401 });
   };
   let providerError: unknown;
@@ -69,6 +82,9 @@ try {
   assert.equal(throughAgent.exitCode, 4, JSON.stringify(throughAgent.payload));
   assert.equal(throughAgent.success, false);
   assert.equal(requests, 3, '真实 Agent 必须到达 HTTP 夹具，而非仅命中旧冷却状态');
+  assert.equal(commands.filter(name => name === 'read_project_conventions').length, 1);
+  assert.ok(firstAgentBody.includes('日志使用统一日志组件。'), '命令行首次调用模型时已包含当前项目的编码规范');
+  assert.ok(!firstAgentBody.includes('无项目规范时，参考阿里编码规范'));
 } finally {
   globalThis.fetch = originalFetch;
 }

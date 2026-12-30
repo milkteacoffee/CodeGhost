@@ -155,6 +155,7 @@ fn lane(command: &str) -> Option<Lane> {
         "get_workspace_info" |
         "read_skill_resource" |
         "read_project_instructions" |
+        "read_project_conventions" |
         "read_scoped_project_instructions" |
         "list_project_skills" |
         "read_project_skill" |

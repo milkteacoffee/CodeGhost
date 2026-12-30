@@ -109,6 +109,28 @@ fn native_real_file_and_git_ipc_preserve_contract_and_authorization() {
 }
 
 #[test]
+fn native_project_conventions_ipc_checks_workspace_and_reuses_stamps() {
+    let directory = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    std::fs::write(root.join("STYLEGUIDE.md"), "优先复用封装").unwrap();
+    let app = mock_builder().manage(crate::workspace::WorkspaceState::new(root.clone()))
+        .invoke_handler(|invoke| dispatch(invoke, tauri::generate_handler![
+            crate::project_conventions::read_project_conventions,
+        ])).build(mock_context(noop_assets())).unwrap();
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+    let read = |args| result(request(&window, "read_project_conventions", args).1);
+    let first = read(json!({"workspacePath": root})).unwrap();
+    let guide = &first["files"][0];
+    assert_eq!(guide["content"], "优先复用封装");
+    let previous = json!([{"path": guide["path"], "stamp": guide["stamp"]}]);
+    let cached = read(json!({"workspacePath": root, "previous": previous})).unwrap();
+    assert_eq!(cached["files"][0]["kind"], "guide");
+    assert!(cached["files"][0].get("content").is_none());
+    assert!(read(json!({"workspacePath": outside.path().canonicalize().unwrap()})).is_err());
+}
+
+#[test]
 fn native_queue_is_bounded_serial_and_survives_job_panic() {
     let queue = WorkQueue::new("bounded-test", 1, 1).unwrap();
     let (started, ready) = mpsc::channel();

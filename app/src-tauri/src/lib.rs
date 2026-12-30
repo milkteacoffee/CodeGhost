@@ -57,6 +57,7 @@ mod workspace_index;
 mod code_navigation;
 mod project_overview;
 mod project_files;
+mod project_conventions;
 mod code_intelligence;
 mod knowledge;
 mod knowledge_files;
@@ -1280,6 +1281,7 @@ pub fn run() {
             computer::computer_operation,
             workspace::list_reference_workspaces,
             workspace::read_project_instructions,
+            project_conventions::read_project_conventions,
             workspace::read_scoped_project_instructions,
             workspace::list_project_skills,
             workspace::read_project_skill,
