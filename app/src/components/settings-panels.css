@@ -1,0 +1,90 @@
+/* 仅桌面设置工作区。主题提供可读强调色，密度和圆角随外观偏好。 */
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-main {
+  --settings-surface: color-mix(in srgb, var(--ink) 3%, var(--surface-1));
+  --settings-row-hover: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+#app[data-theme="light"] .settings-workspace.modal-settings.cg-settings-system .settings-main {
+  --settings-surface: var(--surface-1);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-main .settings-page-heading.cg-settings-heading {
+  padding: 14px var(--settings-host-gutter) 6px;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-main .settings-page-heading h1 {
+  font-size: max(17px, var(--text-section)); letter-spacing: .01em;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-main .settings-content.cg-settings-content {
+  padding-block-start: 8px; scroll-padding-block: 10px;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-main .settings-content :is(.settings-disclosure, .general-rows, .settings-preference-group, .settings-card) {
+  background: var(--settings-surface); border: 1px solid var(--settings-panel-edge);
+  border-radius: var(--settings-radius); box-shadow: 0 1px 2px rgb(0 0 0 / .025);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .general-rows {
+  padding-inline: 0;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .general-rows > .set-row,
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .locale-settings > summary {
+  padding-inline: var(--settings-row-x); gap: 10px;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .general-rows > .settings-disclosure {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .general-rows > .settings-disclosure + .settings-disclosure {
+  border-top: 1px solid var(--settings-panel-edge);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-disclosure .settings-disclosure-trigger {
+  gap: 10px; font-size: var(--text-control); line-height: 1.5; font-weight: 550;
+  color: var(--ink); border-radius: max(1px, var(--settings-radius) - 1px);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-disclosure-trigger > small {
+  min-width: 0; max-width: 58%; text-align: right; overflow-wrap: anywhere; line-height: 1.5;
+  color: var(--ink-3); font-size: var(--text-caption); font-variant-numeric: tabular-nums;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-disclosure-trigger[aria-expanded="true"] > .settings-disclosure-arrow {
+  color: var(--settings-glyph-ink);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-disclosure-trigger[aria-expanded="true"] > .cg-setting-glyph {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .settings-disclosure:has(> [data-state="open"]) {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--settings-panel-edge));
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .cg-setting-row {
+  gap: 10px;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .setting-card-copy strong {
+  font-size: var(--text-control); font-weight: 500; overflow-wrap: anywhere;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .cg-setting-row .setting-card-actions {
+  max-width: 100%; min-width: 0;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system :is(.settings-tabs button[role="tab"], .settings-disclosure-trigger, .settings-back, .settings-content):focus-visible {
+  outline: 2px solid var(--settings-glyph-ink); outline-offset: -2px; box-shadow: none;
+}
+@container settings-content (max-width: 540px) {
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .cg-setting-row {
+    flex-wrap: wrap;
+  }
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .cg-setting-row > .setting-card-copy {
+    flex: 1 1 100px;
+  }
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content .cg-setting-row > .setting-card-actions {
+    margin-inline-start: auto;
+  }
+}
+@container code-console (max-width: 420px) {
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-content :is(.code-intelligence-settings, .code-language-servers) .settings-disclosure-trigger:has(> .cg-setting-glyph) {
+    grid-template-columns: 24px minmax(0, 1fr) 14px;
+    gap: 4px 8px;
+    & > span:not(.cg-setting-glyph), & > small { grid-column: 2; max-width: 100%; text-align: left; }
+    & > .settings-disclosure-arrow { grid-column: 3; }
+  }
+}
+@media (forced-colors: active) {
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-tabs button[aria-selected="true"] {
+    border-inline-start: 3px solid Highlight;
+  }
+  #app[data-theme] .settings-workspace.modal-settings.cg-settings-system :is(.settings-tabs button[role="tab"], .settings-disclosure-trigger, .settings-back, .settings-content):focus-visible {
+    outline-color: Highlight;
+  }
+}

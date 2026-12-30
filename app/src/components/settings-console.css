@@ -5,10 +5,6 @@
   --settings-card-bg:var(--surface-1); --settings-gutter:var(--settings-host-gutter,32px);
   --surface-control:var(--surface-2); --surface-input:var(--surface-2);
 }
-#app[data-theme] .settings-workspace.modal-settings.cg-settings-system { grid-template-columns:256px minmax(0,1fr); }
-#app[data-theme] .settings-workspace .settings-nav-icon { width:16px; height:16px; border-radius:0; background:transparent; color:var(--ink-3); }
-#app[data-theme] .settings-workspace .settings-tabs button.active .settings-nav-icon { background:transparent; color:var(--accent); }
-#app[data-theme] .settings-workspace .settings-tabs button { min-height:36px; padding:8px 12px; gap:12px; font-size:13px; border-radius:8px; }
 :is(#app[data-theme] .settings-workspace.modal-settings, .ide-workbench .ide-settings).cg-settings-system.cg-settings-system :is(.settings-disclosure,.settings-preference-group,.settings-card,.search-official-card,.about-version-update,.mm-setup-section,.settings-console-card,.usage-provider-trend,.usage-details-card,.usage-metrics) {
   border:1px solid var(--settings-card-edge); border-radius:var(--settings-radius); background:var(--settings-card-bg); box-shadow:none;
 }

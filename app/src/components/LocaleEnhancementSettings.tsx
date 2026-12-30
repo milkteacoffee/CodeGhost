@@ -8,6 +8,8 @@
 // 超长/越界项**显式展示给用户**，再只持久化规范化后的配置——绝不一边丢弃
 // 一边声称「配置已保留」。
 // ══════════════════════════════════════════════════
+import { Blocks, BookOpenText, ChevronRight, Globe, Languages, Workflow } from 'lucide-react';
+import { SettingGlyph, SettingLabel } from './SettingLabel';
 import { Switch } from './ui/Switch';
 import { useEffect, useMemo, useState } from 'react';
 import { SettingTip, Tooltip } from './Tooltip';
@@ -115,20 +117,20 @@ export function LocaleEnhancementSettings() {
   const overrideEntries = Object.entries(config.glossaryOverrides);
 
   return <details className="settings-disclosure locale-settings">
-    <summary><I name="i-globe" size={16} /><span>语言与文化</span><small>{PROFILE_LABELS[config.profile]}</small></summary>
+    <summary><SettingGlyph icon={Globe} /><span>语言与文化</span><small>{PROFILE_LABELS[config.profile]}</small><ChevronRight className="settings-disclosure-arrow" size={14} aria-hidden="true" /></summary>
     <div className="settings-disclosure-body">
       <div className="set-row">
-        <div className="grow"><SettingTip label="中文表达增强" description="为需要的模型补充中文术语与开发习惯；标准适合日常，严格加强中文约束，关闭则不注入。"><div className="lbl">中文表达增强</div></SettingTip></div>
+        <div className="grow"><SettingTip label="中文表达增强" description="为需要的模型补充中文术语与开发习惯；标准适合日常，严格加强中文约束，关闭则不注入。"><SettingLabel icon={Languages}>中文表达增强</SettingLabel></SettingTip></div>
         <BoundedSelect value={config.profile} aria-label="增强模式" onChange={event => setProfile(event.target.value as LocaleProfile)}>
           {(['off', 'standard', 'strict'] as LocaleProfile[]).map(profile => <option key={profile} value={profile}>{PROFILE_LABELS[profile]}</option>)}
         </BoundedSelect>
       </div>
       <div className="set-row">
-        <div className="grow"><SettingTip label="自动按模型启用" description="按供应商及实际模型判断是否需要增强，国产模型默认不注入；关闭后对所有模型使用所选模式。"><div className="lbl">自动按模型启用</div></SettingTip></div>
+        <div className="grow"><SettingTip label="自动按模型启用" description="按供应商及实际模型判断是否需要增强，国产模型默认不注入；关闭后对所有模型使用所选模式。"><SettingLabel icon={Workflow}>自动按模型启用</SettingLabel></SettingTip></div>
         <Switch  aria-label="自动按供应商启用" checked={config.autoByProvider} onCheckedChange={() => setAuto(!config.autoByProvider)} />
       </div>
       <details className="settings-disclosure settings-disclosure-nested">
-        <summary><I name="i-toolbox" size={15} /><span>国内技术栈</span><small>{config.stacks.length ? '已选 ' + config.stacks.length + ' 项' : '未添加'}</small></summary>
+        <summary><SettingGlyph icon={Blocks} /><span>国内技术栈</span><small>{config.stacks.length ? '已选 ' + config.stacks.length + ' 项' : '未添加'}</small><ChevronRight className="settings-disclosure-arrow" size={14} aria-hidden="true" /></summary>
         <div className="settings-disclosure-body chip-grid">
           {ALL_DOMESTIC_STACKS.map(stack => <label key={stack} className={'chip ' + (config.stacks.includes(stack) ? 'on' : '')}>
             <input type="checkbox" checked={config.stacks.includes(stack)} onChange={() => toggleStack(stack)} />{STACK_LABELS[stack] ?? stack}
@@ -136,7 +138,7 @@ export function LocaleEnhancementSettings() {
         </div>
       </details>
       <details className="settings-disclosure settings-disclosure-nested">
-        <summary><I name="i-doc" size={15} /><span>自定义术语</span><small>{overrideEntries.length ? overrideEntries.length + ' 条' : '使用内置术语'}</small></summary>
+        <summary><SettingGlyph icon={BookOpenText} /><span>自定义术语</span><small>{overrideEntries.length ? overrideEntries.length + ' 条' : '使用内置术语'}</small><ChevronRight className="settings-disclosure-arrow" size={14} aria-hidden="true" /></summary>
         <div className="settings-disclosure-body glossary-editor">
           {overrideEntries.map(([key, value]) => <div key={key} className="glossary-row">
             <input className="gloss-key" defaultValue={key} maxLength={MAX_KEY} aria-label="英文术语" placeholder="英文术语" onBlur={event => { if (!updateOverride(event.target.value, config.glossaryOverrides[key] ?? '', key)) event.target.value = key; }} />

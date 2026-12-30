@@ -82,6 +82,7 @@ import { requestPromptEnhancement } from '../api/promptEnhancementRequest';
 import { publishCompanionDraft } from '../api/companionAwareness';
 import { ComposerSendButton } from './ComposerButtons';
 import { LOCAL_FILE_REFERENCE_EVENT, appendLocalFileReference, splitFileReferences, joinFileReferences, type LocalFileReference } from '../api/localFileBrowser';
+import { PROJECT_SELECTION_EVENT, applyProjectSelection, type ProjectSelection } from '../api/projectLocations';
 import { FILE_SNIPPET_REFERENCE_EVENT, appendFileSnippet, fileComposerBinding, type FileSnippetReference } from '../api/fileSnippetReference';
 import { splitFileSnippetDraft, joinFileSnippetDraft } from '../api/fileSnippetDraft';
 import { FileSnippetChips } from './FileSnippetChips';
@@ -398,6 +399,19 @@ export function Chat({ summaryTargetRef, projectDraftRef }: { summaryTargetRef?:
     window.addEventListener(FILE_SNIPPET_REFERENCE_EVENT, reference);
     return () => window.removeEventListener(FILE_SNIPPET_REFERENCE_EVENT, reference);
   }, [s.id, workspacePath, state.mode, isArchived, editingMessage]);
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const selection = (event as CustomEvent<ProjectSelection>).detail;
+      if (!selection || selection.accepted || !workspacePath || isArchived || editingMessage || inlineEdit || preparingSend.current) return;
+      const next = applyProjectSelection(currentDraft.current, selection, fileComposerBinding(s.id || '', workspacePath, state.mode));
+      if (next === undefined) return;
+      selection.accepted = true;
+      currentDraft.current = next;
+      setDraft(next);
+    };
+    window.addEventListener(PROJECT_SELECTION_EVENT, receive);
+    return () => window.removeEventListener(PROJECT_SELECTION_EVENT, receive);
+  }, [s.id, workspacePath, state.mode, isArchived, editingMessage, inlineEdit]);
   const promptHistory = usePromptHistory(workspacePath, draftKey);
   const [createdProject, setCreatedProject] = useState<{ path: string; name: string } | null>(null);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);

@@ -71,12 +71,13 @@ test('非法持久化颜色回退且不注入CSS，大字号具有完整正文�
   assert.equal(resolveAppearance({ ...base, themeMode: 'minimal' as never }).colorScheme, 'dark');
 });
 
-test('仅三种界面模式，跟随系统即时解析且不改变显式明暗选择，旧自定义安全回退', () => {
+test('四种界面模式，跟随系统即时解析且不改变显式明暗选择，旧自定义安全回退', () => {
   for (const value of [undefined, null, 'custom', 'minimal', 'invalid', 1]) assert.equal(normalizeThemeMode(value), 'dark');
-  for (const mode of ['dark', 'light', 'system'] as const) assert.equal(normalizeThemeMode(mode), mode);
+  for (const mode of ['dark', 'light', 'system', 'oled'] as const) assert.equal(normalizeThemeMode(mode), mode);
   for (const systemDark of [true, false]) {
     assert.equal(resolveThemeMode('system', systemDark), systemDark ? 'dark' : 'light');
     assert.equal(resolveThemeMode('dark', systemDark), 'dark'); assert.equal(resolveThemeMode('light', systemDark), 'light');
+    assert.equal(resolveThemeMode('oled', systemDark), 'dark');
     assert.deepEqual(resolveAppearance({ ...base, themeMode: 'system' }, systemDark), resolveAppearance({ ...base, themeMode: systemDark ? 'dark' : 'light' }));
   }
 });

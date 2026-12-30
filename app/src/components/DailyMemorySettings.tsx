@@ -1,3 +1,5 @@
+import { CalendarDays, NotebookPen } from 'lucide-react';
+import { SettingLabel } from './SettingLabel';
 import { useEffect, useState } from 'react';
 import { HelpDetails } from './HelpDetails';
 import { dailyMemoryEnabled, deleteDailyMemory, readDailyMemories, setDailyMemoryEnabled,
@@ -45,7 +47,7 @@ export function DailyMemorySettings({ workspacePath, onSaved }: { workspacePath:
   return <section className="daily-memory-settings" aria-label="永久与单日记忆管理">
     <div className="settings-section-head custom-skills-head"><div><div className="lbl">永久与单日记忆</div>
       </div></div>
-    <div className="set-row"><label className="grow" htmlFor="daily-memory-enabled"><div className="lbl">自动记录单日记忆</div>
+    <div className="set-row"><label className="grow" htmlFor="daily-memory-enabled"><SettingLabel icon={NotebookPen}>自动记录单日记忆</SettingLabel>
       </label>
       <input id="daily-memory-enabled" aria-label="自动记录单日记忆" type="checkbox" checked={enabled} disabled={busy} onChange={event => {
         const next = event.target.checked;
@@ -53,7 +55,7 @@ export function DailyMemorySettings({ workspacePath, onSaved }: { workspacePath:
       }} /></div>
     <HelpDetails label="记忆规则"><p>会话自动保存，长对话滚动压缩；永久记忆长期保留。单日记忆只保存任务摘录，不额外请求模型；关闭开关会同时停止记录和自动召回。</p><p className="sub">自动保存最多 {DAILY_MEMORY_DAYS} 天、全机 {DAILY_MEMORY_LIMIT} 条摘录，超出后优先清理旧项；原会话不受影响。选中旧日期只查看，不自动发给模型。记忆注入会占输入 Token，自动注入总上限 6000 字符；召回状态见对话的上下文用量。</p></HelpDetails>
     {!workspacePath ? <div className="settings-empty">选择会话工作区后查看该目录的单日记忆；不同目录不会混用。</div> : <>
-      <div className="set-row"><label className="grow settings-field-inline">查看日期<BoundedSelect aria-label="单日记忆日期" value={selectedDay} disabled={busy || !days.length} onChange={event => setDay(event.target.value)}>
+      <div className="set-row"><label className="grow settings-field-inline"><SettingLabel icon={CalendarDays}>查看日期</SettingLabel><BoundedSelect aria-label="单日记忆日期" value={selectedDay} disabled={busy || !days.length} onChange={event => setDay(event.target.value)}>
         {!days.length && <option value="">暂无记录</option>}{days.map(value => <option key={value} value={value}>{value}</option>)}
       </BoundedSelect></label><button className="btn" type="button" disabled={busy} onClick={() => void perform(refresh)}>刷新记录</button></div>
       <div className="custom-skill-list">{visible.slice(0, 20).map(entry => <details className="custom-skill-card" key={entry.id}>

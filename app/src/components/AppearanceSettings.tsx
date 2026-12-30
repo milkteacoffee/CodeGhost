@@ -1,5 +1,6 @@
-import type { AppearanceOptions, AppearancePatch, AppearancePreferences, ThemeMode } from '../api/appearance';
-import { normalizeAppearanceOptions } from '../api/appearance';
+import { useId, useMemo } from 'react';
+import type { AppearanceOptions, AppearancePatch, AppearancePreferences } from '../api/appearance';
+import { normalizeAppearanceOptions, resolveAppearance } from '../api/appearance';
 import { SettingRow } from './SettingRow';
 import { BoundedSelect } from './BoundedSelect';
 import { SegmentedControl } from './SegmentedControl';
@@ -10,22 +11,65 @@ import { ResponseMarkdown } from './ResponseMarkdown';
 import { SettingsDisclosure } from './SettingsDisclosure';
 import './appearance-settings.css';
 
+/** 直接使用工作台配色，跟随系统并排展示浅深两种环境。 */
+function ThemePreview({ colors }: { colors: Record<string, string> }) {
+  const accent = colors['--accent-solid'];
+  return <svg viewBox="0 0 160 90" aria-hidden="true" focusable="false">
+    <rect width="160" height="90" fill={colors['--canvas']} />
+    <path d="M0 0H160V13H42V90H0Z" fill={colors['--surface-shell']} />
+    <path d="M0 13H160M42 13V90" fill="none" stroke={colors['--hairline']} />
+    <g fill={colors['--ink-3']} opacity=".55">
+      <circle cx="7" cy="6.5" r="1.6" /><circle cx="13" cy="6.5" r="1.6" /><circle cx="19" cy="6.5" r="1.6" />
+      <rect x="50" y="5" width="25" height="3" rx="1.5" />
+      <rect x="8" y="37" width="24" height="3" rx="1.5" /><rect x="8" y="46" width="19" height="3" rx="1.5" />
+      <rect x="8" y="55" width="22" height="3" rx="1.5" />
+    </g>
+    <rect x="5" y="20" width="32" height="11" rx="3" fill={accent} opacity=".2" />
+    <path d="M10 25.5H28" stroke={colors['--accent']} strokeWidth="3" strokeLinecap="round" />
+    <rect x="103" y="21" width="45" height="10" rx="5" fill={accent} />
+    <path d="M56 39H130M56 46H112" stroke={colors['--ink-2']} strokeWidth="3" strokeLinecap="round" opacity=".72" />
+    <path d="M56 53H88" stroke={colors['--accent']} strokeWidth="3" strokeLinecap="round" />
+    <rect x="53" y="65" width="96" height="17" rx="5" fill={colors['--surface-input']} stroke={colors['--hairline']} />
+    <path d="M59 73.5H64M61.5 71V76" stroke={colors['--ink-3']} strokeLinecap="round" />
+    <circle cx="140" cy="73.5" r="5" fill={accent} />
+    <path d="M140 76V71M138 73L140 71L142 73" stroke={colors['--accent-on']} strokeLinecap="round" fill="none" />
+  </svg>;
+}
+
 export function AppearanceSettings({ value, onChange, followLabel = '跟随系统' }: {
   value: AppearancePreferences; onChange: (patch: AppearancePatch) => void; followLabel?: string;
 }) {
   const options = normalizeAppearanceOptions(value.appearance);
+  const group = useId();
+  const { accentColor } = value;
+  const highContrast = options.highContrast;
+  const themes = useMemo(() => {
+    const palette = (themeMode: 'light' | 'dark' | 'oled') =>
+      resolveAppearance({ themeMode, themeColor: '', accentColor, appearance: normalizeAppearanceOptions({ highContrast }) });
+    return { light: palette('light'), dark: palette('dark'), oled: palette('oled') };
+  }, [accentColor, highContrast]);
   const update = (patch: Partial<AppearanceOptions>) => onChange({ appearance: patch });
   const select = <K extends keyof AppearanceOptions>(key: K, label: string, choices: Array<[AppearanceOptions[K], string]>) =>
     <BoundedSelect aria-label={label} value={String(options[key])} onChange={event => update({ [key]: event.target.value } as Partial<AppearanceOptions>)}>
       {choices.map(([id, name]) => <option key={String(id)} value={String(id)}>{name}</option>)}
     </BoundedSelect>;
   return <div className="appearance-settings">
+    <div className="appearance-theme-picker" role="radiogroup" aria-label="界面模式">
+      {([['system', followLabel], ['light', '浅色'], ['dark', '深色'], ['oled', 'OLED 纯黑']] as const).map(([mode, label]) =>
+        <label key={mode} className="appearance-theme-option">
+          <input type="radio" name={group} value={mode} checked={value.themeMode === mode}
+            onChange={() => onChange({ themeMode: mode })} />
+          <span className="appearance-theme-preview" aria-hidden="true">
+            <ThemePreview colors={themes[mode === 'system' ? 'light' : mode]} />
+            {mode === 'system' && <ThemePreview colors={themes.dark} />}
+          </span>
+          <span className="appearance-theme-name">{label}
+            {value.themeMode === mode && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+          </span>
+        </label>)}
+    </div>
     <SettingsDisclosure label="显示偏好">
-      <SettingRow title="界面模式"><BoundedSelect aria-label="界面模式" value={value.themeMode}
-        onChange={event => onChange({ themeMode: event.target.value as ThemeMode })}>
-        <option value="system">{followLabel}</option><option value="light">浅色</option><option value="dark">深色</option><option value="oled">OLED 纯黑</option>
-      </BoundedSelect></SettingRow>
-      <SettingRow title="强调色" description="立即应用于按钮和选中状态"><div className="appearance-colors">
+      <SettingRow title="强调色"><div className="appearance-colors">
         {[['#3b82f6', '幽蓝'], ['#8b5cf6', '魅紫'], ['#10b981', '极客绿'], ['#f59e0b', '活力橙'], ['#f43f5e', '玫瑰红']].map(([color, label]) =>
           <Tooltip key={color} label={label}><button type="button" aria-label={label} aria-pressed={value.accentColor.toLowerCase() === color}
             className="appearance-color" style={{ background: color }} onClick={() => onChange({ accentColor: color })}>

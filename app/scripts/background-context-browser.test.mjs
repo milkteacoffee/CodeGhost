@@ -18,6 +18,7 @@ let server, browser, context, page;
 const warningOnly = process.argv.includes('--warning-only');
 const check = async (name, run) => {
   if (warningOnly && !name.startsWith('指令异常及历史验证警告')) return;
+  if (process.argv.includes('--project-only') && !name.startsWith('项目文件、内容')) return;
   console.log('CHECK ' + name); await run(); report.checks.push(name);
 };
 try {
@@ -117,6 +118,7 @@ try {
   const composition = page.getByRole('region', { name: '上下文用量明细' });
   await check('项目文件、内容和符号可直接搜索；组件按需展示，迟到结果不覆盖新查询', async () => {
     assert.equal(await page.locator('.ctrl-workspace .project-language-status').count(), 0);
+    await input.fill('检查计算逻辑');
     await page.getByRole('button', { name: '项目搜索与组件', exact: true }).click();
     const tools = page.getByRole('dialog', { name: '当前项目工具' });
     const search = tools.getByRole('searchbox', { name: '搜索当前项目', exact: true });
@@ -125,13 +127,14 @@ try {
     await search.fill('new'); await tools.getByText('src/new.ts', { exact: true }).waitFor();
     await page.waitForFunction(() => window.__backgroundIpc.oldResolved);
     assert.equal(await tools.getByText('src/old.ts', { exact: true }).count(), 0);
-    await tools.getByRole('combobox', { name: '项目搜索类型' }).click();
-    await page.getByRole('option', { name: '文件内容', exact: true }).click();
+    await search.press('Enter');
+    await tools.getByRole('button', { name: '移除 src/new.ts' }).waitFor();
+    await tools.getByRole('button', { name: '文件内容', exact: true }).click();
     await search.fill('a+b[0]'); await tools.getByText('src/math.ts:12', { exact: true }).waitFor();
     const content = await page.evaluate(() => window.__backgroundIpc.searches.filter(item => item.command === 'search_content').at(-1));
     assert.equal(content.pattern, 'a\\+b\\[0\\]'); assert.equal(content.workspacePath, 'D:/fixture/interaction-project'); assert.equal(content.maxResults, 50);
-    await tools.getByRole('combobox', { name: '项目搜索类型' }).click();
-    await page.getByRole('option', { name: '代码符号', exact: true }).click();
+    await search.press('Enter');
+    await tools.getByRole('button', { name: '代码符号', exact: true }).click();
     await search.fill('calculate'); await tools.getByText('src/math.ts:7', { exact: true }).waitFor();
     await tools.getByRole('button', { name: '刷新代码索引', exact: true }).click();
     await tools.getByText('0 个源码文件 · 0 个符号', { exact: true }).waitFor();
@@ -141,10 +144,28 @@ try {
       const box = await tools.boundingBox(); assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1);
     }
     await page.locator('html').evaluate(element => { element.style.zoom = ''; }); await page.setViewportSize({ width: 1440, height: 960 });
+    await search.press('Enter');
+    await tools.getByRole('button', { name: '移除 src/math.ts:12' }).click();
+    await tools.screenshot({ animations: 'disabled', path: path.join(output, 'project-selection.png') });
+    await search.press('Control+Enter');
+    await tools.waitFor({ state: 'detached' });
+    const chips = page.locator('.composer .file-reference-chip');
+    await chips.nth(1).waitFor();
+    assert.deepEqual(await chips.locator(':scope > span:last-of-type').allTextContents(), ['new.ts', 'math.ts:7']);
+    assert.equal(await input.inputValue(), '检查计算逻辑');
+    await page.locator('#chatInput:focus').waitFor({ timeout: 3000 });
+    await page.keyboard.press('Control+z');
+    await chips.first().waitFor({ state: 'detached' });
+    assert.equal(await input.inputValue(), '检查计算逻辑');
+    await input.fill('');
+    await page.getByRole('button', { name: '项目搜索与组件', exact: true }).click();
+    await tools.screenshot({ animations: 'disabled', path: path.join(output, 'project-empty.png') });
     await tools.getByRole('button', { name: '语言与本机组件', exact: true }).click();
     await page.waitForFunction(previous => window.__backgroundIpc.calls.filter(command => command === 'discover_project_check_report').length > previous, componentsBefore);
-    await tools.screenshot({ path: path.join(output, 'topbar-project-tools.png') });
+    await tools.getByRole('button', { name: '重新识别本机组件' }).waitFor();
+    await tools.screenshot({ animations: 'disabled', path: path.join(output, 'topbar-project-tools.png') });
     await page.keyboard.press('Escape'); assert.equal(await tools.count(), 0);
+    await page.locator('.project-tools-trigger:focus').waitFor({ timeout: 3000 });
     await page.getByRole('button', { name: '项目搜索与组件', exact: true }).click(); await search.fill('failed');
     await tools.getByRole('alert').getByText('合成文件搜索失败', { exact: false }).waitFor();
     await page.evaluate(() => window.__background.dispatch({ type: 'UPDATE_MODE_SESSION', payload: { mode: 'work', id: 'context-main', patch: { workspacePath: 'D:/fixture/other-project' } } }));
@@ -505,7 +526,7 @@ try {
     assert.equal(await page.locator('#app').getAttribute('inert'), '');
     assert.ok(await page.evaluate(() => JSON.parse(window.__interactionBackend.disk.get('codeghost.sessions')).work[0].contextUsage));
   });
-  if (warningOnly) assert.equal(report.checks.length, 1);
+  if (warningOnly || process.argv.includes('--project-only')) assert.equal(report.checks.length, 1);
   assert.deepEqual(report.errors, []); assert.deepEqual(report.external, []);
   await writeFile(path.join(output, 'coverage-v8.json'), JSON.stringify(await page.coverage.stopJSCoverage())); report.status = 'passed';
 } catch (error) { report.status = 'failed'; report.error = String(error.stack ?? error); if (page) await page.screenshot({ path: path.join(output, 'failed.png') }); throw error; }

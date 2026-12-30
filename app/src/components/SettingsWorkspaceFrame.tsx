@@ -23,7 +23,7 @@ export function SettingsWorkspaceFrame({ selected, onSelect, onBack, onDismiss, 
           <button type="button" className="settings-back" aria-label="返回工作区" title="关闭设置" onClick={onBack}><X size={18} /></button>
         } />
         <SettingsContent ref={scrollRef} className="settings-content" id="settings-panel" role="tabpanel"
-          aria-labelledby={'settings-tab-' + settingsNavigationTab(selected)} tabIndex={0}>{children}</SettingsContent>
+          aria-labelledby="settings-title" tabIndex={0}>{children}</SettingsContent>
       </div>
     </div>
   </>;

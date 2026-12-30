@@ -61,7 +61,7 @@ export function LanguageSupportSettings({ workspacePath }: { workspacePath: stri
   </section>;
 }
 
-export function ProjectLanguageStatus({ workspacePath, index }: { workspacePath: string; index: IndexStatus | null }) {
+export function ProjectLanguageStatus({ workspacePath, index, defaultOpen = false }: { defaultOpen?: boolean; workspacePath: string; index: IndexStatus | null }) {
   const components = useLocalComponents(workspacePath);
   const [state, setState] = useState<{ workspacePath: string; report: ProjectCheckReport | null; error?: string } | null>(null);
   useEffect(() => {
@@ -74,7 +74,7 @@ export function ProjectLanguageStatus({ workspacePath, index }: { workspacePath:
   if (!workspacePath) return null;
   const current = state?.workspacePath === workspacePath ? state : null;
   const automatic = automaticLanguageServers(components.settings).length;
-  return <SettingsDisclosure className="project-language-status" label={<>{projectLanguageSummary(index, workspacePath)} · {components.busy ? '组件识别中' : components.state?.status === 'error' ? '组件识别失败' : components.state?.status === 'disabled' ? '自动配置已关闭' : '自动配置 ' + automatic}</>}><div className="project-language-status-panel">
+  return <SettingsDisclosure defaultOpen={defaultOpen} className="project-language-status" label={<>{projectLanguageSummary(index, workspacePath)} · {components.busy ? '组件识别中' : components.state?.status === 'error' ? '组件识别失败' : components.state?.status === 'disabled' ? '自动配置已关闭' : '自动配置 ' + automatic}</>}><div className="project-language-status-panel">
     <p>项目语言来自文件索引，不代表本机已安装相应运行环境。</p>
     <LocalComponentReport state={components.state} compact />
     <button type="button" className="btn" disabled={components.busy || components.settings.autoDetectLocalComponents === false} onClick={components.refresh}>重新识别本机组件</button>

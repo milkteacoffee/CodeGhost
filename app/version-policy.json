@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.9",
+  "sourceVersion": "0.0.6.10",
   "sourceDate": "2026-12-30",
-  "sourceTitle": "按小时许愿，实时查看生成速度，支持图文排序、草稿恢复和历史重发"
+  "sourceTitle": "项目搜索跨文件选取引用，主题即时预览，统一设置图标和工作台交互"
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const icons = readFileSync('src/components/Icons.tsx', 'utf8');
-assert(icons.includes('id="i-neuron"'), '共用图标注册神经元');
+assert(icons.includes("'i-neuron': BrainCircuit"), '共用图标注册神经元');
 for (const file of ['CommandPalette', 'ModelPanel']) {
   const source = readFileSync(`src/components/${file}.tsx`, 'utf8');
   assert(source.includes('i-neuron'), `${file} 的模型入口使用神经元图标`);

@@ -22,7 +22,7 @@ function focusableElements(root: HTMLElement): HTMLElement[] {
 }
 
 /** 为桌面弹窗统一提供初始焦点、Tab 循环、Esc 关闭与关闭后焦点恢复。 */
-export function useDialogFocus<T extends HTMLElement>(active: boolean, onDismiss?: () => void): RefObject<T | null> {
+export function useDialogFocus<T extends HTMLElement>(active: boolean, onDismiss?: () => void, restoreTarget?: RefObject<HTMLElement | null>): RefObject<T | null> {
   const rootRef = useRef<T>(null);
   const returnFocus = useContext(DialogReturnFocus);
   const dismissRef = useRef(onDismiss);
@@ -31,7 +31,7 @@ export function useDialogFocus<T extends HTMLElement>(active: boolean, onDismiss
   useEffect(() => {
     if (!active) return;
     const id = Symbol('dialog');
-    const previous = returnFocus || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    const origin = returnFocus || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     dialogStack.push(id);
     const focusTimer = window.setTimeout(() => {
       const root = rootRef.current;
@@ -82,11 +82,12 @@ export function useDialogFocus<T extends HTMLElement>(active: boolean, onDismiss
       const wasTop = dialogStack.at(-1) === id;
       if (index >= 0) dialogStack.splice(index, 1);
       const expectedTop = dialogStack.at(-1);
+      const previous = restoreTarget?.current ?? origin;
       if (previous?.isConnected) window.setTimeout(() => {
         if (canRestoreDialogFocus(wasTop, expectedTop, dialogStack.at(-1), previous.isConnected)) previous.focus();
       }, 0);
     };
-  }, [active, returnFocus]);
+  }, [active, returnFocus, restoreTarget]);
 
   return rootRef;
 }

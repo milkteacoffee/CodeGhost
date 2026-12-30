@@ -79,12 +79,10 @@ export async function checkSidebarFlow({ evaluate, command, viewport, screenshot
   await wait(`window.composerNoise.snapshot().draftWorkspacePath==='D:/fixture/group-project'`);
   await screenshot(viewport.name+'-project-draft');
   await evaluate(`window.composerNoise.dispatch({type:'SET',payload:{modalSettings:true,settingsInitialTab:'appearance'}})`);
-  await wait(`!!document.querySelector('[role="combobox"][aria-label="界面模式"]')`);
+  await wait(`!!document.querySelector('[role="radiogroup"][aria-label="界面模式"]')`);
   assert.equal(await evaluate(`document.querySelector('.modal-settings').textContent.includes('背景颜色')`),false);
-  const themeTrigger='[role="combobox"][aria-label="界面模式"]';await click(themeTrigger);
-  await wait(`document.querySelectorAll('[role="option"]').length===3`);
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role="option"]')].map(e=>e.textContent.trim())`),['浅色','深色','跟随系统']);
-  await evaluate(`[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent==='跟随系统').click()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.appearance-theme-option input[type=radio]')].map(e=>e.value)`),['system','light','dark','oled']);
+  await evaluate(`document.querySelector('.appearance-theme-option input[value="system"]').click()`);
   for(const theme of ['dark','light']){
     await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme}]});
     await wait(`document.querySelector('#app').dataset.theme==='${theme}'`);assert.equal((await state()).theme,'system');

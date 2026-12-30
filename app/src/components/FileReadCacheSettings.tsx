@@ -1,3 +1,5 @@
+import { CopyCheck, FileClock, FolderClock, GitBranch } from 'lucide-react';
+import { SettingLabel } from './SettingLabel';
 import { Switch } from './ui/Switch';
 import { useSyncExternalStore } from 'react';
 import { SettingTip, Tooltip } from './Tooltip';
@@ -19,28 +21,28 @@ export function FileReadCacheSettings({ enabled, onChange, directoryEnabled = fa
   const latest = snapshot.runs.slice(-8).reverse();
   return <section className="file-cache-settings" aria-label="文件读取缓存设置">
     <div className="set-row">
-      <div className="grow"><SettingTip label="文件读取缓存" description={"从下一次工具运行生效；当前运行保持启动时的设置。关闭后不进行缓存指纹探测，不复用或省略重复文件正文。"}><div className="lbl">文件读取缓存</div></SettingTip></div>
+      <div className="grow"><SettingTip label="文件读取缓存" description={"从下一次工具运行生效；当前运行保持启动时的设置。关闭后不进行缓存指纹探测，不复用或省略重复文件正文。"}><SettingLabel icon={FileClock}>文件读取缓存</SettingLabel></SettingTip></div>
       <Tooltip label="文件读取缓存" description="从下一次工具运行生效；关闭后正常读取文件并回灌全文，不进行缓存指纹探测。" placement="left">
         <Switch aria-label="文件读取缓存" checked={enabled}
            onCheckedChange={() => onChange(!enabled)} />
       </Tooltip>
     </div>
     {onDirectoryChange && <div className="set-row">
-      <div className="grow"><SettingTip label="目录执行缓存" description={"默认关闭，真实Token和延迟收益待验收。Windows可靠目录变化租约有效时，第二次不再枚举目录；不支持或租约失效时，探针仍枚举目录并核对完整条目元数据。每次核对授权和目录身份，不校验文件正文。下一次工具运行生效。"}><div className="lbl">目录执行缓存</div></SettingTip></div>
+      <div className="grow"><SettingTip label="目录执行缓存" description={"默认关闭，真实Token和延迟收益待验收。Windows可靠目录变化租约有效时，第二次不再枚举目录；不支持或租约失效时，探针仍枚举目录并核对完整条目元数据。每次核对授权和目录身份，不校验文件正文。下一次工具运行生效。"}><SettingLabel icon={FolderClock}>目录执行缓存</SettingLabel></SettingTip></div>
       <Tooltip label="目录执行缓存" description="独立于文件缓存与只读重复回灌。关闭后不执行目录探针，恢复实时list_dir查询；探针不可用、含链接或超过4096条时也实时查询，不用TTL代替新鲜度。" placement="left">
         <Switch aria-label="目录执行缓存" checked={directoryEnabled}
            onCheckedChange={() => onDirectoryChange(!directoryEnabled)} />
       </Tooltip>
     </div>}
     {onExecutionChange && <div className="set-row">
-      <div className="grow"><SettingTip label="Git与索引执行缓存" description={"默认关闭，真实成本收益待验收。可靠变化租约可用时，同会话跨轮复用只读工具结果；每次核对授权并更新结构化索引元数据。外部变化、写入、取消、超限或租约不可用时重新查询，旧观察不冒充当前扫描。"}><div className="lbl">Git与索引执行缓存</div></SettingTip></div>
+      <div className="grow"><SettingTip label="Git与索引执行缓存" description={"默认关闭，真实成本收益待验收。可靠变化租约可用时，同会话跨轮复用只读工具结果；每次核对授权并更新结构化索引元数据。外部变化、写入、取消、超限或租约不可用时重新查询，旧观察不冒充当前扫描。"}><SettingLabel icon={GitBranch}>Git与索引执行缓存</SettingLabel></SettingTip></div>
       <Tooltip label="Git与索引执行缓存" description="包含有界增量观察记忆，每次请求前重新验证身份；不是编辑授权，不替代当前文件复验。项目过大、外置依赖、不支持可靠租约或精确LSP查询时不复用。关闭后清空待复用结果。" placement="left">
         <Switch aria-label="Git与索引执行缓存" checked={executionEnabled}
            onCheckedChange={() => onExecutionChange(!executionEnabled)} />
       </Tooltip>
     </div>}
     {onFreshChange && <div className="set-row">
-      <div className="grow"><SettingTip label="只读重复回灌" description={"Git与索引执行缓存关闭或身份不可用时，Git和索引工具每次都真实查询。目录执行缓存关闭或探针不可用时，目录也实时查询。相同正文可复用；结构化索引的最新元数据每次完整回灌，精度和省略说明保留。下一次工具运行生效。"}><div className="lbl">只读重复回灌</div></SettingTip></div>
+      <div className="grow"><SettingTip label="只读重复回灌" description={"Git与索引执行缓存关闭或身份不可用时，Git和索引工具每次都真实查询。目录执行缓存关闭或探针不可用时，目录也实时查询。相同正文可复用；结构化索引的最新元数据每次完整回灌，精度和省略说明保留。下一次工具运行生效。"}><SettingLabel icon={CopyCheck}>只读重复回灌</SettingLabel></SettingTip></div>
       <Tooltip label="只读重复回灌" description="保持实时Git、符号/代码/词法引用检索、项目概览和调用图查询；目录执行缓存关闭或探针不可用时也实时查询。只有正文相同时引用，索引元数据每次完整发送；精确位置LSP查询不复用；关闭不影响独立目录缓存。" placement="left">
         <Switch aria-label="只读重复回灌" checked={freshEnabled}
            onCheckedChange={() => onFreshChange(!freshEnabled)} />

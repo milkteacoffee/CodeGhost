@@ -14,6 +14,7 @@ import { WindowControls } from './WindowControls';
 import { UpdateNotice } from './UpdateNotice';
 import { BackgroundManager } from './BackgroundManager';
 import { ProjectTools } from './ProjectTools';
+import './topbar-controls.css';
 import { checkForCodeGhostUpdate, getAutoUpdateCheck } from '../api/clientConfig';
 import { useShortcutSettings } from '../api/shortcutSettings';
 import {
@@ -96,15 +97,19 @@ function WorkbenchTopBar() {
     // 空白处可拖动窗口、双击可最大化，按钮单独取消拖拽以免吃掉点击。
     <header className="topbar" data-tauri-drag-region onDoubleClick={toggleMaximize}>
       <div className="topbar-start" data-tauri-drag-region>
-      <Tooltip label="命令面板" description="搜索并执行新建会话、查看任务、审查变更和打开设置等全局操作。" shortcut={shortcuts.palette || 'Ctrl+Shift+P'} placement="bottom">
-        <button className="icon-btn" aria-label="打开命令面板" onClick={() => window.dispatchEvent(new Event('codeghost:command-palette'))}>
-          <I name="i-search" size={15} />
+      <Tooltip label="命令面板" description="搜索并执行全局操作。" shortcut={shortcuts.palette || 'Ctrl+Shift+P'} placement="bottom">
+        <button type="button" className="icon-btn" aria-label="打开命令面板" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event('codeghost:command-palette'))}>
+          <I name="i-search" size={18} />
         </button>
       </Tooltip>
-      {!sidebarAvailable && state.sideTab !== 'tasks' && <Tooltip label="自动化" description="打开定时任务工作台。" placement="bottom"><button type="button" className="btn ghost" aria-label="自动化" onClick={() => dispatch({ type: 'SET', payload: { sideTab: 'tasks', sidebarCollapsed: false } })}><I name="i-clock" size={16} />自动化</button></Tooltip>}
-      {(sidebarAvailable || state.sideTab === 'tasks') && <Tooltip label={state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏'} description="查看会话、归档分组与自动化；收起后获得完整工作区。" placement="bottom">
-        <button className="icon-btn" aria-label={state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏'} aria-expanded={!state.sidebarCollapsed} aria-controls="sidebar-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'left', exclusive: window.innerWidth <= 900 } })}>
-          <I name="i-panel-left" size={16} />
+      {!sidebarAvailable && state.sideTab !== 'tasks' && <Tooltip label="自动化" description="打开定时任务工作台。" placement="bottom">
+        <button type="button" className="btn ghost topbar-automation" aria-label="自动化" onClick={() => dispatch({ type: 'SET', payload: { sideTab: 'tasks', sidebarCollapsed: false } })}>
+          <I name="i-clock" size={18} />自动化
+        </button>
+      </Tooltip>}
+      {(sidebarAvailable || state.sideTab === 'tasks') && <Tooltip label={state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏'} description="查看会话、归档和自动化。" placement="bottom">
+        <button type="button" className="icon-btn" aria-label={state.sidebarCollapsed ? '展开会话侧栏' : '收起会话侧栏'} aria-expanded={!state.sidebarCollapsed} aria-controls="sidebar-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'left', exclusive: window.innerWidth <= 900 } })}>
+          <I name="i-panel-left" size={18} />
         </button>
       </Tooltip>}
       {!firstConversation && state.sideTab !== 'tasks' && <ProjectTools />}
@@ -123,7 +128,7 @@ function WorkbenchTopBar() {
       <UpdateNotice />
       <Popover.Root open={resourcesOpen} onOpenChange={setResourcesOpen}>
         <Tooltip label="系统资源" placement="bottom" suppressed={resourcesOpen}><Popover.Trigger asChild>
-          <button type="button" className="icon-btn" aria-label="系统资源"><Activity size={16} /></button>
+          <button type="button" className="icon-btn" aria-label="系统资源"><Activity size={18} aria-hidden="true" /></button>
         </Popover.Trigger></Tooltip>
         <Popover.Content className="resource-strip desktop-resources" side="bottom" align="end" sideOffset={6} collisionPadding={12} aria-label="系统资源">
           <Tooltip label="CPU 使用率" description="来自 Windows GetSystemTimes 的系统 CPU 实时采样。" placement="bottom">
@@ -139,8 +144,8 @@ function WorkbenchTopBar() {
         </Popover.Content>
       </Popover.Root>
       {!firstConversation && state.sideTab !== 'tasks' && <Tooltip label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} description="查看工作区文件、对话摘要或网页预览。" placement="bottom">
-        <button className="icon-btn" aria-label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} aria-expanded={!state.reviewCollapsed} aria-controls="review-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'right', exclusive: window.innerWidth <= 900 } })}>
-          <I name="i-panel-right" size={16} />
+        <button type="button" className="icon-btn" aria-label={state.reviewCollapsed ? '展开工作面板' : '收起工作面板'} aria-expanded={!state.reviewCollapsed} aria-controls="review-panel" onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR', payload: { side: 'right', exclusive: window.innerWidth <= 900 } })}>
+          <I name="i-panel-right" size={18} />
         </button>
       </Tooltip>}
       {/* 窗口控制排在整条顶栏的末尾，右侧栏切换紧贴其左，方便一手够到两个面板开关。 */}

@@ -1,3 +1,5 @@
+import { PanelsTopLeft } from 'lucide-react';
+import { SettingLabel } from './SettingLabel';
 import { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { WEB_BROWSER_LABELS } from '../api/webBrowser';
@@ -52,7 +54,7 @@ export function WebBrowserDialog({ controller }: { controller: WebBrowserControl
 export function WebBrowserSettings() {
   const controller = useWebBrowser();
   return <div className="set-row web-browser-setting" role="group" aria-label="成果网页浏览器">
-    <div className="grow"><SettingTip label="成果网页浏览器" description="用于打开生成的网页，需你确认后保存，不影响账户登录或系统默认浏览器。"><div className="lbl">成果网页浏览器</div></SettingTip><div className="hint">{controller.choice ? WEB_BROWSER_LABELS[controller.choice.browser] : '未配置'}</div>
+    <div className="grow"><SettingTip label="成果网页浏览器" description="用于打开生成的网页，需你确认后保存，不影响账户登录或系统默认浏览器。"><SettingLabel icon={PanelsTopLeft}>成果网页浏览器</SettingLabel></SettingTip><div className="hint">{controller.choice ? WEB_BROWSER_LABELS[controller.choice.browser] : '未配置'}</div>
       {controller.notice && <div role="status" className="hint">{controller.notice}</div>}</div>
     <button type="button" className="btn" disabled={controller.busy} onClick={() => void controller.configure()}><I name="i-globe" size={14} />配置浏览器</button>
     <WebBrowserDialog controller={controller} />

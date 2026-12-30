@@ -53,9 +53,12 @@ test('设置提供自动识别开关和刷新，但没有安装或执行项目�
   assert.match(html, /disabled/);
   assert.ok(!html.includes('安装组件</button>'));
   assert.ok(!html.includes('执行项目</button>'));
-  assert.match(html, /普通本地 Shell.*不需要容器或云服务器/);
-  assert.match(html, /Docker Desktop 或 Podman/);
-  assert.match(html, /当前容器 Shell 尚未交付/);
+  assert.match(html, /普通Shell使用本机环境.*可选容器.*不需要云服务器/);
+  assert.match(html, /Docker Desktop或Podman.*不会安装服务或下载镜像/);
+  assert.match(html, /配置本地容器（可选）/);
+  assert.match(html, /我信任此本机引擎与镜像/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>检查本机引擎与镜像<\/button>/);
+  assert.match(html, /固定网络关闭.*不会挂载其他宿主目录/);
 });
 
 test('输入区明确区分项目语言与本机组件，空项目不显示伪识别', () => {

@@ -33,7 +33,7 @@ export function checkDevelopmentReadiness(input: DevelopmentReadinessInput) {
         : tools.length ? READ_ONLY_AGENT_HINT : '当前没有可用工具，请检查 Agent 的工具白名单。' },
     provider: { configured, model: input.model, protocol: input.protocol, toolCallSupport: 'unknown' as const,
       hint: configured ? '标准工具调用支持情况未知，需真实请求验证；本次自检不发起付费请求。' : '请先在模型中心配置供应商凭据并选择模型。' },
-    approval: { policy: input.mode === 'fullauto' ? '放手去做和许愿模式按授权执行，显式须确认和禁止规则仍有效' : '按执行模式与权限策略审批',
+    approval: { policy: input.mode === 'fullauto' ? '放手去做按授权执行，显式须确认和禁止规则仍有效。许愿沿用当前授权方式。' : '按执行模式与权限策略审批。许愿沿用当前授权方式。',
       pendingCount: input.pendingCount },
   };
 }

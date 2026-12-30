@@ -1,3 +1,5 @@
+import { Languages } from 'lucide-react';
+import { SettingLabel } from './SettingLabel';
 import { useSyncExternalStore } from 'react';
 import { getReasoningLanguage, normalizeReasoningLanguage, REASONING_LANGUAGES,
   setReasoningLanguage, subscribeReasoningLanguage } from '../api/reasoningLanguage';
@@ -13,7 +15,7 @@ export function ReasoningLanguageSettings() {
   return <div className="set-row">
     <div className="grow">
       <SettingTip label="思考摘要语言" description="随现有模型请求发送语言偏好。模型直接返回的原文始终可查看。">
-        <div className="lbl">思考摘要语言</div>
+        <SettingLabel icon={Languages}>思考摘要语言</SettingLabel>
       </SettingTip>
     </div>
     <BoundedSelect aria-label="思考摘要语言" value={value}

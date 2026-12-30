@@ -26,7 +26,45 @@
 @media (prefers-reduced-motion: reduce) {
   #app, #app * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
-.appearance-settings { display: flex; flex-direction: column; gap: var(--settings-section-gap, 12px); min-width: 0; }
+.appearance-settings { display: flex; flex-direction: column; gap: var(--settings-section-gap, 12px); min-width: 0; container: appearance / inline-size; }
+.appearance-theme-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 2cqi, 16px); padding: 7px 7px 1px; }
+.appearance-settings .appearance-theme-option {
+  position: relative; display: flex; flex-direction: column; min-width: 0; gap: 8px; cursor: pointer;
+  border-radius: var(--component-radius, 8px); color: var(--ink-2); font-size: var(--text-control, 14px);
+}
+#app .appearance-theme-option > input[type="radio"] {
+  position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0;
+  opacity: 0; cursor: pointer; z-index: 1;
+}
+.appearance-theme-preview {
+  position: relative; display: block; overflow: hidden; border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  transition: box-shadow var(--motion-duration, 160ms) ease;
+}
+.appearance-theme-preview svg { display: block; width: 100%; height: auto; }
+.appearance-theme-preview svg + svg { position: absolute; inset: 0; clip-path: polygon(61% 0, 100% 0, 100% 100%, 39% 100%); }
+.appearance-theme-name {
+  display: flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.5;
+  text-align: center; overflow-wrap: anywhere; white-space: normal;
+}
+.appearance-theme-name svg { flex: none; }
+.appearance-theme-option:hover .appearance-theme-preview { box-shadow: 0 0 0 1px var(--accent); }
+.appearance-theme-option input:checked + .appearance-theme-preview {
+  box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--accent);
+}
+.appearance-theme-option input:checked ~ .appearance-theme-name { color: var(--accent); font-weight: 600; }
+.appearance-theme-option input:focus-visible + .appearance-theme-preview { outline: 2px solid var(--ink); outline-offset: 5px; }
+@container appearance (max-width: 32rem) {
+  .appearance-theme-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}
+@container appearance (max-width: 26rem) {
+  .appearance-settings .setting-card-row { flex-wrap: wrap; }
+  .appearance-settings .setting-card-actions { width: 100%; justify-content: flex-start; }
+  .appearance-settings .bounded-select { max-width: 100%; }
+}
+@container appearance (max-width: 14rem) {
+  .appearance-theme-picker { grid-template-columns: minmax(0, 1fr); }
+}
 .appearance-settings .settings-card > h3 { margin: 0 0 8px; color: var(--ink); font-size: 14px; font-weight: 600; }
 .appearance-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .appearance-colors .appearance-color { display: grid; place-items: center; padding: 0; width: 24px; height: 24px; border: 0; border-radius: 50%; color: #fff; cursor: pointer; }
@@ -83,7 +121,5 @@
 #app .usage-trend-empty { padding: 24px 8px; margin: 0; }
 @container settings-content (max-width: 420px) {
   .appearance-settings .setting-card-row { gap: 8px; }
-  .appearance-settings .setting-card-actions { width: 100%; justify-content: flex-start; }
-  .appearance-settings .bounded-select { max-width: 100%; }
   .local-service-settings .setting-card-actions { max-width: 100%; width: 100%; }
 }

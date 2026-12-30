@@ -1,10 +1,12 @@
+import { Activity, Bell, BellRing, ClipboardCheck, FolderOpen, Globe, ListChecks, MemoryStick, Repeat2, SlidersHorizontal, Wrench } from 'lucide-react';
+import { SettingLabel } from './SettingLabel';
 import './interaction-polish.css';
 // ══════════════════════════════════════════════════
 // 设置弹窗 + 上下文设置弹窗 + Toast
 // ══════════════════════════════════════════════════
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { Activity, Bell, ListChecks, SlidersHorizontal } from 'lucide-react';
+import { SettingRow } from './SettingRow';
 import { ExecutionPreferencesSettings } from './ExecutionPreferencesSettings';
 import { useAppState, useAppDispatch, useToast } from '../store/store';
 import { Switch } from './ui/Switch';
@@ -589,7 +591,7 @@ export function ModalSettings() {
             <div className="set-row">
               <div className="grow">
                 <SettingTip label="后台任务桌面提醒" description="切换到其他会话后，任务完成、失败或中断时闪烁 Windows 任务栏图标">
-                  <div className="lbl">后台任务桌面提醒</div>
+                  <SettingLabel icon={BellRing}>后台任务桌面提醒</SettingLabel>
                 </SettingTip>
               </div>
               <Tooltip label="后台任务桌面提醒" description="适配免安装包：不抢焦点、不启动后台服务，也不会向系统传递任务标题、提示词、代码或模型回复。应用内待查看徽标始终保留。" placement="left">
@@ -612,7 +614,7 @@ export function ModalSettings() {
             <div className="set-row">
               <div className="grow">
                 <SettingTip label="账户登录浏览器" description="点击右上角账户图标时使用的外部浏览器">
-                  <div className="lbl">账户登录浏览器</div>
+                  <SettingLabel icon={Globe}>账户登录浏览器</SettingLabel>
                 </SettingTip>
               </div>
               <Tooltip label="账户登录浏览器" description="默认跟随 Windows 设置；也可以固定使用 Microsoft Edge 或 Google Chrome。" placement="left">
@@ -632,7 +634,7 @@ export function ModalSettings() {
             <div className="set-row workspace-default-row">
               <div className="grow">
                 <SettingTip label="默认项目文件夹" description="普通新对话的文件与素材默认保存位置，未设置时自动使用系统文档目录下的 CodeGhost/Chats。会话记录仍保存在本机应用数据中；项目对话必须选择已有项目，已有会话保留原绑定。">
-                  <div className="lbl">默认项目文件夹</div>
+                  <SettingLabel icon={FolderOpen}>默认项目文件夹</SettingLabel>
                 </SettingTip>
                 <div className={`workspace-default-path ${state.defaultWorkspacePath ? '' : 'empty'}`} title={state.defaultWorkspacePath || '尚未设置'}>
                   {state.defaultWorkspacePath || '尚未设置'}
@@ -656,7 +658,7 @@ export function ModalSettings() {
             <div className="set-row memory-budget-row">
               <div className="grow">
                 <SettingTip label="Agent 执行内存上限" description={<>统一限制终端、Agent 与本地 MCP 子进程 · CodeGhost 当前 {formatResourceBytes(resourceSnapshot?.processMemoryBytes ?? null)} · 系统总内存 {formatResourceBytes(resourceSnapshot?.systemMemoryTotalBytes ?? null)}</>}>
-                  <div className="lbl">Agent 执行内存上限</div>
+                  <SettingLabel icon={MemoryStick}>Agent 执行内存上限</SettingLabel>
                 </SettingTip>
               </div>
               <div className="memory-budget-control">
@@ -715,7 +717,7 @@ export function ModalSettings() {
               <SettingsDisclosure className="agent-settings-group" label="记忆辅助与迁移" icon="i-doc">
 
               <div className="set-row">
-                <div className="grow"><SettingTip label="本地验证记忆" description={<>{verificationMemoryStats.entries ? `${verificationMemoryStats.workspaces} 个项目文件夹 · ${verificationMemoryStats.resolved} 条已解决线索` : '暂无记录'}；不保存源码、完整日志或项目文件夹明文路径</>}><div className="lbl">本地验证记忆</div></SettingTip></div>
+                <div className="grow"><SettingTip label="本地验证记忆" description={<>{verificationMemoryStats.entries ? `${verificationMemoryStats.workspaces} 个项目文件夹 · ${verificationMemoryStats.resolved} 条已解决线索` : '暂无记录'}；不保存源码、完整日志或项目文件夹明文路径</>}><SettingLabel icon={ClipboardCheck}>本地验证记忆</SettingLabel></SettingTip></div>
                 <Tooltip label="清除验证记忆" description="删除本机保存的失败测试名、诊断位置和修复涉及文件，不影响会话与项目文件。" placement="left"><button className="btn" type="button" disabled={!verificationMemoryStats.entries} onClick={() => { clearVerificationMemory(); setVerificationMemoryStats(getVerificationMemoryStats()); toast('已清除本地验证记忆'); }}>清除</button></Tooltip>
               </div>
               <DailyMemorySettings key={`daily-memory:${state.workspacePath}`} workspacePath={state.workspacePath || ''} onSaved={() => {
@@ -728,7 +730,7 @@ export function ModalSettings() {
                   <Tooltip label="保存选中" description="按每条候选标注的层级分别写入：跨项目记忆在所有项目文件夹生效，当前项目记忆只在当前仓库生效。同名记忆会被跳过，不重复添加。" placement="left"><button className="btn" type="button" disabled={!selectedCandidates.length || savingCandidates} onClick={() => void saveSelectedAutoMemories()}>{savingCandidates ? '保存中…' : '保存选中'}</button></Tooltip>
                 </div>
               </div>
-              {!memoryCandidates.length && <div className="settings-empty">尚未提取。适合记住长期偏好、本机不可用命令和项目验证命令；单次报错、临时路径不会进入候选。</div>}
+              {!memoryCandidates.length && <div className="settings-empty">从当前会话提取候选，勾选后保存。</div>}
               <div className="auto-memory-list">
                 {memoryCandidates.map(candidate => (
                   <label className="auto-memory-item" key={candidate.id}>
@@ -754,14 +756,14 @@ export function ModalSettings() {
               <SettingsDisclosure className="agent-settings-group" label="执行与缓存" icon="i-gear">
 
               <div className="set-row">
-                <div className="grow"><SettingTip label="任务执行轮次" description="下次任务生效；轮次越多，可处理的步骤越多，也可能增加费用。验证与纠偏最多追加 12 轮，收尾总结另计。"><div className="lbl">任务执行轮次</div></SettingTip></div>
+                <div className="grow"><SettingTip label="任务执行轮次" description="下次任务生效；轮次越多，可处理的步骤越多，也可能增加费用。验证与纠偏最多追加 12 轮，收尾总结另计。"><SettingLabel icon={Repeat2}>任务执行轮次</SettingLabel></SettingTip></div>
                 <Tooltip label="任务执行轮次" description="选择任务的基础模型调用预算；额度耗尽后保留记录，提示继续处理。" placement="left">
                   <BoundedSelect aria-label="任务执行轮次" value={agentSettings.executionRoundBudget} onChange={event => updateAgentSettings({ executionRoundBudget: Number(event.target.value) })}>
                     {[...new Set([10, 20, 40, 80, 120, 200, agentSettings.executionRoundBudget])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value} 轮{value === 40 ? '（默认）' : ''}</option>)}
                   </BoundedSelect>
                 </Tooltip>
               </div>
-              {showAdvancedTabs && <div className="set-row" aria-label="本地工具高级功能"><strong>本地工具</strong><div className="about-update-actions">{[['我的本地小工具', 'local-tool-library'], ['制作本地小工具', 'local-tool-maker']].map(([label, event]) => <button key={event} type="button" className="btn" onClick={() => { dispatch({ type: 'SET', payload: { modalSettings: false } }); window.dispatchEvent(new Event('codeghost:' + event)); }}>{label}</button>)}</div></div>}
+              {showAdvancedTabs && <div className="set-row" aria-label="本地工具高级功能"><SettingLabel icon={Wrench}>本地工具</SettingLabel><div className="about-update-actions">{[['我的本地小工具', 'local-tool-library'], ['制作本地小工具', 'local-tool-maker']].map(([label, event]) => <button key={event} type="button" className="btn" onClick={() => { dispatch({ type: 'SET', payload: { modalSettings: false } }); window.dispatchEvent(new Event('codeghost:' + event)); }}>{label}</button>)}</div></div>}
               <FileReadCacheSettings enabled={agentSettings.fileReadCacheEnabled}
                 onChange={fileReadCacheEnabled => updateAgentSettings({ fileReadCacheEnabled })}
                 directoryEnabled={agentSettings.directoryReadCacheEnabled}
@@ -971,17 +973,17 @@ export function ModalSettings() {
                 </>}
                 <HelpDetails label="支持报告内容与隐私"><p>报告包含检查状态、耗时、版本、平台架构、是否设置代理，以及近 14 天接入点计数（最多 500 个日桶，超出时标明省略数量）。供应商与模型只用编号表示。报告不会包含任何凭据、代理值、目录路径、提示词、源码或模型回复。导出后保存到本机。</p></HelpDetails>
               <SettingsDisclosure label="受控模式命令沙箱" icon="i-official-direct">
-                <div className="setting-card-row"><div className="setting-card-copy"><strong>命令隔离</strong><p>适用于受控执行模式，状态由本机检查确认。</p></div><div className="setting-card-actions">
+                <SettingRow title="命令隔离" description="适用于受控执行模式，状态由本机检查确认。">
                 <span className="flex items-center gap-2 text-sm text-muted" role="status">
                   <span aria-hidden="true" className={`size-1.5 rounded-full ${sandboxStatus ? (sandboxStatus.available && sandboxStatus.enabled ? 'bg-[var(--green)]' : 'bg-[var(--red)]') : 'bg-current'}`} />
                   {sandboxBusy ? '切换中…' : !sandboxStatus ? '检测中…' : !sandboxStatus.available ? '不可用' : sandboxStatus.enabled ? '已开启' : '已关闭'}
                 </span>
                 <Switch aria-label="受控模式命令沙箱" checked={Boolean(sandboxStatus?.available && sandboxStatus.enabled)}
                   disabled={!sandboxStatus?.available || sandboxBusy} onCheckedChange={enabled => void toggleCommandSandbox(enabled)} />
-              </div></div>
+                </SettingRow>
                 {(sandboxError || !sandboxStatus?.available && sandboxStatus?.reason) && <p role="alert" className="text-sm text-[var(--red)]">{sandboxError || sandboxStatus?.reason}</p>}
                 <HelpDetails label="权限与隔离边界">
-                  <p>适用于“先出计划”和“边问边审”的命令调用。“放手去做”和“许愿模式”使用当前账号权限。托管终端和 PTY 有各自的权限边界。</p>
+                  <p>沙箱适用于“先出计划”和“边问边审”的命令调用。“放手去做”使用当前账号权限。许愿沿用当前授权方式。托管终端和 PTY 有各自的权限边界。</p>
                   {sandboxStatus && <p>{sandboxStatus.capability_note} · 启动失败时{sandboxStatus.failure_policy === 'refuse' ? '拒绝执行' : '按配置降级'}</p>}
                 </HelpDetails>
               </SettingsDisclosure>

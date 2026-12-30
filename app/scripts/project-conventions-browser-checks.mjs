@@ -35,11 +35,35 @@ export async function checkProjectConventions({ page, output, check }) {
     type: 'SET', payload: { workspacePath: value },
   }), workspacePath);
   const root = 'D:/fixture/interaction-project';
-
-  await check('打开项目记忆只读缓存，主动扫描可核对规范与常用方法来源', async () => {
+  const readMemory = () => page.evaluate(() => ['codeghost.user-memory.v1', 'codeghost.project-memory.v1']
+    .map(key => window.__interactionBackend.disk.get(key) ?? null));
+  await check('全局偏好示例仅新建草稿，切换范围后仍可继续编辑', async () => {
     await page.getByRole('searchbox', { name: '搜索设置' }).fill('代码规范');
     await page.locator('#settings-tab-agent').click();
-    await page.getByRole('button', { name: '当前项目记忆' }).click();
+    const before = await readMemory();
+    const group = page.getByRole('group', { name: '全局偏好示例' });
+    await group.waitFor({ state: 'visible' });
+    assert.equal(await group.getByRole('button').count(), 3);
+    await page.screenshot({ path: path.join(output, 'memory-templates.png') });
+    await group.getByRole('button', { name: /结论优先/ }).press('Enter');
+    const title = page.getByLabel('个人记忆标题'), content = page.getByLabel('个人记忆内容');
+    assert.equal(await title.inputValue(), '结论优先');
+    assert.match(await content.inputValue(), /先给结论/);
+    await content.fill('先说结论，再列待办。');
+    await page.getByRole('button', { name: '稍后编辑' }).click();
+    await group.waitFor({ state: 'hidden' });
+    const personal = page.getByRole('button', { name: '全局记忆', exact: true });
+    await personal.press('ArrowRight');
+    const project = page.getByRole('button', { name: '当前项目记忆', exact: true });
+    await project.press('ArrowLeft');
+    await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+    assert.equal(await content.inputValue(), '先说结论，再列待办。');
+    await page.keyboard.press('Escape');
+    await project.click();
+    assert.deepEqual(await readMemory(), before);
+    assert.equal(await page.getByText('先说结论，再列待办。').count(), 0);
+  });
+  await check('打开项目记忆只读缓存，主动扫描可核对规范与常用方法来源', async () => {
     await open();
     assert.deepEqual(await scans(), []);
     assert.equal(await clear.isDisabled(), true);
@@ -122,7 +146,17 @@ export async function checkProjectConventions({ page, output, check }) {
     await patch({ skillsEnabled: true });
   });
   await check('手动添加项目规范后优先使用项目约定，清除扫描缓存保留手动记忆', async () => {
+    const before = await readMemory();
+    const templates = page.getByRole('group', { name: '项目约定示例' });
+    await templates.getByRole('button', { name: /复用公共方法/ }).press('Space');
+    assert.match(await page.getByLabel('项目记忆标题').inputValue(), /开发约定/);
+    assert.match(await page.getByLabel('项目记忆内容').inputValue(), /工具函数/);
+    await page.keyboard.press('Escape');
+    await templates.waitFor({ state: 'hidden' });
+    assert.deepEqual(await readMemory(), before);
+    await panel.getByText(/默认参考内置的阿里编码规范/).waitFor();
     await page.getByRole('button', { name: '新建记忆', exact: true }).click();
+    assert.equal(await page.getByLabel('项目记忆内容').inputValue(), '');
     await page.getByLabel('项目记忆标题').fill('项目编码规范');
     await page.getByLabel('项目记忆内容').fill('优先使用订单查询接口。');
     await page.getByRole('button', { name: '保存记忆' }).click();
@@ -132,5 +166,11 @@ export async function checkProjectConventions({ page, output, check }) {
     await clear.click();
     await panel.getByText(/项目记忆已有约定/).waitFor({ state: 'detached' });
     await page.getByText('优先使用订单查询接口。', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '继续编辑', exact: true }).click();
+    assert.match(await page.getByLabel('项目记忆内容').inputValue(), /工具函数/);
+    await page.keyboard.press('Escape');
+    // 后续用例返回工作区时，只同意丢弃本轮夹具中未提交的两条示例。
+    page.once('dialog', dialog => dialog.type() === 'confirm' && dialog.message().includes('未保存的记忆草稿')
+      ? dialog.accept() : dialog.dismiss());
   });
 }

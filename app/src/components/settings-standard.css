@@ -1,4 +1,5 @@
 @import './settings-foundation.css';
+@import './settings-panels.css';
 .settings-disclosure-heading { margin: 0; font: inherit; }
 .settings-disclosure-trigger { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 12px 15px; border: 0; border-radius: inherit; background: transparent; color: var(--ink); text-align: left; font-size: var(--text-control); font-weight: 500; cursor: pointer; }
 .settings-disclosure-trigger > span { min-width: 0; overflow-wrap: anywhere; }
@@ -17,7 +18,7 @@
 #app[data-theme] .settings-workspace.modal-settings .help-details-content { margin: 0; padding: 0; }
 #app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button):not(.primary):not(.cg-button--primary):not(.ghost):not(.cg-button--ghost):not(.danger):not(:disabled):where(:not(.about-check-update)) { border: 0; background: var(--surface-control); color: var(--ink-2); box-shadow: none; font-weight: 500; }
 #app[data-theme] .settings-workspace.modal-settings :is(.btn, .cg-button).primary,
-#app[data-theme] .settings-workspace.modal-settings .cg-button--primary { background: var(--accent-solid); color: #fff; border: 0; font-weight: 600; }
+#app[data-theme] .settings-workspace.modal-settings .cg-button--primary { background: var(--accent-solid); color: var(--accent-on); border: 0; font-weight: 600; }
 #app[data-theme] .settings-workspace.modal-settings :is(.btn.ghost, .cg-button--ghost) { background: transparent; color: var(--ink-2); box-shadow: none; }
 #app[data-theme] .settings-workspace.modal-settings :is(.cg-select-trigger, .bounded-select) { min-width: 0; max-width: 100%; min-height: 36px; height: auto; padding: 8px 11px; border: 0; border-radius: 8px; background: var(--surface-control); color: var(--ink); box-shadow: none; }
 #app[data-theme] .settings-workspace.modal-settings :is(.cg-select-trigger, .bounded-select):focus-visible { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }

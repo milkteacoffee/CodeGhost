@@ -39,11 +39,12 @@ try{
     await page.setViewportSize({width,height:1100});const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert.equal(overflow,false,'IDE面板宽度'+width);
     const thresholdCopy=code.locator('.setting-card-copy').filter({hasText:'相关度阈值'});
     assert.ok(await thresholdCopy.evaluate(element=>element.getBoundingClientRect().width>=100),'阈值文案不能被控件挤成竖排');
-    assert.ok(await code.locator('.code-language-servers .settings-disclosure-trigger > span').evaluateAll(elements=>elements.every(element=>element.getBoundingClientRect().width>=64)),'LSP名称必须保留可阅读宽度');
+    assert.ok(await code.locator('.code-language-servers .settings-disclosure-trigger > span:not(.cg-setting-glyph)').evaluateAll(elements=>elements.every(element=>element.getBoundingClientRect().width>=64)),'LSP名称必须保留可阅读宽度');
     await page.screenshot({path:path.join(out,'ide-panel-'+width+'.png'),fullPage:true});
   }
   report.checks.push('300/360/440/500px IDE内容面板无横向溢出，公共卡片/行/输入工具栏保持一致');
-  const theme=page.getByRole('combobox',{name:'界面模式',exact:true});await theme.scrollIntoViewIfNeeded();await page.waitForTimeout(150);await theme.click();await page.getByRole('option',{name:'浅色',exact:true}).click();
+  const theme=page.locator('.appearance-theme-option').filter({hasText:'浅色'});await theme.click();
+  assert.equal(await page.getByRole('radio',{name:'浅色',exact:true}).isChecked(),true);
   await page.waitForFunction(()=>document.getElementById('app').dataset.theme==='light');
   for(const width of [300,500]){await page.setViewportSize({width,height:1100});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);await page.screenshot({path:path.join(out,'ide-panel-light-'+width+'.png'),fullPage:true});}
   report.checks.push('共享外观与代码智能在浅色主题的300/500px IDE面板内仍可读且无溢出');

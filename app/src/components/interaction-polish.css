@@ -45,16 +45,6 @@
 #app[data-theme] .modal-settings .shortcut-reset { border: 0; padding: 5px 8px; min-height: 28px; background: transparent; box-shadow: none; font-size: var(--text-caption); color: var(--ink-3); }
 #app[data-theme] .modal-settings :is(.shortcut-search, .shortcut-capture):focus-visible { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 #app[data-theme] .project-tools-mask { z-index: 1200; }
-#app[data-theme] .project-tools-panel { position: relative; inset: auto; display: block; width: min(760px, calc(100vw - 48px)); max-height: min(780px, calc(100vh - 80px)); overflow: auto; padding: 22px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface-1); box-shadow: 0 24px 72px #0006; outline: none; }
-#app[data-theme] .project-tools-panel header { margin-bottom: 14px; }
-#app[data-theme] .project-tools-panel header strong { font-size: 16px; }
-#app[data-theme] .project-tools-panel header .btn { border: 0; background: transparent; box-shadow: none; min-height: 28px; padding: 4px 8px; }
-#app[data-theme] .project-tools-panel .project-tools-tabs { gap: 4px; width: fit-content; padding: 4px; margin: 16px 0; border-radius: 9px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
-#app[data-theme] .project-tools-panel .project-tools-tabs button { min-height: 30px; padding: 6px 12px; border: 0; border-radius: 6px; box-shadow: none; background: transparent; color: var(--ink-3); font-size: var(--text-caption); }
-#app[data-theme] .project-tools-panel .project-tools-tabs button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
-#app[data-theme] .project-tools-panel .project-tools-search { gap: 8px; }
-#app[data-theme] .project-tools-panel .project-tools-search input { min-height: 36px; border: 1px solid transparent; border-radius: 7px; background: var(--surface-2); font-size: var(--text-control); }
-#app[data-theme] .project-tools-panel .project-tools-search input:focus { outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 #app[data-theme] .project-tools-panel :is(.project-language-status, .project-language-status-panel, .local-component-report) { display: block; position: static; width: 100%; max-width: none; min-width: 0; max-height: none; border: 0; padding: 0; margin: 0; background: transparent; box-shadow: none; }
 #app[data-theme] .project-tools-panel .project-language-status > summary { padding: 10px 0; color: var(--ink-2); font-size: var(--text-caption); }
 #app[data-theme] .local-component-group { width: 100%; margin: 10px 0; border-bottom: 1px solid var(--hairline); }

@@ -103,7 +103,11 @@
   --settings-sidebar-bg: color-mix(in srgb, var(--surface-1) 70%, var(--canvas));
   --settings-card-edge: color-mix(in srgb, var(--ink) 5%, transparent);
   --settings-card-shadow: 0 2px 5px rgb(0 0 0 / .12);
-  --settings-nav-accent: #75a7fa;
+  --settings-glyph-ink: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  --settings-glyph-fill: color-mix(in srgb, var(--accent) 9%, transparent);
+  --settings-glyph-line: color-mix(in srgb, var(--accent) 11%, transparent);
+  --settings-panel-edge: color-mix(in srgb, var(--ink) 10%, transparent);
+  --settings-host-gutter: clamp(18px, 2vw, 24px);
   --field-shadow: none;
   --field-focus-outline: none;
   --field-focus-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
@@ -117,40 +121,71 @@
   --surface-raise: #1a1a20;
   --surface-shell: #1a1a20;
   --surface-input: #24242c;
-  --ink: #e8e8ee;
-  --ink-2: #b9b9c5;
-  --ink-3: #9696a5;
-  --ink-4: #898998;
   --hairline: rgb(255 255 255 / .055);
   --border-subtle: rgb(255 255 255 / .055);
   --settings-heading-color: #fafafa;
   --settings-sidebar-bg: #17171c;
   --settings-card-shadow: 0 2px 5px rgb(0 0 0 / .22);
 }
-#app[data-theme="light"] .settings-workspace { --settings-nav-accent: #346bc2; --settings-card-shadow: 0 2px 5px rgb(20 25 40 / .035); }
-#app[data-theme] .settings-workspace .settings-sidebar { padding: 14px 12px; border: 0; box-shadow: none; background: var(--settings-sidebar-bg); gap: 12px; }
+#app[data-theme="light"] .settings-workspace { --settings-card-shadow: 0 2px 5px rgb(20 25 40 / .035); }
+#app[data-theme] .settings-workspace .settings-sidebar {
+  min-width: 0; padding: 14px 10px 10px; border-inline-end: 1px solid var(--settings-panel-edge);
+  box-shadow: none; background: var(--settings-sidebar-bg); gap: 14px;
+}
+#app[data-acrylic="true"] .settings-workspace .settings-sidebar { background: var(--material-background); }
 .settings-back { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 7px 9px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-control); cursor: pointer; }
 .settings-back:hover { background: var(--surface-2); color: var(--ink); }
-.settings-navigation-search { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 11px; background: var(--surface-2); border-radius: var(--radius-md); color: var(--ink-3); }
-#app[data-theme] .settings-workspace .settings-navigation-search input { min-width: 0; width: 100%; height: 36px; border: 0; background: transparent; padding: 8px 0; color: var(--ink); font: inherit; font-size: var(--text-caption); outline: 0; box-shadow: none; }
-.settings-navigation-search:focus-within { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.settings-navigation-search {
+  --field-background: transparent; --field-hover-background: transparent;
+  display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline: 3px;
+  padding: 0 11px; background: var(--surface-1); border: 1px solid var(--settings-panel-edge);
+  border-radius: var(--radius-md); color: var(--ink-3);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-sidebar label.settings-navigation-search > input[type="search"][data-dialog-initial] {
+  min-width: 0; width: 100%; height: 36px; border: 0; padding: 0; color: var(--ink);
+  font: inherit; font-size: var(--text-control); background: transparent; outline: 0; box-shadow: none;
+}
+.settings-navigation-search:focus-within { color: var(--settings-glyph-ink); border-color: var(--accent); box-shadow: 0 0 0 2px var(--focus-ring); }
 #app .settings-workspace :is(.settings-navigation-search, .skills-search) input:focus-visible { outline: 0 !important; border: 0 !important; box-shadow: none !important; background: transparent !important; }
-#app[data-theme] .settings-workspace .settings-tabs { gap: 16px; padding: 0; }
+#app[data-theme] .settings-workspace .settings-tabs { gap: 14px; padding: 0 2px 6px; scroll-padding-block: 4px; }
 #app[data-theme] .settings-workspace .settings-nav-group { gap: 2px; }
-#app[data-theme] .settings-workspace .settings-nav-label { margin: 0 9px 5px; color: var(--ink-4); font-size: 11px; line-height: 18px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-#app[data-theme] .settings-workspace .settings-tabs button { min-height: 36px; padding: 4px 9px; gap: 9px; border: 0; color: var(--ink-3); font-size: var(--text-control); font-weight: 400; background: transparent; box-shadow: none; }
-#app[data-theme] .settings-workspace .settings-tabs button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
-#app[data-theme] .settings-workspace .settings-tabs button.active { font-weight: 550; color: var(--settings-heading-color); background: color-mix(in srgb, var(--ink) 9%, transparent); }
-#app[data-theme] .settings-workspace .settings-tabs button.active::before { display: none; }
-#app[data-theme] .settings-workspace .settings-nav-icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-sm); color: color-mix(in srgb, var(--settings-nav-accent) 78%, var(--ink-3)); background: color-mix(in srgb, var(--settings-nav-accent) 11%, transparent); }
-#app[data-theme] .settings-workspace .settings-tabs button .ic { color: inherit; }
-#app[data-theme] .settings-workspace .settings-tabs button.active .settings-nav-icon { color: var(--settings-nav-accent); background: color-mix(in srgb, var(--settings-nav-accent) 17%, transparent); }
-.settings-workspace [data-section="appearance"] { --settings-nav-accent: #b18af4; }
-.settings-workspace [data-section="models"] { --settings-nav-accent: #5dcab4; }
-.settings-workspace [data-section="usage"] { --settings-nav-accent: #e6b76c; }
-.settings-workspace [data-section="skills"] { --settings-nav-accent: #8b9ffa; }
-.settings-workspace [data-section="agent"] { --settings-nav-accent: #d29bd9; }
-.settings-workspace [data-section="search"] { --settings-nav-accent: #6cbfa4; }
+#app[data-theme] .settings-workspace .settings-nav-label {
+  margin: 0 10px 3px; color: var(--ink-3); font-size: var(--text-caption);
+  line-height: 1.5; font-weight: 500; letter-spacing: .025em;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-tabs button[role="tab"] {
+  position: relative; min-height: 36px; padding: 5px 10px; gap: 10px; border: 0;
+  border-radius: var(--radius-md); font-size: var(--text-control); font-weight: 450;
+  background: transparent; color: var(--ink-2); box-shadow: none; white-space: normal;
+}
+#app[data-theme] .settings-workspace.modal-settings .settings-tabs button[role="tab"]:hover {
+  color: var(--ink); background: var(--settings-row-hover);
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-tabs button[aria-selected="true"] {
+  color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+#app[data-theme] .settings-workspace .settings-tabs button.active::before {
+  content: ''; position: absolute; left: 0; top: 25%; bottom: 25%;
+  width: 3px; border-radius: 2px; background: var(--settings-glyph-ink);
+}
+/* 用同一可读强调色区分导航、设置组与行，图形大小与字形无关。 */
+#app[data-theme] .settings-workspace .settings-nav-icon,
+#app[data-theme] .settings-workspace .cg-setting-glyph {
+  display: inline-grid; place-items: center;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-tabs button[data-section] .settings-nav-icon,
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system :is(.cg-setting-glyph, .general-rows > .set-row > svg) {
+  flex: none; width: 24px; height: 24px;
+  border-radius: 7px; color: var(--settings-glyph-ink); background: var(--settings-glyph-fill);
+  box-shadow: inset 0 0 0 1px var(--settings-glyph-line);
+}
+#app[data-theme] .settings-workspace.modal-settings .general-rows > .set-row > svg { padding: 4px; }
+#app[data-theme] .settings-workspace.modal-settings :is(.settings-nav-icon, .cg-setting-glyph) > svg {
+  display: block; width: 16px; height: 16px; color: inherit; stroke-width: 1.8;
+}
+#app[data-theme] .settings-workspace.modal-settings.cg-settings-system .settings-tabs button.active .settings-nav-icon {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-1));
+}
 .settings-navigation-empty { padding: 8px 9px; font-size: var(--text-caption); color: var(--ink-3); }
 .settings-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 #app[data-theme] .settings-workspace .settings-page-heading { display: block; flex-shrink: 0; width: 100%; max-width: var(--settings-content-max); margin: 0 auto; padding: 24px var(--settings-gutter) 18px; }
@@ -176,7 +211,7 @@
 #app[data-theme] .settings-workspace.modal-settings .settings-section-head { gap: 10px; }
 #app[data-theme] .settings-workspace.modal-settings :is(.settings-section-head h3, .support-head-title) { color: var(--ink); font-size: var(--settings-label-size); font-weight: 600; }
 #app[data-theme] .settings-workspace.modal-settings :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]), textarea) { padding: 8px 11px; border: 0; font-size: var(--text-control); }
-#app[data-theme] .settings-workspace.modal-settings :is(.settings-navigation-search, .skills-search) input { padding: 8px 0; background: transparent; box-shadow: none; }
+#app[data-theme] .settings-workspace.modal-settings .skills-search input { padding: 8px 0; background: transparent; box-shadow: none; }
 .settings-workspace :is(input, textarea):focus-visible { outline: 0; box-shadow: var(--field-focus-shadow); }
 .settings-workspace :is(button, a):focus-visible { outline: 0; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 #app[data-theme] .settings-workspace .btn { border: 0; }

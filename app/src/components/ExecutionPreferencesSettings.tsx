@@ -38,12 +38,12 @@ export function ExecutionPreferencesSettings({ section, load = loadExecutionPref
   return <><section className="execution-preferences-card" aria-label={section === 'security' ? '安全与权限' : '电脑控制'}>
     <h3>{section === 'security' ? '资源访问' : '电脑控制'}</h3>
     {draft ? section === 'security' ? <>
-      <SettingRow title="文件工具访问范围" description="文件工具按此范围检查路径。放手去做和许愿模式的命令使用当前账号权限；其他模式保留项目命令沙箱。">
+      <SettingRow title="文件工具访问范围" description="文件工具按此范围检查路径。“边问边审”和“先出计划”的命令沙箱按设置生效。许愿沿用当前授权方式。">
         <select aria-label="默认资源访问范围" value={draft.accessScope} disabled={busy}
           onChange={event => setDraft({ ...draft, accessScope: event.target.value as 'project' | 'machine' })}>
           <option value="project">当前项目及已授权参考目录</option><option value="machine">本机当前账号可访问的资源</option>
         </select>
-      </SettingRow><p className="sub">放手去做和许愿模式的命令可影响账号可访问的本机资源，显式禁止、预算和停止仍有效；不提升系统权限。</p>
+      </SettingRow><p className="sub">“放手去做”的命令可访问当前账号权限内的本机资源，不提升系统权限。显式禁止、预算和停止仍有效。</p>
     </> : <>
       <SettingRow title="允许 Agent 截屏并模拟鼠标键盘" description="默认关闭。开启后，执行任务可按需观察整个桌面和活动窗口，无需手动选择窗口。">
         <Switch aria-label="允许 Agent 截屏并模拟鼠标键盘" checked={draft.computerEnabled} disabled={busy}

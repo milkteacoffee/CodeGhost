@@ -39,3 +39,25 @@ test('两端共用四组设置，所有控件有可读标签且包含真实 Mark
   for (const label of ['显示偏好', '排版与字体', '布局与密度', '动效与无障碍', 'OLED 纯黑', 'JetBrains Mono', 'Dracula', 'const ghost', '高对比度']) assert.ok(html.includes(label), label);
   assert.match(html, /aria-label="魅紫" aria-pressed="true"/);
 });
+
+test('主题在折叠组之前直接可选，工作台缩略图使用真实主题色和当前强调色', () => {
+  for (const themeMode of ['system', 'light', 'dark', 'oled'] as const) {
+    const value = { themeMode, themeColor: '', accentColor: '#b7128c', appearance: { ...DEFAULT_APPEARANCE, highContrast: true } };
+    const html = renderToStaticMarkup(<AppearanceSettings value={value} onChange={() => assert.fail('渲染不能自行写入偏好')} />);
+    const preview = html.slice(0, html.indexOf('settings-disclosure'));
+    assert.match(preview, /role="radiogroup" aria-label="界面模式"/);
+    const choices = preview.match(/<input [^>]*type="radio"[^>]*>/g) ?? [];
+    assert.equal(choices.length, 4);
+    assert.equal(new Set(choices.map(input => input.match(/name="([^"]+)"/)?.[1])).size, 1);
+    assert.deepEqual(choices.filter(input => input.includes('checked=""')).map(input => input.match(/value="([^"]+)"/)?.[1]), [themeMode]);
+    for (const label of ['跟随系统', '浅色', '深色', 'OLED 纯黑']) assert.ok(preview.includes(label), label);
+    for (const mode of ['light', 'dark', 'oled'] as const) {
+      const tokens = resolveAppearance({ ...value, themeMode: mode });
+      assert.ok(preview.includes('fill="' + tokens['--canvas'] + '"'));
+      assert.ok(preview.includes('fill="' + tokens['--surface-shell'] + '"'));
+    }
+    assert.equal(preview.match(/<svg viewBox="0 0 160 90" aria-hidden="true"/g)?.length, 5, '跟随系统展示明暗两种工作台');
+    assert.ok(preview.includes('fill="#b7128c"'));
+    assert.doesNotMatch(html, /role="combobox"[^>]*aria-label="界面模式"/);
+  }
+});

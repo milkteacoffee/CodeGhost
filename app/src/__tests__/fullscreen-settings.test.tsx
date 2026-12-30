@@ -20,7 +20,14 @@ test('全屏设置共用导航，保留返回与详情内容，不创建遮罩�
   assert.match(html, /settings-workspace modal-settings/); assert.match(html, /返回工作区/);
   assert.match(html, /搜索设置/); assert.match(html, /技能与连接器/); assert.match(html, /id="settings-tab-appearance"/);
   assert.equal((html.match(/role="dialog"/g) ?? []).length, 1); assert.doesNotMatch(html, /modal-mask|modal modal-settings/);
-  assert.equal((html.match(/class="settings-nav-icon" aria-hidden="true"/g) ?? []).length, 12);
+  const tabs = html.match(/<button[^>]*role="tab"[^>]*>.*?<\/button>/g) ?? [];
+  assert.equal(tabs.length, filterSettingsNavigation('').flatMap(group => group.ids).length);
+  const glyphs = tabs.map(tab => {
+    const icons = [...tab.matchAll(/class="settings-nav-icon" aria-hidden="true"><svg[^>]*class="lucide (lucide-[\w-]+)/g)];
+    assert.equal(icons.length, 1, '每个设置栏目都有一个独立的装饰性图标');
+    return icons[0][1];
+  });
+  assert.equal(new Set(glyphs).size, tabs.length, '各栏目按功能区分图标');
   assert.match(html, /id="settings-tab-projects"/);
   assert.match(html, /data-section="appearance"/);
   assert.equal(settingsNavigationTab('generation'), 'models'); assert.equal(settingsNavigationTab('language'), 'developer');

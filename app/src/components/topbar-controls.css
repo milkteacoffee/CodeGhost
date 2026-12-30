@@ -1,0 +1,71 @@
+/* 只统一桌面工具。保留品牌、个人头像、更新状态和系统窗口按钮的原有语义。 */
+#app[data-theme] .topbar {
+  --topbar-ink: color-mix(in srgb, var(--ink) 82%, var(--accent));
+  --topbar-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+#app[data-theme] .topbar :is(.icon-btn, .topbar-automation, .account-settings, .account-identity.signed-out) {
+  position: relative;
+  height: 30px;
+  padding: 0;
+  color: var(--topbar-ink);
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+
+#app[data-theme] .topbar .topbar-automation {
+  padding-inline: 7px;
+  gap: 5px;
+  font-size: var(--text-caption);
+}
+
+#app[data-theme] .topbar .background-trigger:has(b) {
+  width: auto;
+  padding-inline: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+#app[data-theme] .topbar .signed-out .account-identity-avatar,
+#app[data-theme] .topbar .background-trigger b.active { color: inherit; }
+
+/* 子组件图标有各自的内联尺寸，约束仅在标题栏内生效。 */
+#app[data-theme] .topbar :is(.icon-btn, .topbar-automation, .account-settings, .account-identity.signed-out) svg {
+  min-width: 18px;
+  min-height: 18px;
+  stroke-width: 1.8;
+  color: inherit;
+}
+
+#app[data-theme] .topbar :is(.icon-btn, .topbar-automation, .account-settings, .account-identity.signed-out):enabled:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+#app[data-theme] .topbar .icon-btn[aria-expanded="true"]:enabled {
+  color: var(--accent);
+  background: var(--topbar-tint);
+}
+
+#app[data-theme] .topbar .icon-btn[aria-expanded="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  width: 12px;
+  border-bottom: 2px solid currentColor;
+  border-radius: var(--r-full);
+  pointer-events: none;
+}
+
+#app[data-theme] .topbar :is(.icon-btn, .topbar-automation, .account-settings, .account-identity):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  box-shadow: none;
+}
+
+#app[data-theme] .topbar .desktop-resources .resource-stat .ic { color: var(--accent); }
+
+@media (forced-colors: active) {
+  #app[data-theme] .topbar :is(.icon-btn, .topbar-automation, .account-settings, .account-identity):focus-visible {
+    outline-color: Highlight;
+  }
+}
