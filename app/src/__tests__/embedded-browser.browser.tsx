@@ -16,13 +16,24 @@ const shortcutIds = new Set<number>();
 let nextHandler = 1;
 const fixture = {
   calls: [] as BrowserRequest[], tabs,
+  failLayouts: { visible: 0, hidden: 0 }, appliedLayout: undefined as BrowserRequest | undefined,
+  setMinimized(minimized: boolean) {
+    if (minimized) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState');
+      Reflect.deleteProperty(document, 'hidden');
+    }
+    document.dispatchEvent(new Event('visibilitychange'));
+  },
   get state() { return Array.from(tabs.values()).find(tab => tab.state.visible)?.state ?? emptyBrowserSnapshot(); },
   shortcut(owner: string, action: string) {
     for (const id of shortcutIds) handlers.get(id)?.({ payload: { owner, action } });
   },
   visuals: [] as VisualRequest[], images: new Map<string, string>(), operateWebView, sessionId: '',
   holdFrame: false, releaseFrame: undefined as (() => void) | undefined,
-  failNext: '', failures: [] as string[], complete: true, documentReady: false, fastTimeout: false, unsupported: false,
+  failNext: '', complete: true, documentReady: false, fastTimeout: false, unsupported: false,
   change: (_values: { active?: boolean; mounted?: boolean; dialog?: boolean; menu?: boolean; width?: number; sessionId?: string }) => {},
 };
 const originalTimeout = window.setTimeout.bind(window);
@@ -64,9 +75,14 @@ const invoke = async (command: string, args: { request?: BrowserRequest | Visual
     throw new Error('Unsupported synthetic IPC ' + command);
   }
   const request = args.request; fixture.calls.push(request);
-  const queuedFailure = fixture.failures[0] === request.action;
-  if (queuedFailure) { fixture.failures.shift(); }
-  if (fixture.failNext === request.action || queuedFailure) { fixture.failNext = ''; throw new Error('synthetic-only failure /private/no-leak'); }
+  if (request.action === 'layout') {
+    const kind = request.visible ? 'visible' : 'hidden';
+    if (fixture.failLayouts[kind] > 0) {
+      fixture.failLayouts[kind]--;
+      throw new Error('synthetic-only layout failure /private/no-leak');
+    }
+  }
+  if (fixture.failNext === request.action) { fixture.failNext = ''; throw new Error('synthetic-only failure /private/no-leak'); }
   if (request.action === 'external') { return emptyBrowserSnapshot(request.owner); }
   if (request.action === 'close') {
     tabs.delete(request.owner);
@@ -83,6 +99,7 @@ const invoke = async (command: string, args: { request?: BrowserRequest | Visual
     Object.assign(state, { url: request.url!, title: '', notice: null, popupUrl: null, phase: fixture.documentReady ? 'interactive' : 'loading' });
     history.splice(tab.index + 1); history.push(request.url!); tab.index++;
   } else if (request.action === 'layout' || request.action === 'snapshot') {
+    if (request.action === 'layout') fixture.appliedLayout = request;
     if (fixture.complete && state.phase === 'loading') {
       state.phase = 'ready'; state.title = new URL(state.url).host;
     }

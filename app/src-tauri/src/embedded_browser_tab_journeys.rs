@@ -8,7 +8,7 @@ use tauri::Manager;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_3;
 use windows::core::Interface;
 
-fn suspended(app: &AppHandle, owner: &str) -> bool {
+pub(super) fn suspended(app: &AppHandle, owner: &str) -> bool {
     let owner = owner.to_owned();
     let (sender, receiver) = mpsc::channel();
     app.get_webview_window("main")

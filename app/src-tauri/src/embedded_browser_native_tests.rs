@@ -4,6 +4,8 @@ use std::{
     thread,
 };
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+#[path = "embedded_browser_restore_tests.rs"]
+mod restore;
 #[path = "embedded_browser_native_test_support.rs"]
 mod support;
 #[path = "embedded_browser_tab_journeys.rs"]
@@ -101,6 +103,7 @@ fn journeys(app: &AppHandle, origin: &str) {
     ask(app, owner, BrowserAction::Layout, None, false);
     assert!(!ask(app, owner, BrowserAction::Snapshot, None, false).visible);
     tab_journeys::check_tabs(app, owner, origin);
+    restore::check_window_restore(app, owner);
     visual::journeys(app, owner, &format!("{origin}/two"));
     evaluate(app, &format!("window.open('{origin}/one');true"), true);
     let popup = until(app, owner, |view| view.popup_url.is_some());
@@ -308,6 +311,16 @@ fn real_webview2_isolated_website_journeys() {
     context.config_mut().build.dev_url = Some("http://127.0.0.1:9/".parse().unwrap());
     let app = tauri::Builder::default()
         .any_thread()
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+                )
+            {
+                hide();
+            }
+        })
         .setup(move |app| {
             WebviewWindowBuilder::new(
                 app,

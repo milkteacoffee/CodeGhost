@@ -119,6 +119,43 @@ fn bounds_never_overflow_or_escape_window() {
 }
 
 #[test]
+fn stale_layout_hides_only_until_the_next_valid_rectangle() {
+    let layout = BrowserRequest {
+        owner: "restore-test".into(),
+        action: BrowserAction::Layout,
+        url: None,
+        bounds: Some(BrowserBounds {
+            x: 900,
+            y: 100,
+            width: 300,
+            height: 600,
+        }),
+        visible: true,
+    };
+    for (width, height, minimized) in [(0, 0, true), (1280, 800, true), (1180, 680, false)] {
+        let mut frame = layout.clone();
+        frame.fit_window(width, height, minimized).unwrap();
+        assert!(!frame.visible && frame.bounds.is_none());
+        assert_eq!(frame.owner, layout.owner);
+        assert_eq!(frame.action, BrowserAction::Layout);
+    }
+    let mut restored = layout.clone();
+    restored.fit_window(1200, 700, false).unwrap();
+    assert!(restored.visible && restored.bounds.is_some());
+
+    let mut invalid = layout;
+    invalid.action = BrowserAction::Navigate;
+    assert!(invalid.fit_window(1180, 680, false).is_err());
+    invalid.action = BrowserAction::Layout;
+    invalid.bounds.as_mut().unwrap().x = -1;
+    assert!(invalid.fit_window(0, 0, true).is_err());
+    invalid.bounds = None;
+    assert!(invalid.fit_window(0, 0, true).is_err());
+    invalid.visible = false;
+    invalid.fit_window(0, 0, true).unwrap();
+}
+
+#[test]
 fn request_rejects_unknown_fields_and_actions() {
     for input in [
         r#"{"owner":"test-owner-1","action":"eval"}"#,

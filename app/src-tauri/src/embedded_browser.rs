@@ -15,11 +15,12 @@ pub struct BrowserBounds {
 }
 
 impl BrowserBounds {
+    fn valid(&self) -> bool {
+        self.x >= 0 && self.y >= 0 && self.width >= 80 && self.height >= 60
+    }
+
     pub(crate) fn fits(&self, width: u32, height: u32) -> bool {
-        self.x >= 0
-            && self.y >= 0
-            && self.width >= 80
-            && self.height >= 60
+        self.valid()
             && i64::from(self.x) + i64::from(self.width) <= i64::from(width)
             && i64::from(self.y) + i64::from(self.height) <= i64::from(height)
     }
@@ -48,6 +49,31 @@ pub struct BrowserRequest {
     pub bounds: Option<BrowserBounds>,
     #[serde(default)]
     pub visible: bool,
+}
+
+impl BrowserRequest {
+    fn fit_window(&mut self, width: u32, height: u32, minimized: bool) -> Result<(), String> {
+        let invalid = "浏览器区域超出窗口，请调整窗口后重试";
+        let Some(bounds) = &self.bounds else {
+            return if self.visible {
+                Err(invalid.into())
+            } else {
+                Ok(())
+            };
+        };
+        if !bounds.valid() {
+            return Err(invalid.into());
+        }
+        if self.action == BrowserAction::Layout && (minimized || !bounds.fits(width, height)) {
+            // Windows may resize before the webview reports its new pixel rectangle.
+            // Hide this frame without moving the child window outside the client area.
+            self.visible = false;
+            self.bounds = None;
+        } else if !bounds.fits(width, height) {
+            return Err(invalid.into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -167,14 +193,11 @@ pub async fn embedded_browser_command(
             .await
             .map_err(|_| "无法打开系统浏览器".to_string())?;
         }
-        let size = window.inner_size().map_err(|_| "无法读取浏览器区域")?;
-        if (request.visible && request.bounds.is_none())
-            || request
-                .bounds
-                .as_ref()
-                .is_some_and(|bounds| !bounds.fits(size.width, size.height))
-        {
-            return Err("浏览器区域超出窗口，请调整窗口后重试".into());
+        if request.visible || request.bounds.is_some() {
+            let minimized = request.action == BrowserAction::Layout
+                && window.is_minimized().map_err(|_| "无法读取窗口状态")?;
+            let size = window.inner_size().map_err(|_| "无法读取浏览器区域")?;
+            request.fit_window(size.width, size.height, minimized)?;
         }
         let app = window.app_handle().clone();
         let (sender, receiver) = std::sync::mpsc::channel();

@@ -66,6 +66,13 @@ const pictured = async args => {
 };
 const actCount = action => fixture(() => window.__embeddedBrowserFixture.calls).then(calls => calls.filter(call => call.action === action).length);
 const visible = async expected => page.waitForFunction(expected => window.__embeddedBrowserFixture.state.visible === expected, expected);
+const waitForLayout = () => page.waitForFunction(() => {
+  const f = window.__embeddedBrowserFixture;
+  const bounds = f.appliedLayout?.bounds;
+  const rect = document.querySelector('.browser-viewport').getBoundingClientRect();
+  return f.state.visible && f.appliedLayout?.owner === f.state.owner && bounds &&
+    ['x', 'y', 'width', 'height'].every(key => Math.abs(bounds[key] - rect[key] * devicePixelRatio) <= 1);
+}, null, { timeout: 5000 });
 const open = async address => { await page.getByLabel('网站地址', { exact: true }).fill(address); await button('打开').click(); };
 const capture = async name => {
   await page.mouse.move(0, 0); await page.evaluate(() => document.activeElement?.blur());
@@ -217,6 +224,82 @@ try {
     await fixture(() => window.__embeddedBrowserFixture.change({ menu: true })); await visible(false);
     await fixture(() => window.__embeddedBrowserFixture.change({ menu: false })); await visible(true);
     assert.equal(await actCount('navigate'), count);
+  });
+  await check('最小化后最大化，布局短暂失败仍恢复原网页和标签操作', async () => {
+    const original = await currentPage();
+    await button('新建标签页').click(); await open('background.example.org'); await waitForUrl('https://background.example.org/');
+    const background = await currentPage();
+    await tabs().first().click(); await waitForUrl(original.url);
+    const start = await fixture(() => {
+      const f = window.__embeddedBrowserFixture;
+      f.alerts = [];
+      f.observer = new MutationObserver(() => {
+        const alert = document.querySelector('.embedded-browser [role=alert]');
+        if (alert) f.alerts.push(alert.textContent);
+      });
+      f.observer.observe(document.querySelector('.embedded-browser'), { childList: true, subtree: true });
+      f.failLayouts.hidden = 3;
+      f.setMinimized(true);
+      return f.calls.length;
+    });
+    await page.setViewportSize({ width: 1, height: 1 });
+    await visible(false);
+    assert.equal(await fixture(() => window.__embeddedBrowserFixture.failLayouts.hidden), 0);
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await fixture(() => {
+      const f = window.__embeddedBrowserFixture;
+      f.failLayouts.visible = 2;
+      f.setMinimized(false);
+    });
+    await waitForLayout();
+    assert.equal(await fixture(() => window.__embeddedBrowserFixture.failLayouts.visible), 0);
+    assert.deepEqual(await currentPage(), original);
+    await page.setViewportSize({ width: 1440, height: 48 });
+    await visible(false);
+    await fixture(() => {
+      window.__embeddedBrowserFixture.failLayouts.visible = 1;
+      document.getElementById('app').style.zoom = '1.25';
+    });
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await waitForLayout();
+    assert.equal(await fixture(() => window.__embeddedBrowserFixture.failLayouts.visible), 0);
+    assert.deepEqual(await fixture(() => {
+      const f = window.__embeddedBrowserFixture;
+      f.observer.disconnect();
+      return f.alerts;
+    }), []);
+    assert.equal(await page.getByRole('alert').count(), 0);
+    assert.equal(await button('网页后退').isEnabled(), true);
+    await tabs().last().click(); await waitForUrl(background.url);
+    assert.deepEqual(await currentPage(), background);
+    await tabs().first().click(); await waitForUrl(original.url);
+    assert.deepEqual(await currentPage(), original);
+    const calls = await page.evaluate(start => window.__embeddedBrowserFixture.calls.slice(start), start);
+    assert.ok(calls.every(call => call.action === 'layout' && [original.owner, background.owner].includes(call.owner)));
+    await capture('browser-restored-125-percent');
+    await fixture(() => { document.getElementById('app').style.zoom = ''; });
+    await tabs().last().click({ button: 'middle' }); await waitForTabs(1);
+    await waitForLayout();
+  });
+  await check('持续布局失败显示自动恢复提示，布局成功后自行清除且不重开网页', async () => {
+    const original = await currentPage();
+    const start = await fixture(() => {
+      const f = window.__embeddedBrowserFixture;
+      f.failLayouts.visible = Infinity;
+      return f.calls.length;
+    });
+    const alert = page.getByRole('alert');
+    await alert.waitFor({ timeout: 5000 });
+    assert.equal(await alert.textContent(), '网页暂时无法显示，正在自动恢复。');
+    const failures = await page.evaluate(start => window.__embeddedBrowserFixture.calls.slice(start)
+      .filter(call => call.action === 'layout' && call.visible).length, start);
+    assert.ok(failures >= 3);
+    await fixture(() => { window.__embeddedBrowserFixture.failLayouts.visible = 0; });
+    await alert.waitFor({ state: 'detached', timeout: 5000 });
+    await waitForLayout();
+    assert.deepEqual(await currentPage(), original);
+    const calls = await page.evaluate(start => window.__embeddedBrowserFixture.calls.slice(start), start);
+    assert.ok(calls.every(call => call.action === 'layout' && call.owner === original.owner));
   });
   await check('窗口和侧栏尺寸同步，桌面主题与缩放下控件不溢出', async () => {
     for (const [viewport, width, theme] of [[{ width: 1280, height: 800 }, 320, 'dark'], [{ width: 1920, height: 1080 }, 520, 'light'], [{ width: 1024, height: 720 }, 260, 'light']]) {
@@ -428,10 +511,29 @@ try {
     await fixture(() => { Object.assign(window.__embeddedBrowserFixture, { fastTimeout: false, complete: true, documentReady: false }); });
     await button('刷新网页').click(); await page.getByText('网页已加载', { exact: true }).waitFor();
   });
+  await check('最小化期间不因过期计时器停止加载，恢复后同步已完成的原网页', async () => {
+    const before = await actCount('stop');
+    await fixture(() => {
+      const f = window.__embeddedBrowserFixture;
+      f.fastTimeout = true;
+      f.complete = false;
+      f.setMinimized(true);
+    });
+    await open('localhost:3000/restore-loading');
+    await page.getByRole('button', { name: '停止加载网页' }).waitFor();
+    await page.waitForTimeout(200);
+    await fixture(() => {
+      const f = window.__embeddedBrowserFixture;
+      f.fastTimeout = false;
+      f.complete = true;
+      f.setMinimized(false);
+    });
+    await waitForUrl('http://localhost:3000/restore-loading');
+    assert.equal(await actCount('stop'), before);
+    assert.equal(await page.getByRole('alert').count(), 0);
+  });
   await check('原生请求失败可重试且不暴露底层错误，加载超时自动停止', async () => {
-    await fixture(() => { window.__embeddedBrowserFixture.failures = ['layout', 'layout']; });
-    await page.getByRole('alert').filter({ hasText: '无法同步浏览器区域' }).waitFor();
-    await fixture(() => { window.__embeddedBrowserFixture.failNext = 'navigate'; window.__embeddedBrowserFixture.failures = ['layout']; }); await open('localhost:3000/fail');
+    await fixture(() => { window.__embeddedBrowserFixture.failNext = 'navigate'; window.__embeddedBrowserFixture.failLayouts.hidden = 1; }); await open('localhost:3000/fail');
     await page.getByRole('alert').filter({ hasText: '操作失败' }).waitFor(); assert.equal((await page.textContent('body')).includes('/private/no-leak'), false);
     await fixture(() => { window.__embeddedBrowserFixture.fastTimeout = true; window.__embeddedBrowserFixture.complete = false; });
     await open('localhost:3000/timeout'); await page.getByRole('alert').filter({ hasText: '超过 30 秒' }).waitFor();

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceVersion": "0.0.6.13",
-  "sourceDate": "2026-12-30",
-  "sourceTitle": "网页多标签与并行检索，支持多页视觉对比和本地页面验收"
+  "sourceVersion": "0.0.6.14",
+  "sourceDate": "2026-12-31",
+  "sourceTitle": "修复最小化后恢复或最大化窗口时网页无法继续显示的问题"
 }

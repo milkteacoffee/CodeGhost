@@ -12,17 +12,19 @@ export interface BrowserTab {
   error: string;
   client: Client;
   opened: boolean;
+  layoutFailures: number;
   timeout?: number;
 }
 
 export const MAX_TABS = 12;
 const LOAD_TIMEOUT_MS = 30_000;
+const LAYOUT_WARNING_THRESHOLD = 3;
 const waiting = (page: BrowserSnapshot) => page.phase === 'creating' || page.phase === 'loading';
 
 function makeTab(agent: boolean): BrowserTab {
   const id = (agent ? 'agent-' : '') + crypto.randomUUID();
   return { id, snapshot: emptyBrowserSnapshot(id), pinned: false, agent, working: false, busy: false,
-    opened: false, error: '', client: createEmbeddedBrowserClient({ owner: () => id }) };
+    opened: false, layoutFailures: 0, error: '', client: createEmbeddedBrowserClient({ owner: () => id }) };
 }
 
 // A client, its timer and all in-flight callbacks belong to one immutable tab identity.
@@ -72,6 +74,7 @@ export class BrowserTabs {
     if (!next || next === this.selected) return;
     const previous = this.selected;
     this.selected = next;
+    previous.layoutFailures = 0;
     if (previous.opened) void previous.client.send('layout', { visible: false }).catch(() => undefined);
     this.changed();
     void this.sync();
@@ -135,23 +138,39 @@ export class BrowserTabs {
       window.clearTimeout(tab.timeout);
       tab.timeout = undefined;
     }
-    if (waiting(page) && !tab.timeout) {
-      tab.timeout = window.setTimeout(async () => {
-        if (!this.live(tab) || !waiting(tab.snapshot)) return;
-        if (await this.run(tab, 'stop')) {
-          tab.error = '网页加载超过 30 秒，已停止等待。可刷新重试，或用外部浏览器打开。';
-          this.changed();
-        }
-      }, LOAD_TIMEOUT_MS);
+    if (waiting(page) && tab.timeout === undefined) {
+      const timer = window.setTimeout(() => { void this.checkLoad(tab, timer); }, LOAD_TIMEOUT_MS);
+      tab.timeout = timer;
     }
     tab.snapshot = page;
     if ((Object.keys(page) as (keyof BrowserSnapshot)[]).some(key => page[key] !== previous[key])) this.changed();
+  }
+
+  private async checkLoad(tab: BrowserTab, timer: number) {
+    if (!this.live(tab) || tab.timeout !== timer) return;
+    // A minimized window may have missed the navigation-completed heartbeat.
+    // Only stop a navigation that the same live tab still reports as pending.
+    if (tab.busy || document.hidden) { tab.timeout = undefined; return; }
+    const page = await tab.client.send('snapshot').catch(() => undefined);
+    if (!this.live(tab) || tab.timeout !== timer) return;
+    if (!page || tab.busy || document.hidden) { tab.timeout = undefined; return; }
+    this.update(tab, page);
+    if (tab.timeout !== timer || !waiting(page)) return;
+    if (await this.run(tab, 'stop') && this.live(tab)) {
+      tab.error = '网页加载超过 30 秒，已停止等待。可刷新重试，或用外部浏览器打开。';
+      this.changed();
+    }
   }
 
   private async run(tab: BrowserTab, action: BrowserAction, url?: string): Promise<boolean> {
     if (!this.live(tab) || tab.busy) return false;
     tab.busy = true;
     tab.error = '';
+    tab.layoutFailures = 0;
+    if (action === 'navigate' || action === 'reload' || action === 'back' || action === 'forward') {
+      window.clearTimeout(tab.timeout);
+      tab.timeout = undefined;
+    }
     if (action === 'navigate') tab.opened = true;
     this.changed();
     try {
@@ -191,15 +210,25 @@ export class BrowserTabs {
       await Promise.all(this.items.map(async tab => {
         const active = tab === this.selected;
         if (!tab.opened || tab.busy || (!active && (!waiting(tab.snapshot) || tab.working))) return;
+        const viewport = active ? this.viewport() : undefined;
         try {
-          const result = active ? await tab.client.send('layout', this.viewport()) : await tab.client.send('snapshot');
-          if (!tab.busy && active === (tab === this.selected)) this.update(tab, result);
+          const result = viewport ? await tab.client.send('layout', viewport) : await tab.client.send('snapshot');
+          if (!this.live(tab) || tab.busy || active !== (tab === this.selected)) return;
+          if (tab.layoutFailures) {
+            const warned = tab.layoutFailures >= LAYOUT_WARNING_THRESHOLD;
+            tab.layoutFailures = 0;
+            if (warned) this.changed();
+          }
+          this.update(tab, result);
         } catch {
           if (!this.live(tab) || tab.busy || active !== (tab === this.selected)) return;
-          tab.opened = false;
-          void tab.client.send('layout', { visible: false }).catch(() => undefined);
-          tab.error = '无法同步浏览器区域，网页已暂停显示；请关闭后重新打开。';
-          this.changed();
+          // A resize can invalidate the rectangle in flight. Keep the same WebView
+          // and let the next resize, visibility change or heartbeat resync it.
+          if (!viewport?.visible || !this.viewport().visible) return;
+          if (++tab.layoutFailures === 1) {
+            void tab.client.send('layout', { visible: false }).catch(() => undefined);
+          }
+          if (tab.layoutFailures === LAYOUT_WARNING_THRESHOLD) this.changed();
         }
       }));
     } finally {
@@ -207,6 +236,10 @@ export class BrowserTabs {
       if (this.dirty) { this.dirty = false; void this.sync(); }
     }
   };
+
+  get layoutWarning() {
+    return this.selected.layoutFailures >= LAYOUT_WARNING_THRESHOLD ? '网页暂时无法显示，正在自动恢复。' : '';
+  }
 
   agentPanel = {
     visible: () => this.viewport().visible,

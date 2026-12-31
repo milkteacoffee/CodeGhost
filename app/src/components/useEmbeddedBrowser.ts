@@ -30,6 +30,7 @@ export function useEmbeddedBrowser(active: boolean, sessionId?: string) {
       attributeFilter: ['class', 'hidden', 'aria-modal', 'style'] });
     const timer = window.setInterval(update, HEARTBEAT_MS);
     window.addEventListener('resize', update);
+    window.addEventListener('focus', update);
     window.visualViewport?.addEventListener('resize', update);
     window.visualViewport?.addEventListener('scroll', update);
     document.addEventListener('visibilitychange', update);
@@ -39,6 +40,7 @@ export function useEmbeddedBrowser(active: boolean, sessionId?: string) {
       mutations.disconnect();
       window.clearInterval(timer);
       window.removeEventListener('resize', update);
+      window.removeEventListener('focus', update);
       window.visualViewport?.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('scroll', update);
       document.removeEventListener('visibilitychange', update);
@@ -69,7 +71,7 @@ export function useEmbeddedBrowser(active: boolean, sessionId?: string) {
     return browser.act(action, url);
   }, [browser, closeTab]);
   const loading = ['creating', 'loading', 'interactive'].includes(snapshot.phase);
-  return { snapshot, host, error, busy, loading, act, available, activeId: browser.selected.id,
+  return { snapshot, host, error: error || browser.layoutWarning, busy, loading, act, available, activeId: browser.selected.id,
     tabs: [...browser.items], addTab: browser.addTab, selectTab: browser.selectTab, closeTab, togglePin: browser.togglePin,
     moveTab: browser.moveTab, sharing, toggleSharing, localOrigin, canShareLocal: Boolean(candidateOrigin), toggleLocal };
 }
